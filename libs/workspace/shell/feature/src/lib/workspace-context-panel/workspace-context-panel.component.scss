@@ -308,3 +308,11 @@ app-workspace-context-category-view {
         white-space: nowrap;
     }
 }
+
+// TV app: the categories list stays shown (nothing on the Live TV screen brings it back once hidden).
+// Kill switch: localStorage['tv-categories-shown'] = 'off'.
+:host-context(html.tv-shell:not(.categories-shown-off)) {
+    [data-test-id='context-hide-categories'] {
+        display: none;
+    }
+}

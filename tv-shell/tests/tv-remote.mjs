@@ -220,6 +220,13 @@ console.log('  focused:', f);
 await key('Enter');
 await page.waitForTimeout(1500);
 await snap('live');
+{
+    const hideButton = await page.evaluate(() => {
+        const b = document.querySelector('[data-test-id="context-hide-categories"]');
+        return b ? getComputedStyle(b).display : 'none';
+    });
+    check(hideButton === 'none', 'TV: no button to hide the categories list (nothing would bring it back): ' + hideButton);
+}
 const path = [];
 for (const k of ['ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown']) {
     path.push(k.replace('Arrow', '') + '→' + ((await key(k)) || '∅').slice(0, 60));

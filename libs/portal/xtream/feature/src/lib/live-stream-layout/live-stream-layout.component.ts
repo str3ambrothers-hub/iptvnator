@@ -56,6 +56,7 @@ import {
     REMOTE_CONTROL_RESET_STATUS,
     restoreLiveEpgPanelState,
     restorePortalChannelSortMode,
+    LiveLayoutSidebarStateService,
 } from '@iptvnator/portal/shared/util';
 import {
     findCurrentEpgItem,
@@ -622,6 +623,21 @@ export class LiveStreamLayoutComponent
     });
 
     constructor() {
+        // TV app: the categories list has no "show" button on this screen (the channels header that
+        // carries it does not exist), so a list hidden once stayed hidden, even after a restart (the
+        // state is saved). Keep it shown. Kill switch: localStorage['tv-categories-shown'] = 'off'.
+        if (this.guide.tvMode) {
+            const sidebarState = inject(LiveLayoutSidebarStateService);
+            effect(() => {
+                if (sidebarState.stateOf('portal')() === 'expanded') return;
+                try {
+                    if (localStorage.getItem('tv-categories-shown') === 'off') return;
+                } catch {
+                    /* storage unavailable: still keep the list shown */
+                }
+                untracked(() => sidebarState.showCategories('portal'));
+            });
+        }
         this.externalGuide.bind({
             enabled: () => !this.usesEmbeddedPlayer(),
             cancelPendingRequest: () => this.tuneRequests.invalidate(),
