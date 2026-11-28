@@ -1,0 +1,359 @@
+name: Build StreamBros Windows
+
+# A Windows-only build of the desktop app (the existing "Build and Make Electron App" builds every
+# platform and publishes to the upstream project). Dispatch it by hand; with `publish` on, the
+# installer is attached to the `streambros-windows-latest` pre-release under a fixed name:
+#   https://github.com/<owner>/<repo>/releases/download/streambros-windows-latest/streambros-windows-setup.exe
+# The TMDB token is deliberately NOT injected: the app must not carry it (the streaming lists come
+# from the weekly `streaming-lists` release instead).
+on:
+    # A push to a `win/...` branch builds and publishes too (GitHub only offers a manual run of a
+    # workflow once it is on the default branch).
+    push:
+        branches:
+            - 'win/**'
+    workflow_dispatch:
+        inputs:
+            publish:
+                description: 'Attach the installer to the streambros-windows-latest pre-release'
+                type: boolean
+                default: true
+
+permissions:
+    contents: write
+
+jobs:
+    windows:
+        name: Build on windows x64
+        runs-on: windows-2022
+        timeout-minutes: 120
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - os: windows
+                      runner: windows-2022
+                      arch: x64
+                      embedded_mpv_platform: win32
+                      embedded_mpv_arch: x64
+                      embedded_mpv_build_runtime: false
+        steps:
+            - name: Checkout code
+              uses: actions/checkout@v7
+
+            - name: Install pnpm
+              uses: pnpm/action-setup@v6.1.0
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v7
+              with:
+                  node-version-file: '.nvmrc'
+                  cache: 'pnpm'
+
+            - name: Install dependencies
+              run: pnpm install --frozen-lockfile
+
+            - name: Inject build commit
+              # Shows "<version> (<sha>)" in Settings > About so bug reports
+              # from test builds identify the exact commit. PR builds use the
+              # head SHA — github.sha would be the ephemeral merge commit.
+              env:
+                  BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+              run: node tools/build/inject-build-commit.mjs
+
+            - name: Build frontend
+              run: pnpm nx build web --skip-nx-cache
+
+            - name: Resolve pinned Windows Embedded MPV runtime
+              if: matrix.os == 'windows'
+              id: windows-embedded-mpv-runtime-pin
+              shell: bash
+              run: node tools/embedded-mpv/windows-runtime-pin.mjs --github-output
+
+            - name: Resolve embedded MPV runtime cache key
+              # TEMPORARY ARTIFACT TEST: remove `|| github.event_name == 'pull_request' || github.ref == 'refs/heads/master'`
+              # after the macOS Embedded MPV artifacts are built and manually tested.
+              if: matrix.embedded_mpv_platform && matrix.os != 'linux' && !startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'pull_request' || github.ref == 'refs/heads/master')
+              id: embedded-mpv-runtime-cache-key
+              shell: bash
+              env:
+                  IPTVNATOR_PINNED_WINDOWS_EMBEDDED_MPV_RUNTIME_SHA256: ${{ steps.windows-embedded-mpv-runtime-pin.outputs.sha256 || '' }}
+              run: |
+                  set -euo pipefail
+
+                  node <<'NODE'
+                  const childProcess = require('child_process');
+                  const crypto = require('crypto');
+                  const fs = require('fs');
+
+                  const hash = (value) => crypto.createHash('sha256').update(value).digest('hex');
+                  const targetPlatform = '${{ matrix.embedded_mpv_platform }}';
+                  const targetArch = '${{ matrix.embedded_mpv_arch }}';
+                  const sourceHashFiles = [
+                    'tools/embedded-mpv/stage-runtime.mjs',
+                  ];
+                  const cacheKeyParts = [
+                    'embedded-mpv-runtime-v2',
+                    targetPlatform,
+                    targetArch,
+                    process.env.RUNNER_OS,
+                  ];
+                  let deploymentTarget = '';
+                  let xcodeVersion = 'none';
+                  if (targetPlatform === 'darwin') {
+                    deploymentTarget = process.env.MACOSX_DEPLOYMENT_TARGET || '11.0';
+                    const safeDeploymentTarget = deploymentTarget.replace(/[^A-Za-z0-9_.-]/g, '-');
+                    sourceHashFiles.push(
+                      'tools/embedded-mpv/build-macos-runtime.mjs',
+                      'tools/embedded-mpv/download-pinned-source.mjs',
+                      'tools/embedded-mpv/macos-source-patches.mjs',
+                      'tools/embedded-mpv/patches/mpv/0001-ao_coreaudio-cleanup-ao-on-init-failure.patch',
+                      'tools/embedded-mpv/patches/mpv/0002-ao_coreaudio-register-hotplug-after-successful-audiounit-init.patch',
+                      'tools/embedded-mpv/stage-macos-runtime.mjs'
+                    );
+                    try {
+                      xcodeVersion = childProcess
+                        .execSync('xcodebuild -version', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+                        .replace(/\s+$/g, '')
+                        .replace(/\n/g, ' ');
+                    } catch {
+                      xcodeVersion = 'none';
+                    }
+                    cacheKeyParts.push(
+                      `macos${safeDeploymentTarget}`,
+                      `xcode${hash(xcodeVersion)}`
+                    );
+                  } else if (targetPlatform === 'win32') {
+                    sourceHashFiles.push(
+                      'tools/embedded-mpv/stage-windows-runtime-archive.mjs',
+                      'tools/embedded-mpv/windows-runtime-pin.json',
+                      'tools/embedded-mpv/windows-runtime-pin.mjs'
+                    );
+                    const windowsRuntimeSha256 =
+                      process.env.IPTVNATOR_PINNED_WINDOWS_EMBEDDED_MPV_RUNTIME_SHA256 || 'missing';
+                    cacheKeyParts.push(
+                      `runtime${hash(windowsRuntimeSha256)}`
+                    );
+                  }
+                  const sourceHash = hash(
+                    sourceHashFiles.map((filePath) => fs.readFileSync(filePath)).join('\n')
+                  );
+                  cacheKeyParts.push(sourceHash);
+                  const cacheKey = cacheKeyParts.join('-');
+
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, `deployment-target=${deploymentTarget}\n`);
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, `xcode-version=${xcodeVersion}\n`);
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, `key=${cacheKey}\n`);
+                  console.log(`Embedded MPV runtime cache key: ${cacheKey}`);
+                  console.log(`Xcode version: ${xcodeVersion}`);
+                  NODE
+
+            - name: Restore embedded MPV runtime cache
+              # TEMPORARY ARTIFACT TEST: remove `|| github.event_name == 'pull_request' || github.ref == 'refs/heads/master'`
+              # after the macOS Embedded MPV artifacts are built and manually tested.
+              if: matrix.embedded_mpv_platform && matrix.os != 'linux' && !startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'pull_request' || github.ref == 'refs/heads/master')
+              id: embedded-mpv-runtime-cache
+              uses: actions/cache/restore@v6
+              with:
+                  path: |
+                      vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/include
+                      vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/lib
+                      vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/runtime-manifest.json
+                  key: ${{ steps.embedded-mpv-runtime-cache-key.outputs.key }}
+
+            - name: Clear stale embedded MPV runtime files
+              # TEMPORARY ARTIFACT TEST: remove `|| github.event_name == 'pull_request' || github.ref == 'refs/heads/master'`
+              # after the macOS Embedded MPV artifacts are built and manually tested.
+              if: matrix.embedded_mpv_platform && matrix.os != 'linux' && !startsWith(github.ref, 'refs/tags/v') && (github.event_name == 'pull_request' || github.ref == 'refs/heads/master') && steps.embedded-mpv-runtime-cache.outputs.cache-hit != 'true'
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  rm -rf \
+                      "vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/include" \
+                      "vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/lib" \
+                      "vendor/embedded-mpv/${{ matrix.embedded_mpv_platform }}-${{ matrix.embedded_mpv_arch }}/runtime-manifest.json"
+
+            - name: Stage Windows embedded MPV runtime archive
+              if: matrix.os == 'windows' && steps.embedded-mpv-runtime-cache.outputs.cache-hit != 'true'
+              shell: bash
+              env:
+                  WINDOWS_RUNTIME_URL: ${{ steps.windows-embedded-mpv-runtime-pin.outputs.url }}
+                  WINDOWS_RUNTIME_SHA256: ${{ steps.windows-embedded-mpv-runtime-pin.outputs.sha256 }}
+              run: |
+                  set -euo pipefail
+
+                  if [ -z "${WINDOWS_RUNTIME_URL}" ] || [ -z "${WINDOWS_RUNTIME_SHA256}" ]; then
+                      echo "::error::The checked-in Windows Embedded MPV runtime pin did not resolve a URL and SHA-256 digest."
+                      exit 1
+                  fi
+
+                  pnpm embedded-mpv:stage-runtime:windows-archive -- "${WINDOWS_RUNTIME_URL}" "${WINDOWS_RUNTIME_SHA256}"
+
+            - name: Build backend
+              env:
+                  IPTVNATOR_EMBEDDED_MPV_PLATFORM: ${{ matrix.embedded_mpv_platform || '' }}
+                  IPTVNATOR_EMBEDDED_MPV_ARCH: ${{ matrix.embedded_mpv_arch || matrix.arch || '' }}
+                  IPTVNATOR_LINUX_FRAME_COPY_PROFILE: ${{ matrix.linux_profile || '' }}
+                  IPTVNATOR_REQUIRE_EMBEDDED_MPV: ${{ (matrix.os == 'linux' || matrix.os == 'windows' || (matrix.os == 'macos' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'pull_request' || github.ref == 'refs/heads/master'))) && '1' || '0' }}
+              run: pnpm run build:backend
+
+            - name: Verify embedded MPV build output
+              # TEMPORARY ARTIFACT TEST: remove `|| github.event_name == 'pull_request' || github.ref == 'refs/heads/master'`
+              # after the macOS Embedded MPV artifacts are built and manually tested.
+              if: matrix.os == 'linux' || matrix.os == 'windows' || (matrix.os == 'macos' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'pull_request' || github.ref == 'refs/heads/master'))
+              shell: bash
+              run: |
+                  set -euo pipefail
+
+                  echo "::group::Native build output"
+                  find apps/electron-backend/native/build/Release -maxdepth 3 -type f | sort
+                  echo "::endgroup::"
+
+                  echo "::group::Dist native output"
+                  find dist/apps/electron-backend/native -maxdepth 3 -type f | sort
+                  echo "::endgroup::"
+
+                  test -f apps/electron-backend/native/build/Release/embedded_mpv.node
+                  test -f dist/apps/electron-backend/native/embedded_mpv.node
+                  test -f dist/apps/electron-backend/native/embedded-mpv-runtime.json
+                  case "${{ matrix.embedded_mpv_platform }}" in
+                    darwin)
+                      test -f dist/apps/electron-backend/native/lib/libmpv.2.dylib || test -f dist/apps/electron-backend/native/lib/libmpv.dylib
+                      ;;
+                    win32)
+                      test -f dist/apps/electron-backend/native/lib/mpv-2.dll || test -f dist/apps/electron-backend/native/lib/libmpv-2.dll || test -f dist/apps/electron-backend/native/lib/mpv.dll || test -f dist/apps/electron-backend/native/lib/libmpv.dll
+                      # Frame-copy engine artifacts ship on Windows. The helper
+                      # resolves the mpv DLL from its own directory, so the DLL
+                      # must sit beside it at the native/ top level too.
+                      test -f dist/apps/electron-backend/native/iptvnator_mpv_helper.exe
+                      test -f dist/apps/electron-backend/native/embedded_mpv_frame_reader.node
+                      find dist/apps/electron-backend/native -maxdepth 1 \( -name 'mpv-2.dll' -o -name 'libmpv-2.dll' -o -name 'mpv.dll' -o -name 'libmpv.dll' \) -print -quit | grep -q .
+                      ;;
+                    linux)
+                      node -e "const { execFileSync } = require('node:child_process'); const manifest = require('./dist/apps/electron-backend/native/embedded-mpv-runtime.json'); const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); if (manifest.origin !== 'linux-frame-copy-build' || manifest.sourceRuntimeValidated !== true || manifest.sourceArchive?.schemaVersion !== 1 || manifest.sourceArchive?.name !== 'linux-frame-copy-runtime-sources.tar.xz' || !/^[a-f0-9]{64}$/.test(manifest.sourceArchive?.sha256 ?? '') || manifest.sourceArchive?.repositoryRevision !== revision) { throw new Error('Linux embedded MPV build manifest must describe the validated source runtime and exact source archive.'); }"
+                      test -f dist/apps/electron-backend/native/lib/libmpv.so.2
+                      test -f dist/apps/electron-backend/native/iptvnator_mpv_helper
+                      test -f dist/apps/electron-backend/native/embedded_mpv_frame_reader.node
+                      if readelf -d dist/apps/electron-backend/native/embedded_mpv.node | grep -Eq 'Shared library:.*libmpv\.so'; then
+                          echo "::error::Linux embedded MPV addon must not link directly to libmpv"
+                          readelf -d dist/apps/electron-backend/native/embedded_mpv.node
+                          exit 1
+                      fi
+                      if readelf -d dist/apps/electron-backend/native/embedded_mpv_frame_reader.node | grep -Eq 'Shared library:.*libmpv\.so'; then
+                          echo "::error::Linux frame reader must not link directly to libmpv"
+                          readelf -d dist/apps/electron-backend/native/embedded_mpv_frame_reader.node
+                          exit 1
+                      fi
+                      HELPER_DYNAMIC="$(readelf -d dist/apps/electron-backend/native/iptvnator_mpv_helper)"
+                      if ! printf '%s\n' "${HELPER_DYNAMIC}" | grep -Eq 'Shared library: \[libmpv\.so\.2\]'; then
+                          echo "::error::Linux frame-copy helper must need libmpv.so.2"
+                          printf '%s\n' "${HELPER_DYNAMIC}"
+                          exit 1
+                      fi
+                      if ! printf '%s\n' "${HELPER_DYNAMIC}" | grep -Fq 'Library runpath: [$ORIGIN/lib]'; then
+                          echo "::error::Linux frame-copy helper must keep only the relative runtime path"
+                          printf '%s\n' "${HELPER_DYNAMIC}"
+                          exit 1
+                      fi
+                      ;;
+                  esac
+
+            - name: Override Windows arch in electron-builder.json
+              if: matrix.os == 'windows'
+              run: |
+                  node -e "
+                    const fs = require('fs');
+                    const pkg = JSON.parse(fs.readFileSync('electron-builder.json', 'utf8'));
+                    const targets = Array.isArray(pkg.win?.target) ? pkg.win.target : [];
+                    for (const target of targets) {
+                      if (target && typeof target === 'object') {
+                        target.arch = ['${{ matrix.embedded_mpv_arch }}'];
+                      }
+                    }
+                    fs.writeFileSync('electron-builder.json', JSON.stringify(pkg, null, 4) + '\n');
+                  "
+
+            - name: Cache verified Electron distributions
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TARGET_ARCH: ${{ matrix.arch }}
+                  LINUX_PROFILE: ${{ matrix.linux_profile }}
+              run: |
+                  set -euo pipefail
+                  case "${RUNNER_OS}:${LINUX_PROFILE}" in
+                      macOS:*) node tools/testing/electron/cache-electron-release.mjs darwin "${TARGET_ARCH}" ;;
+                      Windows:*) node tools/testing/electron/cache-electron-release.mjs win32 "${TARGET_ARCH}" ;;
+                      Linux:flatpak) node tools/testing/electron/cache-electron-release.mjs linux x64 ;;
+                      Linux:*) node tools/testing/electron/cache-electron-release.mjs linux x64 arm64 armv7l ;;
+                  esac
+
+                  node --input-type=commonjs <<'NODE'
+                  const fs = require('node:fs');
+                  const path = 'electron-builder.json';
+                  const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+                  config.electronDownload = {
+                      force: false,
+                      checksums: require('electron/checksums.json'),
+                  };
+                  fs.writeFileSync(path, JSON.stringify(config, null, 4) + '\n');
+                  NODE
+
+            - name: Make Electron app
+              if: matrix.os != 'macos' || github.event_name == 'pull_request'
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  IPTVNATOR_EMBEDDED_MPV_PLATFORM: ${{ matrix.embedded_mpv_platform || '' }}
+                  IPTVNATOR_EMBEDDED_MPV_ARCH: ${{ matrix.embedded_mpv_arch || matrix.arch || '' }}
+                  IPTVNATOR_LINUX_FRAME_COPY_PROFILE: ${{ matrix.linux_profile || '' }}
+                  # TEMPORARY PR TEST: change this back to '0' after manually
+                  # testing the macOS PR artifact with Embedded MPV included.
+                  IPTVNATOR_REQUIRE_EMBEDDED_MPV: ${{ (matrix.os == 'linux' || matrix.os == 'windows' || (matrix.os == 'macos' && github.event_name == 'pull_request')) && '1' || '0' }}
+              run: pnpm run make:app -- --publishPolicy=never
+
+            - name: Verify packaged worker layout
+              shell: bash
+              env:
+                  PACKAGE_OS: ${{ matrix.os }}
+                  PACKAGE_ARCH: ${{ matrix.arch || matrix.embedded_mpv_arch || '' }}
+                  IPTVNATOR_LINUX_FRAME_COPY_PROFILE: ${{ matrix.linux_profile || '' }}
+                  # TEMPORARY ARTIFACT TEST: remove `|| github.event_name == 'pull_request' || github.ref == 'refs/heads/master'`
+                  # after the macOS Embedded MPV artifacts are built and manually tested.
+                  IPTVNATOR_REQUIRE_EMBEDDED_MPV: ${{ (matrix.os == 'linux' || matrix.os == 'windows' || (matrix.os == 'macos' && (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'pull_request' || github.ref == 'refs/heads/master'))) && '1' || '0' }}
+              run: pnpm run verify:package-layout -- "$PACKAGE_OS" "$PACKAGE_ARCH"
+
+            - name: Upload artifacts (Windows)
+              uses: actions/upload-artifact@v7
+              with:
+                  name: windows-artifacts
+                  path: |
+                      dist/executables/**/*.exe
+                      dist/executables/**/*.msi
+                      dist/executables/**/*.zip
+                      dist/executables/**/latest.yml
+                      dist/executables/**/*.blockmap
+                  retention-days: 14
+
+            - name: Publish the installer under a fixed name
+              if: ${{ github.event_name == 'push' || inputs.publish }}
+              shell: bash
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  set -euo pipefail
+                  echo "Built files:"
+                  find dist/executables -type f \( -name '*.exe' -o -name '*.msi' -o -name '*.zip' \) | sort
+                  # The installer is the .exe with "Setup" in its name; otherwise the largest .exe.
+                  FILE="$(find dist/executables -type f -name '*Setup*.exe' | head -n 1)"
+                  if [ -z "$FILE" ]; then
+                      FILE="$(find dist/executables -type f -name '*.exe' -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+                  fi
+                  test -n "$FILE" || { echo "::error::no installer was built"; exit 1; }
+                  echo "Publishing: $FILE"
+                  cp "$FILE" streambros-windows-setup.exe
+                  gh release view streambros-windows-latest >/dev/null 2>&1 || gh release create streambros-windows-latest \
+                      --prerelease --target "${GITHUB_SHA}" --title "StreamBros Windows (latest)" \
+                      --notes "Latest Windows build. The file keeps the same name so the download link never changes."
+                  gh release edit streambros-windows-latest --notes "Built from commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}."
+                  gh release upload streambros-windows-latest streambros-windows-setup.exe --clobber
