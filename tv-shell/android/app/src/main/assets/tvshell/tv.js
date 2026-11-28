@@ -1718,11 +1718,19 @@
             statsTimer = setInterval(renderStats, 1000);
         }
         if (statsOn()) setStats(true);
+        // The diagnostic box is for testing: five quick presses of Menu (or R) show or hide it, so a
+        // client pressing Menu once never gets it. Kill switch for the old one-press way:
+        // localStorage['stats-one-press'] = 'on'.
+        var statsPresses = [];
         document.addEventListener('keydown', function (e) {
             if (e.keyCode !== 82 && e.key !== 'Menu') return;
             if (!document.querySelector('.epg-guide__head')) return;
             e.preventDefault();
-            setStats(!statsBox);
+            var now = Date.now(), onePress = false;
+            try { onePress = localStorage.getItem('stats-one-press') === 'on'; } catch (err) { /* none */ }
+            statsPresses = statsPresses.filter(function (t) { return now - t < 3000; });
+            statsPresses.push(now);
+            if (onePress || statsPresses.length >= 5) { statsPresses = []; setStats(!statsBox); }
         }, true);
         document.addEventListener('tv-guide-select', function (e) {
             var intent = e && e.detail && e.detail.intent;

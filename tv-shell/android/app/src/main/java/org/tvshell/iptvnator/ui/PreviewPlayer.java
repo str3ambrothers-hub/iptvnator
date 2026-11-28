@@ -84,7 +84,7 @@ final class PreviewPlayer {
                 String msg = "Preview " + state + (watched.isPlaying() ? " playing" : "") + " video " + vs.width + "x" + vs.height
                     + " box " + w + "x" + h + "@" + l + "," + t + " view " + view.getWidth() + "x" + view.getHeight() + (view.isShown() ? " shown" : " hidden");
                 Log.i(ShellApp.TAG, msg);
-                Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                // A diagnostic for testing (adb logcat), not an on-screen message for clients.
             }
         };
         handler.postDelayed(report, 5000);
