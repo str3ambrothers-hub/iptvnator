@@ -2436,7 +2436,7 @@
          */
         (function loadingScreen() {
             if (killSwitchOff('loading-screen')) return;
-            var done = false, el = null, session = 0, idleSince = 0, startedAt = 0, polling = false, syncGoneSince = 0;
+            var done = false, el = null, hint = null, session = 0, idleSince = 0, startedAt = 0, polling = false, syncGoneSince = 0;
             function statusUrl() {
                 var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
                 return base + '/guide-status';
@@ -2472,13 +2472,16 @@
                 wheel.appendChild(logo);
                 var label = document.createElement('div');
                 label.textContent = 'Loading content';
+                hint = document.createElement('div');
+                hint.style.cssText = 'font:400 16px/1.3 sans-serif;letter-spacing:0;color:#9fb0c3;min-height:20px';
                 el.appendChild(wheel);
                 el.appendChild(label);
+                el.appendChild(hint);
                 document.body.appendChild(el);
             }
             function hide() {
                 done = true;
-                if (el) { el.remove(); el = null; }
+                if (el) { el.remove(); el = null; hint = null; }
             }
             // While it is up, the remote does nothing behind it, except Back, which ends the wait.
             document.addEventListener('keydown', function (e) {
@@ -2510,7 +2513,11 @@
                     } else {
                         idleSince = 0;
                     }
-                    if (now - startedAt > (sync ? 300000 : 45000)) return hide();
+                    // Waits for the guide (slow sticks need minutes for a big one), up to three minutes; with
+                    // the switch off it keeps the old 45 seconds. Kill switch: localStorage['loading-wait-guide'] = 'off'.
+                    var cap = sync ? 300000 : (killSwitchOff('loading-wait-guide') ? 45000 : 180000);
+                    if (now - startedAt > cap) return hide();
+                    if (hint) hint.textContent = now - startedAt > 30000 ? 'Still loading the guide, this can take a minute on some devices. Back skips the wait.' : '';
                     if (guideDone && syncSettled) return hide();
                     show();
                 }, function () { polling = false; if (!done) hide(); });

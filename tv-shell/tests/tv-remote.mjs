@@ -1744,6 +1744,26 @@ console.log('14. "Loading content" screen while the provider guide file is read'
         await loadingPage.close();
     }
 }
+console.log('14b. "Loading content" stays past 45 seconds while the guide file is still being read');
+{
+    const portal = page.url().match(/\/workspace\/xtreams\/[^/?#]+/);
+    if (portal) {
+        const slowPage = await context.newPage();
+        let ready = false;
+        await slowPage.route('**/guide-status', (route) => {
+            route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ state: ready ? 'ready' : 'building' }) });
+        });
+        await slowPage.goto(URL_ + portal[0] + '/live', { waitUntil: 'domcontentloaded' });
+        await slowPage.waitForSelector('#tv-loading', { timeout: 20000 });
+        await slowPage.waitForTimeout(50000);
+        const still = await slowPage.evaluate(() => ({ up: !!document.querySelector('#tv-loading'), hint: (document.querySelector('#tv-loading') || { textContent: '' }).textContent }));
+        check(still.up && /Still loading the guide/.test(still.hint), 'after 50 seconds of a guide still building the screen is up and says so: ' + JSON.stringify(still));
+        ready = true;
+        const gone = await slowPage.waitForSelector('#tv-loading', { state: 'detached', timeout: 20000 }).then(() => true, () => false);
+        check(gone, 'it goes away once the guide is ready');
+        await slowPage.close();
+    }
+}
 console.log('15. side menu: a text under every icon');
 {
     const railPage = await context.newPage();
