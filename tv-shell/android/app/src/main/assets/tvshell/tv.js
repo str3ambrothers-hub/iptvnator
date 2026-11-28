@@ -2427,6 +2427,16 @@
             var active = document.activeElement;
             if ((active && active !== document.body) || focusFirst() || attempts > 60) clearInterval(timer);
         }, 250);
+        // Windows app: tell the app's backend the window is open (it closes with the window).
+        if (window.__STREAMBROS_DESKTOP) {
+            (function desktopWindow() {
+                var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
+                function beat() { try { fetch(base + '/desktop-beat', { cache: 'no-store' }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ } }
+                beat();
+                setInterval(beat, 5000);
+                document.title = 'StreamBros';
+            })();
+        }
         /**
          * "Loading content" screen: the first time the account opens in a run of the app, the provider's
          * guide file is read in the background (the backend starts it when the live list is asked for).

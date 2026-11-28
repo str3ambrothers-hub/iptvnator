@@ -38,6 +38,19 @@ const ACTION = 'xtream-epg-guide';
  */
 export function isTvGuideEnabled(doc: Document = document): boolean {
     if (!doc.documentElement.classList.contains('tv-shell')) return false;
+    // The Windows app uses the regular desktop Live TV layout (the player is shown beside the list);
+    // the full-screen guide-first flow needs the Fire TV player. Switch: localStorage['desktop-tv-guide'] = 'on'.
+    try {
+        if (
+            (doc.defaultView as { __STREAMBROS_DESKTOP?: boolean } | null)
+                ?.__STREAMBROS_DESKTOP &&
+            doc.defaultView?.localStorage?.getItem('desktop-tv-guide') !== 'on'
+        ) {
+            return false;
+        }
+    } catch {
+        /* storage unavailable: keep the default */
+    }
     try {
         return doc.defaultView?.localStorage?.getItem('tv-guide') !== 'off';
     } catch {

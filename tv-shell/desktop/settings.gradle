@@ -1,0 +1,5 @@
+// The Windows (desktop) app: the same embedded backend as the Fire TV app, with the same web app,
+// opened in a browser app window. Built on its own so it needs no Android SDK.
+rootProject.name = "streambros-desktop"
+include(":backend")
+project(":backend").projectDir = file("../android/backend")

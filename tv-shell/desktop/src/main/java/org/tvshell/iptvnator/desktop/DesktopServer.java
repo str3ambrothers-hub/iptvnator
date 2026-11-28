@@ -1,0 +1,178 @@
+package org.tvshell.iptvnator.desktop;
+
+import fi.iki.elonen.NanoHTTPD;
+import org.tvshell.iptvnator.backend.DiagnosticRedactor;
+import org.tvshell.iptvnator.backend.HttpFetcher;
+import org.tvshell.iptvnator.backend.ImageCache;
+import org.tvshell.iptvnator.backend.ShellSite;
+import org.tvshell.iptvnator.backend.WebBackend;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The loopback server the app window talks to (the desktop twin of the Fire TV app's
+ * {@code TvShellServer}): {@code /api/*} is the embedded backend, everything else the bundled web
+ * app. Bound to 127.0.0.1 only. The port is fixed because the web app's storage (logins, saved
+ * lists) belongs to the address it was opened from.
+ */
+final class DesktopServer extends NanoHTTPD {
+
+    private static final long MAX_API_BODY_BYTES = 16 * 1024;
+    private static final Charset UTF8 = Charset.forName("UTF-8");
+    private static final long IMAGE_CACHE_BYTES = 300L * 1024 * 1024;
+    /** Same layout width the Fire TV app uses by default (the desktop layout). */
+    private static final int LAYOUT_WIDTH = 1280;
+
+    private final ShellSite site;
+    private final WebBackend backend;
+    private final int port;
+    private volatile long lastBeatMs = System.currentTimeMillis();
+
+    DesktopServer(Path appDir, File dataDir, int port) {
+        super("127.0.0.1", port);
+        this.port = port;
+        this.site = new ShellSite(new FileAssetSource(appDir), "/api", LAYOUT_WIDTH);
+        HttpFetcher fetcher = new HttpFetcher();
+        final ImageCache images = new ImageCache(new File(dataDir, "posters"), IMAGE_CACHE_BYTES, fetcher, new DesktopImageTranscoder());
+        this.backend = new WebBackend(fetcher, "/api", images);
+        this.backend.setGuideCacheDir(new File(dataDir, "guide"));
+        this.backend.setStreamingCacheDir(new File(dataDir, "streaming"));
+        Thread trimmer = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                images.trim();
+            }
+        }, "poster-cache-trim");
+        trimmer.setDaemon(true);
+        trimmer.start();
+    }
+
+    void begin() throws IOException {
+        start(NanoHTTPD.SOCKET_READ_TIMEOUT, false);
+    }
+
+    String baseUrl() {
+        return "http://127.0.0.1:" + port + "/";
+    }
+
+    /** Milliseconds since the app window last said it is open (it pings every few seconds). */
+    long sinceLastBeatMs() {
+        return System.currentTimeMillis() - lastBeatMs;
+    }
+
+    private static Response.IStatus status(final int code) {
+        for (Response.Status known : Response.Status.values()) {
+            if (known.getRequestStatus() == code) return known;
+        }
+        final String reason;
+        switch (code) {
+            case 422: reason = "Unprocessable Entity"; break;
+            case 502: reason = "Bad Gateway"; break;
+            case 503: reason = "Service Unavailable"; break;
+            case 504: reason = "Gateway Timeout"; break;
+            default: reason = "Status " + code;
+        }
+        return new Response.IStatus() {
+            @Override
+            public String getDescription() {
+                return code + " " + reason;
+            }
+
+            @Override
+            public int getRequestStatus() {
+                return code;
+            }
+        };
+    }
+
+    @Override
+    public Response serve(IHTTPSession session) {
+        String uri = session.getUri();
+        try {
+            if (uri.equals("/api/desktop-beat")) {
+                lastBeatMs = System.currentTimeMillis();
+                return newFixedLengthResponse(status(204), "text/plain", "");
+            }
+            if (uri.startsWith("/api")) {
+                String body = null;
+                Method method = session.getMethod();
+                if (Method.POST.equals(method) || Method.PUT.equals(method)) {
+                    long declared = 0;
+                    String length = session.getHeaders().get("content-length");
+                    if (length != null) {
+                        try {
+                            declared = Long.parseLong(length.trim());
+                        } catch (NumberFormatException e) {
+                            return close(error(Response.Status.BAD_REQUEST, "invalid Content-Length"));
+                        }
+                    }
+                    if (declared < 0) return close(error(Response.Status.BAD_REQUEST, "invalid Content-Length"));
+                    if (declared > MAX_API_BODY_BYTES) return close(error(Response.Status.PAYLOAD_TOO_LARGE, "request body too large"));
+                    body = readBody(session.getInputStream(), (int) declared);
+                }
+                Map<String, List<String>> query = session.getParameters();
+                WebBackend.Response r = backend.handle(method.name(), uri.substring(4), query, body);
+                Response response = newFixedLengthResponse(status(r.status), r.contentType, r.openBody(), r.bodyLength());
+                for (Map.Entry<String, String> header : r.headers.entrySet()) response.addHeader(header.getKey(), header.getValue());
+                return response;
+            }
+            ShellSite.Resource res = site.serve(uri);
+            byte[] bytes = res.body;
+            if (uri.equals("/assets/app-config.js")) {
+                // Tells the web layer it runs in the Windows app: it then pings this server, so the app
+                // closes with its window, and skips what only a TV remote needs.
+                bytes = (new String(bytes, UTF8) + "window.__STREAMBROS_DESKTOP = true;\n").getBytes(UTF8);
+            }
+            Response response = newFixedLengthResponse(status(res.status), res.contentType, new ByteArrayInputStream(bytes), bytes.length);
+            response.addHeader("Cache-Control", res.cacheControl);
+            return response;
+        } catch (IOException e) {
+            DesktopMain.log("serve " + uri + " failed: " + DiagnosticRedactor.redact(e.toString()));
+            return error(Response.Status.INTERNAL_ERROR, "I/O error: " + e.getMessage());
+        } catch (RuntimeException e) {
+            DesktopMain.log("serve " + uri + " crashed: " + DiagnosticRedactor.redact(DiagnosticRedactor.stackTrace(e)));
+            return error(Response.Status.INTERNAL_ERROR, "Internal error: " + e);
+        } catch (OutOfMemoryError e) {
+            DesktopMain.log("serve " + uri + " ran out of memory");
+            return newFixedLengthResponse(status(500), "application/json; charset=utf-8",
+                "{\"message\":\"The provider response is too large for this computer's memory\",\"status\":500}");
+        } catch (StackOverflowError e) {
+            return newFixedLengthResponse(status(500), "application/json; charset=utf-8",
+                "{\"message\":\"The provider response is too deeply nested\",\"status\":500}");
+        }
+    }
+
+    private static String readBody(InputStream in, int length) throws IOException {
+        if (length <= 0) return null;
+        byte[] data = new byte[length];
+        int off = 0;
+        while (off < length) {
+            int read = in.read(data, off, length - off);
+            if (read == -1) break;
+            off += read;
+        }
+        String text = new String(data, 0, off, UTF8).trim();
+        return text.isEmpty() ? null : text;
+    }
+
+    @Override
+    protected boolean useGzipWhenAccepted(Response r) {
+        return false;
+    }
+
+    private static Response close(Response response) {
+        response.addHeader("Connection", "close");
+        return response;
+    }
+
+    private static Response error(Response.IStatus status, String message) {
+        return newFixedLengthResponse(status, "text/plain; charset=utf-8", message == null ? "" : message);
+    }
+}
