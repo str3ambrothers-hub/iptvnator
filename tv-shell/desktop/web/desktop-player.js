@@ -351,19 +351,69 @@
         preview = { video: video, playback: playback, watch: watch };
     }
 
+    // ------------------------------------------------------------------ VLC
+    // Windows' own video playback often cannot open IPTV streams, so VLC (if installed) can play them.
+    // Settings > Playback > "Video player": automatic (VLC when installed), VLC, or built-in.
+    var vlcInstalled = null; // null until asked
+    var lastVlc = { url: '', at: 0 };
+    function playerMode() {
+        try { var m = localStorage.getItem('desktop-player'); return m === 'vlc' || m === 'builtin' ? m : 'auto'; } catch (e) { return 'auto'; }
+    }
+    function api(path) { return location.origin + '/api/' + path; }
+    function checkVlc() {
+        return fetch(api('desktop-vlc?check=1'), { cache: 'no-store' }).then(function (r) { return r.json(); })
+            .then(function (j) { vlcInstalled = !!j.installed; return vlcInstalled; })
+            .catch(function () { vlcInstalled = false; return false; });
+    }
+    /** Resolves true when VLC was started. */
+    function openInVlc(url, title) {
+        var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url)), { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; return !!(j && j.ok); })
+            .catch(function () { return false; });
+    }
+    /** The page's own video must not keep downloading behind VLC. */
+    function pausePage() {
+        try { if (window.__tvShell && window.__tvShell.setForeground) { window.__tvShell.setForeground(false); window.__tvShell.setForeground(true); } } catch (e) { /* ignore */ }
+        document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview') { try { m.pause(); } catch (e) { /* ignore */ } } });
+    }
+    function wantsVlc() { var m = playerMode(); return m === 'vlc' || (m === 'auto' && vlcInstalled === true); }
+    function playStream(url, title) {
+        var mode = playerMode();
+        if (mode === 'builtin' || (mode === 'auto' && vlcInstalled === false)) { openFull(url, title); return; }
+        var now = Date.now();
+        if (lastVlc.url === url && now - lastVlc.at < 4000) { pausePage(); return; } // the page repeats itself
+        lastVlc = { url: url, at: now };
+        pausePage();
+        openInVlc(url, title).then(function (ok) {
+            if (ok) { toast('Opened in VLC'); return; }
+            if (mode === 'auto') { openFull(url, title); return; }
+            toast('VLC was not found. Install VLC (videolan.org) or choose the built-in player in Settings > Playback.', 8000);
+        });
+    }
+    checkVlc();
+    window.addEventListener('focus', checkVlc); // VLC may have just been installed
+
     // ------------------------------------------------------------------ the bridge tv.js talks to
     function handle(command, args) {
         switch (command) {
-            case 'onSilentPlayback': if (args[0]) openFull(String(args[0]), String(args[1] || '')); break;
-            case 'previewStart': if (args[0]) openPreview(String(args[0]), +args[1] || 0, +args[2] || 0, +args[3] || 0, +args[4] || 0); break;
+            case 'onSilentPlayback': if (args[0]) playStream(String(args[0]), String(args[1] || '')); break;
+            case 'previewStart': if (args[0] && !wantsVlc()) openPreview(String(args[0]), +args[1] || 0, +args[2] || 0, +args[3] || 0, +args[4] || 0); break;
             case 'previewStop': closePreview(); break;
             case 'setServers': servers = { active: String(args[0] || ''), other: String(args[1] || '') }; break;
             case 'setBuffer': level = (args[0] === 'large' || args[0] === 'xlarge') ? args[0] : 'normal'; break;
             case 'toast': toast(String(args[0] || '')); break;
             case 'showExitHint': toast('Close the window to leave StreamBros.'); break;
             case 'openExternal':
-                try { if (navigator.clipboard && args[0]) navigator.clipboard.writeText(String(args[0])); } catch (e) { /* ignore */ }
-                toast('The stream address was copied. Paste it into VLC (Media, Open Network Stream).', 6000);
+                if (args[0]) {
+                    var ext = String(args[0]);
+                    openInVlc(ext, String(args[1] || '')).then(function (ok) {
+                        if (ok) { pausePage(); toast('Opened in VLC'); return; }
+                        try { if (navigator.clipboard) navigator.clipboard.writeText(ext); } catch (e) { /* ignore */ }
+                        toast('VLC was not found. The stream address was copied; paste it into your player.', 6000);
+                    });
+                }
                 break;
             default: break; // onReady, onUrlCopied, onPlaybackError, setKeepScreenOn, keyboard, exitApp, openSettings
         }
@@ -373,7 +423,7 @@
             try { var m = JSON.parse(json); handle(m[0], m.slice(1)); } catch (e) { /* ignore */ }
         },
         // For tests.
-        state: function () { return { full: !!full, preview: !!preview, servers: servers, level: level }; },
+        state: function () { return { full: !!full, preview: !!preview, servers: servers, level: level, vlc: vlcInstalled }; },
     };
     // Anything tv.js sent before this file was loaded.
     var queued = window.__tvDesktopQueue || [];

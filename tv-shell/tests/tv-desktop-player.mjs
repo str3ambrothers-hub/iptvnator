@@ -38,7 +38,16 @@ window.__tvNativeClosed = function (z) { window.calls.closed.push(z); };
 window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 </script>
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
+const vlc = { installed: false, opened: [] };
 const web = createServer((req, res) => {
+    if (req.url.startsWith('/api/desktop-vlc')) {
+        const u = new URL(req.url, 'http://x');
+        res.writeHead(200, { 'content-type': 'application/json' });
+        if (u.searchParams.has('check')) { res.end(JSON.stringify({ installed: vlc.installed })); return; }
+        if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
+        vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
+        res.end(JSON.stringify({ ok: true })); return;
+    }
     if (req.url.startsWith('/tvshell-desktop/desktop-player.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(playerJs); return; }
     res.writeHead(200, { 'content-type': 'text/html' }); res.end(PAGE);
 });
@@ -50,7 +59,7 @@ const send = (...m) => page.evaluate((json) => window.__tvDesktopBridge.postMess
 const state = () => page.evaluate(() => window.__tvDesktopBridge.state());
 const calls = () => page.evaluate(() => window.calls);
 await page.goto(`http://127.0.0.1:${web.address().port}/`);
-await page.waitForFunction(() => window.__tvDesktopBridge);
+await page.waitForFunction(() => window.__tvDesktopBridge && window.__tvDesktopBridge.state().vlc === false);
 
 console.log('1. full-screen player opens, takes over from the page, closes with Back');
 await send('setServers', aOrigin, bOrigin);
@@ -112,6 +121,39 @@ await send('setBuffer', 'large');
 check((await state()).level === 'large', 'buffer level is kept');
 await send('setBuffer', 'nonsense');
 check((await state()).level === 'normal', 'an unknown level means normal');
+
+console.log('7. VLC as the player');
+await page.evaluate(() => localStorage.setItem('desktop-player', 'vlc'));
+vlc.installed = true;
+await send('setBuffer', 'large');
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/3.mp4`, 'In VLC');
+await page.waitForFunction(() => document.getElementById('tv-desktop-toast') || true);
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.opened[0].url === `${aOrigin}/movie/u/p/3.mp4` && vlc.opened[0].title === 'In VLC', 'the stream goes to VLC: ' + JSON.stringify(vlc.opened));
+check(vlc.opened[0].cache === '5000', 'the buffer setting becomes VLC caching: ' + vlc.opened[0].cache);
+check(await page.locator('#tv-desktop-player').count() === 0, 'the built-in player does not open');
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/3.mp4`, 'In VLC');
+await page.waitForTimeout(300);
+check(vlc.opened.length === 1, 'a repeated message does not open VLC twice');
+await send('previewStart', `${aOrigin}/live/u/p/9.m3u8`, 0, 0, 100, 100, 1280);
+check(await page.locator('#tv-desktop-preview').count() === 0, 'no corner preview while VLC is the player (saves a connection)');
+await send('openExternal', `${aOrigin}/live/u/p/5.m3u8`, 'Ch');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 2, '"Try another app" opens VLC');
+await page.evaluate(() => localStorage.setItem('desktop-player', 'builtin'));
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/1.mp4`, 'Built in');
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 2, 'built-in setting keeps the built-in player');
+await page.keyboard.press('Escape');
+await page.evaluate(() => localStorage.setItem('desktop-player', 'vlc'));
+vlc.installed = false;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/4.mp4`, 'No VLC');
+await page.waitForTimeout(500);
+check(await page.locator('#tv-desktop-player').count() === 0, 'VLC chosen but missing: no silent fallback, a message instead');
+await page.evaluate(() => localStorage.setItem('desktop-player', 'auto'));
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/6.mp4`, 'Auto');
+await page.waitForFunction(() => document.querySelector('#tv-desktop-player video'), null, { timeout: 3000 }).catch(() => {});
+check(await page.locator('#tv-desktop-player video').count() === 1, 'automatic without VLC falls back to the built-in player');
+await page.keyboard.press('Escape');
 
 await browser.close();
 A.close(); B.close(); web.close();

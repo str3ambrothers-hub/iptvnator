@@ -94,6 +94,8 @@ jobs:
           curl -fsS http://127.0.0.1:43329/tvshell-desktop/desktop-player.js | grep -q "__tvDesktopBridge"
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/hls.min.js
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | grep -q installed
+          test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" "http://127.0.0.1:43329/api/desktop-vlc?check=1")" = 403
           curl -fsS -o /dev/null -w "beat: %{http_code}\n" http://127.0.0.1:43329/api/desktop-beat
           echo "server smoke test passed"
           kill "$SERVER_PID" 2>/dev/null || true

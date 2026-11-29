@@ -100,6 +100,9 @@ final class DesktopServer extends NanoHTTPD {
                 lastBeatMs = System.currentTimeMillis();
                 return newFixedLengthResponse(status(204), "text/plain", "");
             }
+            if (uri.equals("/api/desktop-vlc")) {
+                return vlc(session);
+            }
             if (uri.startsWith("/api")) {
                 String body = null;
                 Method method = session.getMethod();
@@ -147,6 +150,46 @@ final class DesktopServer extends NanoHTTPD {
             return newFixedLengthResponse(status(500), "application/json; charset=utf-8",
                 "{\"message\":\"The provider response is too deeply nested\",\"status\":500}");
         }
+    }
+
+    /** {@code ?check=1} says whether VLC is installed; {@code ?url=...} opens a stream in it. Same-machine page only. */
+    private Response vlc(IHTTPSession session) {
+        String host = session.getHeaders().get("host");
+        if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
+            return error(Response.Status.FORBIDDEN, "not allowed");
+        }
+        Map<String, List<String>> q = session.getParameters();
+        try {
+            if (q.containsKey("check")) {
+                return json("{\"installed\":" + (VlcLauncher.find() != null) + "}");
+            }
+            String url = first(q, "url");
+            String title = first(q, "title");
+            int cache = 1500;
+            try {
+                String c = first(q, "cache");
+                if (c != null) cache = Integer.parseInt(c.trim());
+            } catch (NumberFormatException ignored) {
+                // keep the default
+            }
+            if (VlcLauncher.find() == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
+            boolean ok = VlcLauncher.open(url, title, cache);
+            return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
+        } catch (IOException e) {
+            DesktopMain.log("VLC could not be started: " + DiagnosticRedactor.redact(e.toString()));
+            return json("{\"ok\":false,\"reason\":\"start-failed\"}");
+        }
+    }
+
+    private static String first(Map<String, List<String>> q, String key) {
+        List<String> v = q.get(key);
+        return v == null || v.isEmpty() ? null : v.get(0);
+    }
+
+    private static Response json(String text) {
+        Response r = newFixedLengthResponse(status(200), "application/json; charset=utf-8", text);
+        r.addHeader("Cache-Control", "no-store");
+        return r;
     }
 
     private static String readBody(InputStream in, int length) throws IOException {
