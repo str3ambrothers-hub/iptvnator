@@ -69,6 +69,10 @@ jobs:
           # The Windows app never uses a service worker (updates come with the installer).
           rm -f stage/app/www/ngsw-worker.js stage/app/www/ngsw.json stage/app/www/safety-worker.js stage/app/www/worker-basic.min.js
           cp tv-shell/android/app/src/main/assets/tvshell/tv.js stage/app/tvshell/
+          mkdir -p stage/app/www/tvshell-desktop
+          cp tv-shell/desktop/web/desktop-player.js stage/app/www/tvshell-desktop/
+          cp node_modules/hls.js/dist/hls.min.js stage/app/www/tvshell-desktop/
+          cp node_modules/mpegts.js/dist/mpegts.js stage/app/www/tvshell-desktop/
           cp tv-shell/android/app/src/main/assets/tvshell/THIRD-PARTY-NOTICES.txt tv-shell/android/app/src/main/assets/tvshell/APACHE-2.0.txt stage/app/tvshell/ || true
           cp tv-shell/desktop/build/libs-all/*.jar stage/libs/
           ls -la stage/libs
@@ -87,6 +91,9 @@ jobs:
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"
+          curl -fsS http://127.0.0.1:43329/tvshell-desktop/desktop-player.js | grep -q "__tvDesktopBridge"
+          curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/hls.min.js
+          curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
           curl -fsS -o /dev/null -w "beat: %{http_code}\n" http://127.0.0.1:43329/api/desktop-beat
           echo "server smoke test passed"
           kill "$SERVER_PID" 2>/dev/null || true

@@ -51,6 +51,10 @@ final class BrowserLauncher {
         command.add("--window-size=1366,820");
         // Video starts without the extra click the browser would otherwise ask for.
         command.add("--autoplay-policy=no-user-gesture-required");
+        // Providers rarely send CORS headers; the player needs to read their streams. This only applies
+        // to this dedicated profile, never to the person's normal browsing.
+        command.add("--disable-web-security");
+        command.add("--test-type");
         command.add("--disable-features=Translate,msEdgeSyncConsent");
         return new ProcessBuilder(command).redirectErrorStream(true).start();
     }

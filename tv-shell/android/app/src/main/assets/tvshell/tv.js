@@ -37,6 +37,9 @@
 
     var bridge = window.TvShell || null;
     var isAndroid = !!bridge && typeof bridge.postMessage === 'function';
+    // The Windows app (tv-shell/desktop): no Android bridge, but a player of its own written in JS
+    // (desktop-player.js) that answers the same messages.
+    var desktop = !isAndroid && !!window.__STREAMBROS_DESKTOP;
     var api = {};
     var lastRect = null; // where focus last was, for recycled/removed elements
     var lastMediaUrl = null;
@@ -60,6 +63,7 @@
      * the built-in player can move to the other server when a stream will not load or freezes.
      * Kill switch: localStorage['server-flip'] = 'off'.
      */
+    function post(json) { if (isAndroid) bridge.postMessage(json); else sendDesktop(json); }
     function pushServers() {
         var pair = null;
         try {
@@ -68,9 +72,9 @@
         // Buffer size chosen in Settings (Playback). Kill switch: localStorage['buffer-setting'] = 'off'.
         try {
             var level = localStorage.getItem('buffer-setting') === 'off' ? 'normal' : (localStorage.getItem('player-buffer') || 'normal');
-            bridge.postMessage(JSON.stringify(['setBuffer', level]));
+            post(JSON.stringify(['setBuffer', level]));
         } catch (e) { /* ignore */ }
-        try { bridge.postMessage(JSON.stringify(['setServers', pair ? pair.active : '', pair ? pair.other : ''])); } catch (e) { /* ignore */ }
+        try { post(JSON.stringify(['setServers', pair ? pair.active : '', pair ? pair.other : ''])); } catch (e) { /* ignore */ }
     }
     function native(method) {
         var args = Array.prototype.slice.call(arguments, 1);
@@ -81,10 +85,18 @@
             } catch (e) {
                 log('bridge.' + method + ' failed');
             }
+        } else if (desktop) {
+            if (method === 'onSilentPlayback' || method === 'onPlaybackError' || method === 'previewStart') pushServers();
+            sendDesktop(JSON.stringify([method].concat(args)));
         } else {
             log('bridge.' + method + '()');
         }
         return undefined;
+    }
+    /** Messages for the Windows app's player; held until desktop-player.js has loaded. */
+    function sendDesktop(json) {
+        if (window.__tvDesktopBridge) { window.__tvDesktopBridge.postMessage(json); return; }
+        (window.__tvDesktopQueue = window.__tvDesktopQueue || []).push(json);
     }
 
     function log(message) {
@@ -1180,7 +1192,7 @@
      * Kill switch: localStorage['native-live'] = 'off' brings the page's own player back.
      */
     function nativeLiveOn() {
-        if (!isAndroid) return false;
+        if (!isAndroid && !desktop) return false;
         try { return localStorage.getItem('native-live') !== 'off' && localStorage.getItem('native-movies') !== 'off'; } catch (err) { return true; }
     }
     function diagText() {
@@ -2429,6 +2441,11 @@
         }, 250);
         // Windows app: tell the app's backend the window is open (it closes with the window).
         if (window.__STREAMBROS_DESKTOP) {
+            (function loadDesktopPlayer() {
+                var el = document.createElement('script');
+                el.src = new URL('tvshell-desktop/desktop-player.js', document.baseURI).toString();
+                document.head.appendChild(el);
+            })();
             (function desktopWindow() {
                 var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
                 function beat() { try { fetch(base + '/desktop-beat', { cache: 'no-store' }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ } }
