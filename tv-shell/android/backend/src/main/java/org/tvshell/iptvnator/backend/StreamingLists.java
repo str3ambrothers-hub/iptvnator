@@ -20,6 +20,8 @@ public final class StreamingLists {
     static final long RETRY_MS = 15L * 60_000L;
     private static final long MAX_BYTES = 40L * 1024 * 1024;
     private static final int TIMEOUT_MS = 30_000;
+    /** How long the very first request waits for the first download (the page gives up after 6 s). */
+    static final long FIRST_RUN_WAIT_MS = 5_000L;
 
     private final HttpFetcher fetcher;
     private final String url;
@@ -58,8 +60,9 @@ public final class StreamingLists {
                 refresh = true;
             }
         }
+        Thread worker = null;
         if (refresh) {
-            Thread worker = new Thread(new Runnable() {
+            worker = new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -74,7 +77,18 @@ public final class StreamingLists {
             worker.setDaemon(true);
             worker.start();
         }
-        return read(file);
+        byte[] saved = read(file);
+        if (saved == null && worker != null) {
+            // First run: nothing saved yet. Wait a few seconds for the first download instead of
+            // answering "none" (the page asks once per start and would show no platforms at all).
+            try {
+                worker.join(FIRST_RUN_WAIT_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            saved = read(file);
+        }
+        return saved;
     }
 
     private static byte[] read(File file) {
