@@ -53,7 +53,7 @@ public final class DesktopMain {
             logFile = null;
         }
         String home = System.getProperty("streambros.home");
-        Path appDir = home != null ? Paths.get(home) : Paths.get("").toAbsolutePath();
+        Path appDir = findAppDir(home);
         boolean noWindow = false;
         for (String arg : args) if ("--no-window".equals(arg)) noWindow = true;
 
@@ -106,5 +106,38 @@ public final class DesktopMain {
         while (server.sinceLastBeatMs() < 25_000) Thread.sleep(2_000);
         log("no heartbeat from the window; quitting");
         System.exit(0);
+    }
+
+    /**
+     * Where the web files are: the installer puts them next to the jars, but exactly where depends on
+     * how it was packaged, so look in the likely places for www/index.html instead of trusting one.
+     */
+    static Path findAppDir(String home) {
+        java.util.List<Path> candidates = new java.util.ArrayList<>();
+        if (home != null) {
+            Path h = Paths.get(home).toAbsolutePath().normalize();
+            candidates.add(h);
+            if (h.getParent() != null) {
+                candidates.add(h.getParent());
+                candidates.add(h.getParent().resolve("app"));
+            }
+        }
+        try {
+            Path jar = Paths.get(DesktopMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            Path dir = jar.getParent();
+            for (int i = 0; dir != null && i < 3; i++, dir = dir.getParent()) {
+                candidates.add(dir);
+                candidates.add(dir.resolve("app"));
+            }
+        } catch (Exception ignored) {
+            // fall through to the working directory
+        }
+        candidates.add(Paths.get("").toAbsolutePath());
+        for (Path c : candidates) {
+            if (java.nio.file.Files.isRegularFile(c.resolve("www").resolve("index.html"))) {
+                return c;
+            }
+        }
+        return candidates.get(0);
     }
 }

@@ -127,12 +127,25 @@ jobs:
           if [ -f streambros.ico ]; then ICON="--icon streambros.ico"; fi
           COMMON=(--name StreamBros --app-version "$VERSION" --vendor StreamBros --description "StreamBros for Windows"
             --input stage/libs --main-jar streambros-desktop.jar --main-class org.tvshell.iptvnator.desktop.DesktopMain
-            --app-content stage/app --java-options "-Dstreambros.home=\$APPDIR/.." --java-options "-Xmx512m"
+            --app-content stage/app --java-options "-Dstreambros.home=\$APPDIR" --java-options "-Xmx512m"
             --add-modules java.base,java.logging,java.desktop,java.xml,java.naming,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported
             $ICON --dest dist-installer)
           mkdir -p dist-installer
           # A portable copy (unzip and run) is always made; the installer is tried on top of it.
           jpackage --type app-image "${COMMON[@]}"
+          # Run the packaged app itself (not the staging folder) and make sure it finds its web files.
+          ./dist-installer/StreamBros/StreamBros.exe --no-window &
+          PKG_PID=$!
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:43329/ 2>/dev/null | grep -q "tvshell/tv.js"; then ok=1; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
+          taskkill //F //IM StreamBros.exe >/dev/null 2>&1 || true
+          kill "$PKG_PID" 2>/dev/null || true
+          if [ "$ok" != 1 ]; then echo "::error::the packaged app does not serve the web app"; ls -R dist-installer/StreamBros | head -60; cat "$LOCALAPPDATA/StreamBros"/*.log 2>/dev/null | tail -30 || true; exit 1; fi
+          echo "packaged app serves the web app"
           (cd dist-installer && powershell -NoProfile -Command "Compress-Archive -Path StreamBros -DestinationPath streambros-windows.zip -Force")
           rm -rf dist-installer/StreamBros
           export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
