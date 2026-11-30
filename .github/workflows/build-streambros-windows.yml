@@ -168,9 +168,33 @@ jobs:
           if [ "$ok" != 1 ]; then echo "::error::the packaged app does not serve the web app"; ls -R dist-installer/StreamBros | head -60; cat "$LOCALAPPDATA/StreamBros"/*.log 2>/dev/null | tail -30 || true; exit 1; fi
           echo "packaged app serves the web app"
           (cd dist-installer && powershell -NoProfile -Command "Compress-Archive -Path StreamBros -DestinationPath streambros-windows.zip -Force")
+          # The installer: Inno Setup, not Windows Installer (the MSI one failed on PCs where D:\Config.Msi had
+          # trouble). Per user, no admin rights, writes only to its own folder under the user's profile.
+          choco install innosetup -y --no-progress --limit-output || true
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ -x "$ISCC" ]; then
+            cp streambros.ico tv-shell/desktop/ 2>/dev/null || true
+            "$ISCC" "/DSourceDir=$(cygpath -w "$PWD/dist-installer/StreamBros")" "/DOutDir=$(cygpath -w "$PWD/dist-installer")" "/DAppVer=$(date +%Y.%m.%d)" tv-shell/desktop/installer.iss
+            # Install it the way a person would (quietly, to a test folder), start it, check it serves the app, remove it.
+            TESTDIR="$RUNNER_TEMP/sbtest"
+            ./dist-installer/streambros-windows-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$(cygpath -w "$TESTDIR")" /LOG="$(cygpath -w "$RUNNER_TEMP/inno.log")"
+            test -f "$TESTDIR/StreamBros.exe"
+            "$TESTDIR/StreamBros.exe" --no-window &
+            ok=0
+            for i in $(seq 1 40); do
+              if curl -fsS http://127.0.0.1:43329/ 2>/dev/null | grep -q "tvshell/tv.js"; then ok=1; break; fi
+              sleep 1
+            done
+            taskkill //F //IM StreamBros.exe >/dev/null 2>&1 || true
+            if [ "$ok" != 1 ]; then echo "::error::the installed app does not serve the web app"; tail -30 "$RUNNER_TEMP/inno.log" || true; exit 1; fi
+            echo "installer works: installed app serves the web app"
+            "$TESTDIR/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || true
+          else
+            echo "::warning::Inno Setup is not available; making the Windows Installer (.msi-based) setup instead"
+            export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
+            jpackage --type exe --win-menu --win-shortcut --win-per-user-install --win-dir-chooser "${COMMON[@]}" || echo "::warning::the .exe installer could not be made; the portable zip is still published"
+          fi
           rm -rf dist-installer/StreamBros
-          export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
-          jpackage --type exe --win-menu --win-shortcut --win-per-user-install --win-dir-chooser "${COMMON[@]}" || echo "::warning::the .exe installer could not be made; the portable zip is still published"
           ls -la dist-installer
 
       - name: Upload the build
