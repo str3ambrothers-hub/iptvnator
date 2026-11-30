@@ -384,7 +384,7 @@
     /** The page's own video must not keep downloading behind VLC. */
     function pausePage() {
         try { if (window.__tvShell && window.__tvShell.setForeground) { window.__tvShell.setForeground(false); window.__tvShell.setForeground(true); } } catch (e) { /* ignore */ }
-        document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview') { try { m.pause(); } catch (e) { /* ignore */ } } });
+        document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview' && !m.hasAttribute('data-tv-desktop')) { try { m.pause(); } catch (e) { /* ignore */ } } });
     }
     function wantsVlc(live) { var m = playerMode(live); return m === 'vlc' || (m === 'auto' && vlcInstalled === true); }
     function playStream(url, title) {
