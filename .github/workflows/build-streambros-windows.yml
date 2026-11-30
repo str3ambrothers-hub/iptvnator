@@ -173,6 +173,7 @@ jobs:
           choco install innosetup -y --no-progress --limit-output || true
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           if [ -x "$ISCC" ]; then
+            export MSYS2_ARG_CONV_EXCL='*' # Git Bash must not turn /DName=value into a path
             cp streambros.ico tv-shell/desktop/ 2>/dev/null || true
             "$ISCC" "/DSourceDir=$(cygpath -w "$PWD/dist-installer/StreamBros")" "/DOutDir=$(cygpath -w "$PWD/dist-installer")" "/DAppVer=$(date +%Y.%m.%d)" tv-shell/desktop/installer.iss
             # Install it the way a person would (quietly, to a test folder), start it, check it serves the app, remove it.
