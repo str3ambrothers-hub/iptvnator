@@ -1783,6 +1783,8 @@
         });
         document.addEventListener('play', function (e) {
             var t = e.target;
+            // The Windows app's own player lives in the page; it is the "native" player, not a page video to hand off.
+            if (t && t.hasAttribute && t.hasAttribute('data-tv-desktop')) return;
             if (t && (t.tagName === 'VIDEO' || t.tagName === 'AUDIO')) {
                 if (!foreground) { t.pause(); return; }
                 currentVideo = t;
@@ -2026,6 +2028,7 @@
             document.addEventListener(type, function (e) {
                 var t = e.target;
                 if (!t || !(t.tagName === 'VIDEO' || t.tagName === 'AUDIO')) return;
+                if (t.hasAttribute && t.hasAttribute('data-tv-desktop')) return;
                 if (type === 'playing' && !t.__tvKeepWatch) {
                     // Leaving a player removes its element before it pauses or empties, and the
                     // events of a detached element never reach the document: listen on it too.
