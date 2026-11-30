@@ -57,6 +57,11 @@ const logs = [];
 page.on('console', (m) => logs.push(m.type() + ': ' + m.text()));
 page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
 page.on('requestfailed', (r) => logs.push('requestfailed: ' + r.url().slice(0, 120) + ' ' + (r.failure() || {}).errorText));
+await page.addInitScript(() => {
+    const orig = HTMLMediaElement.prototype.pause;
+    window.__pauses = [];
+    HTMLMediaElement.prototype.pause = function () { window.__pauses.push((this.id || this.tagName) + ' ' + String(new Error().stack).split('\n').slice(2, 5).join(' < ').replace(/http:\/\/[^/]+/g, '')); return orig.apply(this, arguments); };
+});
 await page.goto(APP + '/');
 await page.waitForFunction(() => window.__tvDesktopBridge, null, { timeout: 30000 });
 await page.evaluate(() => { localStorage.setItem('desktop-player', 'builtin'); localStorage.setItem('desktop-player-live', 'builtin'); localStorage.setItem('desktop-player-vod', 'builtin'); });
@@ -82,7 +87,7 @@ async function fullScreen(name, url) {
     await send('onSilentPlayback', url, name);
     const ok = await playing('#tv-desktop-player video', 25000);
     check(ok, 'plays in the built-in player');
-    if (!ok) { console.log('    ' + JSON.stringify(await why('#tv-desktop-player video'))); console.log('    log: ' + logs.slice(-8).join(' | ')); }
+    if (!ok) { console.log('    ' + JSON.stringify(await why('#tv-desktop-player video'))); console.log('    log: ' + logs.slice(-8).map((l) => l.slice(0, 200)).join(' | ')); console.log('    pauses: ' + JSON.stringify(await page.evaluate(() => window.__pauses.slice(-6)))); console.log('    events: ' + JSON.stringify(await page.evaluate(() => { const v = document.querySelector('#tv-desktop-player video'); return v && { dur: v.duration, ended: v.ended, muted: v.muted, vol: v.volume, rate: v.playbackRate }; }))); }
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
 }

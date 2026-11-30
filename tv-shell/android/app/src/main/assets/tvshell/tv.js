@@ -1996,6 +1996,7 @@
         document.addEventListener('loadedmetadata', function (e) {
             var v = e.target;
             if (!v || v.tagName !== 'VIDEO' || !foreground) return;
+            if (v.hasAttribute && v.hasAttribute('data-tv-desktop')) return;
             try { if (localStorage.getItem('native-movies') === 'off') return; } catch (err) { /* default on */ }
             if (!isFinite(v.duration) || v.duration < 120) return;
             var url = api.currentStreamUrl();
