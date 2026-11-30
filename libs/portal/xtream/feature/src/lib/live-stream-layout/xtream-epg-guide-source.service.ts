@@ -32,6 +32,7 @@ import {
     scheduleKey,
     isNewGuideSearchMatch,
 } from './xtream-guide-schedules';
+import { keepGuideScans } from './xtream-guide-schedule-cache';
 import {
     xtreamCategoryKey as categoryKey,
     sameXtreamChannelCopy,
@@ -316,7 +317,9 @@ export class XtreamEpgGuideSourceService implements EpgGuideSource {
     close(): void {
         this.session()?.abort();
         this.session.set(null);
-        this.schedules.clear();
+        // TV app: keep what the scan found, so coming back to a category does not scan it again
+        // (it is dropped when the playlist changes, and each entry expires on its own).
+        if (!keepGuideScans()) this.schedules.clear();
         this.favorites.set(new Map());
         this.scopeId.set(ALL);
     }
