@@ -269,9 +269,10 @@ public class WebBackend {
         try {
             String base = PortalUrls.normalizeXtreamServerUrl(registeredUrl);
             if (action != null && action.startsWith("xmltv_guide")) return xmltvGuide(query, base, action);
-            // The portal opening (its live list is asked for) starts reading the provider's guide file at
-            // once, in the background, so the guide is ready by the time it is opened.
-            if ("get_live_categories".equals(action) || "get_live_streams".equals(action)) startGuide(query, base);
+            // The portal opening (any of its lists is asked for: the movies list can come first and take a
+            // minute) starts reading the provider's guide file at once, in the background, so the guide is
+            // ready by the time it is opened.
+            if (!connectionTest && action != null && action.startsWith("get_")) startGuide(query, base);
             Map<String, String> params = proxyParams(query, "targetId", "connectionTest", "userAgent");
             Map<String, String> headers = new LinkedHashMap<String, String>();
             String userAgent = query.get("userAgent");

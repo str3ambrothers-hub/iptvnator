@@ -1755,6 +1755,13 @@ console.log('14b. "Loading content" stays past 45 seconds while the guide file i
         });
         await slowPage.goto(URL_ + portal[0] + '/live', { waitUntil: 'domcontentloaded' });
         await slowPage.waitForSelector('#tv-loading', { timeout: 20000 });
+        const ring = () => slowPage.evaluate(() => { const r = document.querySelector('#tv-loading .ring'); if (!r) return null; const c = getComputedStyle(r); return { name: c.animationName, duration: c.animationDuration, state: c.animationPlayState }; });
+        const normal = await ring();
+        check(normal && normal.name === 'tv-loading-spin' && normal.state === 'running', 'the loading circle is animated: ' + JSON.stringify(normal));
+        await slowPage.emulateMedia({ reducedMotion: 'reduce' });
+        const reduced = await ring();
+        check(reduced && reduced.name === 'tv-loading-spin' && reduced.state === 'running', 'it still turns with "reduce motion" on (slower): ' + JSON.stringify(reduced));
+        await slowPage.emulateMedia({ reducedMotion: 'no-preference' });
         await slowPage.waitForTimeout(50000);
         const still = await slowPage.evaluate(() => ({ up: !!document.querySelector('#tv-loading'), hint: (document.querySelector('#tv-loading') || { textContent: '' }).textContent }));
         check(still.up && /Still loading the guide/.test(still.hint), 'after 50 seconds of a guide still building the screen is up and says so: ' + JSON.stringify(still));

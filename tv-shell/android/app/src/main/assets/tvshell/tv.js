@@ -2513,7 +2513,8 @@
                     var style = document.createElement('style');
                     style.id = 'tv-loading-style';
                     style.textContent = '@keyframes tv-loading-spin{to{transform:rotate(360deg)}}' +
-                        '@media (prefers-reduced-motion:reduce){#tv-loading .ring{animation:none!important}}';
+                        // A status spinner is feedback, not decoration: with "reduce motion" it turns slowly instead of freezing.
+                        '@media (prefers-reduced-motion:reduce){#tv-loading .ring{animation-duration:3s!important}}';
                     document.head.appendChild(style);
                 }
                 el = document.createElement('div');
@@ -2527,8 +2528,8 @@
                 wheel.style.cssText = 'position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center';
                 var ring = document.createElement('div');
                 ring.className = 'ring';
-                ring.style.cssText = 'position:absolute;inset:0;border-radius:50%;box-sizing:border-box;' +
-                    'border:7px solid rgba(255,255,255,.12);border-top-color:#4c8dff;animation:tv-loading-spin 1s linear infinite';
+                ring.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;border-radius:50%;box-sizing:border-box;' +
+                    'border:7px solid rgba(255,255,255,.12);border-top-color:#4c8dff;animation:tv-loading-spin 1s linear infinite;will-change:transform';
                 var logo = document.createElement('img');
                 try { logo.src = new URL('assets/icons/logo.png', document.baseURI).href; } catch (e) { /* no logo */ }
                 logo.alt = '';
@@ -2574,7 +2575,7 @@
                     if (state === 'idle') {
                         // The page has not asked for the live list yet: give it a few seconds to.
                         if (!idleSince) idleSince = now;
-                        if (now - idleSince > 8000) guideDone = true;
+                        if (now - idleSince > 25000) guideDone = true;
                     } else {
                         idleSince = 0;
                     }
