@@ -840,6 +840,47 @@
             </div>
         </section>
     }
+    @if (showDesktopPlayer) {
+        <section class="settings-section">
+            <div class="settings-section__header">
+                <h3>Video player</h3>
+            </div>
+            <div class="settings-card">
+                <div class="setting-item" data-setting-id="desktop-player">
+                    <div class="setting-item__meta">
+                        <h4 id="desktop-player-label">Play streams with</h4>
+                        <p>
+                            If videos do not play in StreamBros on this
+                            computer, use VLC (free from videolan.org). Choose
+                            VLC and each movie, episode or channel opens in it.
+                        </p>
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field
+                            class="settings-select"
+                            appearance="outline"
+                            subscriptSizing="dynamic"
+                        >
+                            <mat-select
+                                [value]="desktopPlayer()"
+                                (selectionChange)="setDesktopPlayer($event.value)"
+                                aria-labelledby="desktop-player-label"
+                                data-test-id="select-desktop-player"
+                            >
+                                <mat-option value="auto"
+                                    >Automatic (VLC if installed)</mat-option
+                                >
+                                <mat-option value="vlc">VLC</mat-option>
+                                <mat-option value="builtin"
+                                    >Built-in player</mat-option
+                                >
+                            </mat-select>
+                        </mat-form-field>
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
     @if (showBuffer) {
         <section class="settings-section">
             <div class="settings-section__header">

@@ -116,10 +116,23 @@ export class StreamingGroups {
     /** Fetches the bundled lists once; a missing or damaged file means no groups. */
     load(fetcher: () => Promise<StreamingServiceFile | null>): Promise<void> {
         this.loading ??= fetcher().then(
-            (file) => this.apply(file),
-            () => undefined
+            (file) => {
+                // No file this time (offline, first download still running): ask again later
+                // instead of staying without platforms for the whole session.
+                if (!file) this.retryLater();
+                return this.apply(file);
+            },
+            () => {
+                this.retryLater();
+            }
         );
         return this.loading;
+    }
+
+    private retryLater(): void {
+        setTimeout(() => {
+            this.loading = null;
+        }, 60_000);
     }
 
     categories(type: StreamingContentType) {

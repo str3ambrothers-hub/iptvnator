@@ -91,6 +91,37 @@ export class SettingsPlaybackSectionComponent {
         }
     }
 
+    /** Windows app only: which player opens streams (kill switch: localStorage['desktop-player-setting']='off'). */
+    readonly showDesktopPlayer = (() => {
+        try {
+            return (
+                !!(window as unknown as { __STREAMBROS_DESKTOP?: boolean })
+                    .__STREAMBROS_DESKTOP &&
+                localStorage.getItem('desktop-player-setting') !== 'off'
+            );
+        } catch {
+            return false;
+        }
+    })();
+    readonly desktopPlayer = signal<string>(
+        (() => {
+            try {
+                const value = localStorage.getItem('desktop-player');
+                return value === 'vlc' || value === 'builtin' ? value : 'auto';
+            } catch {
+                return 'auto';
+            }
+        })()
+    );
+    setDesktopPlayer(value: string): void {
+        this.desktopPlayer.set(value);
+        try {
+            localStorage.setItem('desktop-player', value);
+        } catch {
+            /* not saved */
+        }
+    }
+
     readonly players = input.required<SettingsPlayerOption[]>();
     readonly streamFormatEnum = input.required<typeof StreamFormat>();
     readonly isDesktop = input(false);

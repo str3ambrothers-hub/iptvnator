@@ -1,5 +1,15 @@
 import { normalizeXtreamServerUrl } from './xtream-portal.utils';
 
+// This file is shared with the hosted backend's Node-only build, which has no DOM types. These
+// module-local declarations describe the two browser globals used here (nothing is emitted for them).
+declare const localStorage: {
+    getItem(key: string): string | null;
+    setItem(key: string, value: string): void;
+};
+declare const document: {
+    documentElement: { classList: { contains(name: string): boolean } };
+};
+
 /**
  * Backup server for an Xtream login. When the main server cannot be reached (bad gateway, gateway
  * timeout, no network answer), requests are retried once on the backup, and the backup is kept for a

@@ -24,6 +24,36 @@ function tvPrefetch(): boolean {
     }
 }
 const SCHEDULE_TTL_MS = 5 * 60_000;
+// TV app: a schedule that has programmes is kept 30 minutes (the guide is trimmed to the next 12
+// hours, and the screen works out "now" itself), so leaving a category and coming back does not scan
+// it again. Empty answers stay at 5 minutes: they may only mean the provider was busy.
+// Kill switch: localStorage['guide-keep-scans'] = 'off'.
+const TV_SCHEDULE_TTL_MS = 30 * 60_000;
+
+/** Whether scans are kept after the guide closes (TV app). */
+export function keepGuideScans(): boolean {
+    try {
+        return (
+            globalThis.document?.documentElement.classList.contains(
+                'tv-shell'
+            ) === true && globalThis.localStorage?.getItem('guide-keep-scans') !== 'off'
+        );
+    } catch {
+        return false;
+    }
+}
+
+function hasProgrammes(value: unknown): boolean {
+    if (Array.isArray(value)) return value.length > 0;
+    const items = (value as { items?: unknown } | null)?.items;
+    return Array.isArray(items) && items.length > 0;
+}
+
+function ttlFor(value: unknown): number {
+    return keepGuideScans() && hasProgrammes(value)
+        ? TV_SCHEDULE_TTL_MS
+        : SCHEDULE_TTL_MS;
+}
 
 type FetchSchedule<T> = (options: {
     signal: AbortSignal;
@@ -105,7 +135,7 @@ export class XtreamGuideScheduleCache<T = EpgProgram[]> {
     /** Stores a schedule that did not need a request (read from the whole-guide file). */
     put(id: string, value: T): void {
         this.cached.delete(id);
-        this.cached.set(id, { value, expiresAt: Date.now() + SCHEDULE_TTL_MS });
+        this.cached.set(id, { value, expiresAt: Date.now() + ttlFor(value) });
         if (this.cached.size > this.maxCached) {
             const oldest = this.cached.keys().next().value;
             if (oldest !== undefined) this.cached.delete(oldest);
@@ -214,7 +244,7 @@ export class XtreamGuideScheduleCache<T = EpgProgram[]> {
         if (value === undefined) return;
         this.cached.set(id, {
             value,
-            expiresAt: Date.now() + SCHEDULE_TTL_MS,
+            expiresAt: Date.now() + ttlFor(value),
         });
         if (this.cached.size > this.maxCached) {
             const oldest = this.cached.keys().next().value;

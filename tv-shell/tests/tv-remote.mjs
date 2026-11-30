@@ -1755,6 +1755,13 @@ console.log('14b. "Loading content" stays past 45 seconds while the guide file i
         });
         await slowPage.goto(URL_ + portal[0] + '/live', { waitUntil: 'domcontentloaded' });
         await slowPage.waitForSelector('#tv-loading', { timeout: 20000 });
+        const ring = () => slowPage.evaluate(() => { const r = document.querySelector('#tv-loading .ring'); if (!r) return null; const c = getComputedStyle(r); return { name: c.animationName, duration: c.animationDuration, state: c.animationPlayState }; });
+        const normal = await ring();
+        check(normal && normal.name === 'tv-loading-spin' && normal.state === 'running', 'the loading circle is animated: ' + JSON.stringify(normal));
+        await slowPage.emulateMedia({ reducedMotion: 'reduce' });
+        const reduced = await ring();
+        check(reduced && reduced.name === 'tv-loading-spin' && reduced.state === 'running', 'it still turns with "reduce motion" on (slower): ' + JSON.stringify(reduced));
+        await slowPage.emulateMedia({ reducedMotion: 'no-preference' });
         await slowPage.waitForTimeout(50000);
         const still = await slowPage.evaluate(() => ({ up: !!document.querySelector('#tv-loading'), hint: (document.querySelector('#tv-loading') || { textContent: '' }).textContent }));
         check(still.up && /Still loading the guide/.test(still.hint), 'after 50 seconds of a guide still building the screen is up and says so: ' + JSON.stringify(still));
@@ -1825,4 +1832,39 @@ console.log('13. TV sign-in: only a username and a password, on the built-in ser
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exitCode = failures ? 1 : 0;
+console.log('17. Windows app: the mouse pointer stays visible (on the TV it is hidden)');
+{
+    const results = {};
+    const variants = { tv: {}, desktopSystem: { desktop: true, off: true }, desktopDrawn: { desktop: true } };
+    for (const [name, v] of Object.entries(variants)) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+        await ctx.addInitScript((v) => {
+            if (v.desktop) window.__STREAMBROS_DESKTOP = true;
+            if (v.off) { try { localStorage.setItem('fake-pointer', 'off'); } catch (e) { /* ignore */ } }
+        }, v);
+        const p = await ctx.newPage();
+        await p.goto(URL_ + '/');
+        await p.waitForFunction(() => document.documentElement.classList.contains('tv-shell'), null, { timeout: 15000 });
+        await p.waitForTimeout(800);
+        await p.mouse.move(300, 200);
+        await p.mouse.move(310, 210);
+        await p.waitForTimeout(200);
+        results[name] = await p.evaluate(() => {
+            const out = {};
+            for (const sel of ['app-root', 'button', 'a']) {
+                const el = document.querySelector(sel);
+                if (el) out[sel] = getComputedStyle(el).cursor;
+            }
+            out.hiddenElements = [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).cursor === 'none').length;
+            const f = document.getElementById('tv-fake-pointer');
+            out.drawn = f ? f.style.display + ' ' + f.style.transform : null;
+            return out;
+        });
+        await ctx.close();
+    }
+    check(['app-root', 'button', 'a'].every((k) => results.tv[k] === 'none') && !results.tv.drawn, 'TV: the pointer is hidden and none is drawn: ' + JSON.stringify(results.tv));
+    check(results.desktopSystem.hiddenElements === 0 && results.desktopSystem.button === 'pointer' && !results.desktopSystem.drawn, 'Windows, system pointer (switch off): never hidden: ' + JSON.stringify(results.desktopSystem));
+    check(results.desktopDrawn.drawn === 'block translate(310px, 210px)', 'Windows: the app draws its own arrow at the mouse: ' + JSON.stringify(results.desktopDrawn));
+}
+
 await browser.close();

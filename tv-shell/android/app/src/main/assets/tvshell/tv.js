@@ -37,6 +37,12 @@
 
     var bridge = window.TvShell || null;
     var isAndroid = !!bridge && typeof bridge.postMessage === 'function';
+    // The Windows app (tv-shell/desktop): no Android bridge, but a player of its own written in JS
+    // (desktop-player.js) that answers the same messages.
+    var desktop = !isAndroid && !!window.__STREAMBROS_DESKTOP;
+    // On some Windows PCs the system pointer is not drawn over the page, so the app draws its own arrow
+    // (kill switch: localStorage['fake-pointer'] = 'off' goes back to the system pointer).
+    var fakePointer = desktop && (function () { try { return localStorage.getItem('fake-pointer') !== 'off'; } catch (e) { return true; } })();
     var api = {};
     var lastRect = null; // where focus last was, for recycled/removed elements
     var lastMediaUrl = null;
@@ -60,6 +66,7 @@
      * the built-in player can move to the other server when a stream will not load or freezes.
      * Kill switch: localStorage['server-flip'] = 'off'.
      */
+    function post(json) { if (isAndroid) bridge.postMessage(json); else sendDesktop(json); }
     function pushServers() {
         var pair = null;
         try {
@@ -68,9 +75,9 @@
         // Buffer size chosen in Settings (Playback). Kill switch: localStorage['buffer-setting'] = 'off'.
         try {
             var level = localStorage.getItem('buffer-setting') === 'off' ? 'normal' : (localStorage.getItem('player-buffer') || 'normal');
-            bridge.postMessage(JSON.stringify(['setBuffer', level]));
+            post(JSON.stringify(['setBuffer', level]));
         } catch (e) { /* ignore */ }
-        try { bridge.postMessage(JSON.stringify(['setServers', pair ? pair.active : '', pair ? pair.other : ''])); } catch (e) { /* ignore */ }
+        try { post(JSON.stringify(['setServers', pair ? pair.active : '', pair ? pair.other : ''])); } catch (e) { /* ignore */ }
     }
     function native(method) {
         var args = Array.prototype.slice.call(arguments, 1);
@@ -81,10 +88,18 @@
             } catch (e) {
                 log('bridge.' + method + ' failed');
             }
+        } else if (desktop) {
+            if (method === 'onSilentPlayback' || method === 'onPlaybackError' || method === 'previewStart') pushServers();
+            sendDesktop(JSON.stringify([method].concat(args)));
         } else {
             log('bridge.' + method + '()');
         }
         return undefined;
+    }
+    /** Messages for the Windows app's player; held until desktop-player.js has loaded. */
+    function sendDesktop(json) {
+        if (window.__tvDesktopBridge) { window.__tvDesktopBridge.postMessage(json); return; }
+        (window.__tvDesktopQueue = window.__tvDesktopQueue || []).push(json);
     }
 
     function log(message) {
@@ -113,8 +128,16 @@
             '.' + FOCUS_CLASS + ':fullscreen,:fullscreen video.' + FOCUS_CLASS + ',' +
             '.' + FOCUS_CLASS + ':-webkit-full-screen,:-webkit-full-screen video.' + FOCUS_CLASS +
             '{outline:none!important;box-shadow:none!important}' +
-            'body.tv-shell *{cursor:none!important}' +
-            'body.tv-shell ::-webkit-scrollbar{width:0;height:0}' +
+            // On a TV the pointer is hidden; on a computer the mouse is a normal way to use the app.
+            (desktop ?
+                // Windows: always draw the pointer, whatever else in the page says (the arrow, a hand over
+                // buttons and links, a text bar in fields) and keep the scrollbars.
+                (fakePointer ? 'html.tv-shell,html.tv-shell *{cursor:none!important}' :
+                'html.tv-shell,html.tv-shell *{cursor:default!important}' +
+                'html.tv-shell button,html.tv-shell a,html.tv-shell [role="button"],html.tv-shell [role="menuitem"],html.tv-shell [role="option"],html.tv-shell [role="tab"],html.tv-shell select,html.tv-shell summary,html.tv-shell label,html.tv-shell [tabindex]:not([tabindex="-1"]){cursor:pointer!important}' +
+                'html.tv-shell input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),html.tv-shell textarea{cursor:text!important}')
+            : 'body.tv-shell *{cursor:none!important}' +
+            'body.tv-shell ::-webkit-scrollbar{width:0;height:0}') +
             (fullMotion() ? '' : LITE_MOTION_CSS);
         (document.head || document.documentElement).appendChild(style);
     }
@@ -1180,7 +1203,7 @@
      * Kill switch: localStorage['native-live'] = 'off' brings the page's own player back.
      */
     function nativeLiveOn() {
-        if (!isAndroid) return false;
+        if (!isAndroid && !desktop) return false;
         try { return localStorage.getItem('native-live') !== 'off' && localStorage.getItem('native-movies') !== 'off'; } catch (err) { return true; }
     }
     function diagText() {
@@ -1704,6 +1727,10 @@
             try { srv = typeof window.__tvServers === 'function' ? window.__tvServers() : null; } catch (e) { /* none */ }
             if (srv) lines.push('server: ' + srv.role + ' (' + String(srv.active).replace(/^https?:\/\//, '') + ')');
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
+            if (desktop) {
+                var pt = window.__tvPointer;
+                lines.push('pointer: ' + (fakePointer ? 'app arrow' : 'system') + (pt ? ' | mouse moves seen ' + pt.moves + ' | clicks ' + pt.downs + ' | at ' + pt.x + ',' + pt.y + ' | arrow in page ' + (pt.drawn ? 'yes' : 'no') : ' | not started'));
+            }
             statsBox.textContent = lines.join('\n');
         }
         function setStats(on) {
@@ -2427,6 +2454,44 @@
             var active = document.activeElement;
             if ((active && active !== document.body) || focusFirst() || attempts > 60) clearInterval(timer);
         }, 250);
+        // Windows app: tell the app's backend the window is open (it closes with the window).
+        if (window.__STREAMBROS_DESKTOP) {
+            (function loadDesktopPlayer() {
+                var el = document.createElement('script');
+                el.src = new URL('tvshell-desktop/desktop-player.js', document.baseURI).toString();
+                document.head.appendChild(el);
+            })();
+            if (fakePointer) (function drawPointer() {
+                var NS = 'http://www.w3.org/2000/svg';
+                var svg = document.createElementNS(NS, 'svg');
+                svg.id = 'tv-fake-pointer';
+                svg.setAttribute('width', '22'); svg.setAttribute('height', '30'); svg.setAttribute('viewBox', '0 0 22 30');
+                svg.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))';
+                var path = document.createElementNS(NS, 'path');
+                path.setAttribute('d', 'M1.5 1.5 L1.5 22.5 L7 17.5 L10.8 26.5 L14.2 25 L10.5 16.4 L18 16.4 Z');
+                path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linejoin', 'round');
+                svg.appendChild(path);
+                function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
+                var seen = window.__tvPointer = { moves: 0, x: 0, y: 0, downs: 0, drawn: false };
+                function move(e) {
+                    seen.moves += 1; seen.x = e.clientX; seen.y = e.clientY; if (e.type === 'mousedown') seen.downs += 1;
+                    mount();
+                    svg.style.display = 'block'; seen.drawn = svg.isConnected;
+                    svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+                }
+                document.addEventListener('mousemove', move, true);
+                document.addEventListener('mousedown', move, true);
+                document.addEventListener('mouseleave', function () { svg.style.display = 'none'; }, true);
+                window.addEventListener('blur', function () { svg.style.display = 'none'; });
+            })();
+            (function desktopWindow() {
+                var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
+                function beat() { try { fetch(base + '/desktop-beat', { cache: 'no-store' }).catch(function () { /* ignore */ }); } catch (e) { /* ignore */ } }
+                beat();
+                setInterval(beat, 5000);
+                document.title = 'StreamBros';
+            })();
+        }
         /**
          * "Loading content" screen: the first time the account opens in a run of the app, the provider's
          * guide file is read in the background (the backend starts it when the live list is asked for).
@@ -2448,7 +2513,8 @@
                     var style = document.createElement('style');
                     style.id = 'tv-loading-style';
                     style.textContent = '@keyframes tv-loading-spin{to{transform:rotate(360deg)}}' +
-                        '@media (prefers-reduced-motion:reduce){#tv-loading .ring{animation:none!important}}';
+                        // A status spinner is feedback, not decoration: with "reduce motion" it turns slowly instead of freezing.
+                        '@media (prefers-reduced-motion:reduce){#tv-loading .ring{animation-duration:3s!important}}';
                     document.head.appendChild(style);
                 }
                 el = document.createElement('div');
@@ -2462,8 +2528,8 @@
                 wheel.style.cssText = 'position:relative;width:200px;height:200px;display:flex;align-items:center;justify-content:center';
                 var ring = document.createElement('div');
                 ring.className = 'ring';
-                ring.style.cssText = 'position:absolute;inset:0;border-radius:50%;box-sizing:border-box;' +
-                    'border:7px solid rgba(255,255,255,.12);border-top-color:#4c8dff;animation:tv-loading-spin 1s linear infinite';
+                ring.style.cssText = 'position:absolute;top:0;left:0;right:0;bottom:0;border-radius:50%;box-sizing:border-box;' +
+                    'border:7px solid rgba(255,255,255,.12);border-top-color:#4c8dff;animation:tv-loading-spin 1s linear infinite;will-change:transform';
                 var logo = document.createElement('img');
                 try { logo.src = new URL('assets/icons/logo.png', document.baseURI).href; } catch (e) { /* no logo */ }
                 logo.alt = '';
@@ -2509,7 +2575,7 @@
                     if (state === 'idle') {
                         // The page has not asked for the live list yet: give it a few seconds to.
                         if (!idleSince) idleSince = now;
-                        if (now - idleSince > 8000) guideDone = true;
+                        if (now - idleSince > 25000) guideDone = true;
                     } else {
                         idleSince = 0;
                     }

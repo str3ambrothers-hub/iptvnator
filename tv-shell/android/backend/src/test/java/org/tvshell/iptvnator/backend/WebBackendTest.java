@@ -248,6 +248,20 @@ public class WebBackendTest {
         assertEquals("blank override absent from query", "http://synthetic.example/player_api.php?username=synthetic-account", fetcher.urls.get(last));
     }
 
+    public void testAnyCatalogRequestStartsTheGuide() {
+        FakeFetcher fetcher = new FakeFetcher();
+        fetcher.answers.put("http://synthetic.example/player_api.php?", "[]");
+        WebBackend backend = new WebBackend(fetcher, "/api");
+        String id = register(backend, "http://synthetic.example");
+        assertEquals("nothing asked yet", "idle", body(backend.handle("GET", "/guide-status", query(), null)).get("state"));
+        // A connection test must not start it (a wrong password would leave it cooling down).
+        backend.handle("GET", "/xtream", query("targetId", id, "username", "u", "password", "p", "action", "get_vod_streams", "connectionTest", "true"), null);
+        assertEquals("a connection test does not start it", "idle", body(backend.handle("GET", "/guide-status", query(), null)).get("state"));
+        // The movies list (which can come first, and take a minute) does.
+        backend.handle("GET", "/xtream", query("targetId", id, "username", "u", "password", "p", "action", "get_vod_streams"), null);
+        assertTrue("the movies list starts the guide", !"idle".equals(body(backend.handle("GET", "/guide-status", query(), null)).get("state")));
+    }
+
     @SuppressWarnings("unchecked")
     public void testStalkerProxy() {
         FakeFetcher fetcher = new FakeFetcher();

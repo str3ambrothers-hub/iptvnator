@@ -56,10 +56,18 @@ public class StreamingListsTest {
         assertTrue("an error status is not saved", !lists.refreshNow());
     }
 
-    public void testNothingSavedYetAnswersNull() throws Exception {
+    public void testFirstRunWaitsForTheFirstDownload() throws Exception {
         StreamingLists lists = new StreamingLists(new Answering(), "https://example.invalid/streaming.json");
         lists.setCacheDir(temp());
-        // current() starts a background refresh; the answer for this call is "nothing yet".
-        assertTrue("no copy yet", lists.current() == null);
+        // Nothing saved yet: the first call waits for the download rather than answering "none".
+        assertEquals("first download is served", GOOD, new String(lists.current(), "UTF-8"));
+    }
+
+    public void testFirstRunWithADownloadThatFailsAnswersNull() throws Exception {
+        Answering fetcher = new Answering();
+        fetcher.status = 404;
+        StreamingLists lists = new StreamingLists(fetcher, "https://example.invalid/streaming.json");
+        lists.setCacheDir(temp());
+        assertTrue("no copy and no download", lists.current() == null);
     }
 }

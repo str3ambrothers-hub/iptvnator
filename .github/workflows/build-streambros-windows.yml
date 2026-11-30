@@ -1,0 +1,223 @@
+name: Build StreamBros Windows
+
+# The Windows app: the same web app and embedded backend as the Fire TV app, opened in its own
+# Microsoft Edge app window (tv-shell/desktop). Packaged with jpackage (its own Java runtime
+# inside, nothing to install first). A push to a `win/...` branch builds and, by default, attaches
+# the installer to the `streambros-windows-latest` pre-release under a fixed name:
+#   https://github.com/<owner>/<repo>/releases/download/streambros-windows-latest/streambros-windows-setup.exe
+# The TMDB token is NOT used here: the streaming lists come from the weekly `streaming-lists`
+# release at run time.
+on:
+  push:
+    branches:
+      - 'win/**'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Attach the installer to the streambros-windows-latest pre-release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.0
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Inject build commit
+        env:
+          BUILD_COMMIT: ${{ github.sha }}
+        run: node tools/build/inject-build-commit.mjs
+
+      - name: Build the web app
+        run: pnpm nx build web --configuration=pwa --skip-nx-cache
+
+      - name: Build the desktop launcher and backend
+        run: ./tv-shell/android/gradlew -p tv-shell/desktop --no-daemon collectLibs
+
+      - name: Stage the app folder
+        run: |
+          set -euo pipefail
+          rm -rf stage && mkdir -p stage/app/www stage/app/tvshell stage/libs
+          cp -R dist/apps/web/. stage/app/www/
+          # The Windows app never uses a service worker (updates come with the installer).
+          rm -f stage/app/www/ngsw-worker.js stage/app/www/ngsw.json stage/app/www/safety-worker.js stage/app/www/worker-basic.min.js
+          cp tv-shell/android/app/src/main/assets/tvshell/tv.js stage/app/tvshell/
+          # A copy of the weekly platform lists inside the app, so Netflix/Disney+/... grouping works on the
+          # very first start, offline; the app then keeps its own newer weekly copy.
+          mkdir -p stage/app/www/assets/streaming
+          if curl -fsSL --retry 3 -o stage/app/www/assets/streaming/streaming.json "https://github.com/${{ github.repository }}/releases/download/streaming-lists/streaming.json" && grep -q '"services"' stage/app/www/assets/streaming/streaming.json; then
+            ls -la stage/app/www/assets/streaming/streaming.json
+          else
+            rm -f stage/app/www/assets/streaming/streaming.json
+            echo "::warning::could not bundle the platform lists; the app downloads them on first start"
+          fi
+          mkdir -p stage/app/www/tvshell-desktop
+          cp tv-shell/desktop/web/desktop-player.js stage/app/www/tvshell-desktop/
+          cp node_modules/hls.js/dist/hls.min.js stage/app/www/tvshell-desktop/
+          cp node_modules/mpegts.js/dist/mpegts.js stage/app/www/tvshell-desktop/
+          cp tv-shell/android/app/src/main/assets/tvshell/THIRD-PARTY-NOTICES.txt tv-shell/android/app/src/main/assets/tvshell/APACHE-2.0.txt stage/app/tvshell/ || true
+          cp tv-shell/desktop/build/libs-all/*.jar stage/libs/
+          ls -la stage/libs
+          test -f stage/app/www/index.html
+
+      - name: Smoke test the server (no window)
+        run: |
+          set -euo pipefail
+          java -Dstreambros.home="$PWD/stage/app" -cp "stage/libs/*" org.tvshell.iptvnator.desktop.DesktopMain --no-window > smoke.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:43329/api/health >/dev/null 2>&1 && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:43329/api/health; echo
+          curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
+          curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
+          curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"
+          # tv.js can run before app-config.js, so it must carry the desktop flag itself (first line).
+          test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
+          curl -fsS http://127.0.0.1:43329/tvshell-desktop/desktop-player.js | grep -q "__tvDesktopBridge"
+          curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/hls.min.js
+          curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | grep -q installed
+          test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" "http://127.0.0.1:43329/api/desktop-vlc?check=1")" = 403
+          curl -fsS -o /dev/null -w "beat: %{http_code}\n" http://127.0.0.1:43329/api/desktop-beat
+          echo "server smoke test passed"
+          kill "$SERVER_PID" 2>/dev/null || true
+          cat smoke.log
+
+      - name: Make the icon
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $src = [System.Drawing.Image]::FromFile("$PWD\apps\web\src\assets\icons\logo.png")
+          $bmp = New-Object System.Drawing.Bitmap 256, 256
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.InterpolationMode = 'HighQualityBicubic'
+          $g.Clear([System.Drawing.Color]::Transparent)
+          $scale = [Math]::Min(256 / $src.Width, 256 / $src.Height)
+          $w = [int]($src.Width * $scale); $h = [int]($src.Height * $scale)
+          $g.DrawImage($src, [int]((256 - $w) / 2), [int]((256 - $h) / 2), $w, $h)
+          $g.Dispose()
+          $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+          $stream = [System.IO.File]::Create("$PWD\streambros.ico")
+          $icon.Save($stream)
+          $stream.Close()
+          Get-Item "$PWD\streambros.ico"
+
+      - name: Package with jpackage
+        run: |
+          set -euo pipefail
+          VERSION="1.0.${{ github.run_number }}"
+          ICON=""
+          if [ -f streambros.ico ]; then ICON="--icon streambros.ico"; fi
+          COMMON=(--name StreamBros --app-version "$VERSION" --vendor StreamBros --description "StreamBros for Windows"
+            --input stage/libs --main-jar streambros-desktop.jar --main-class org.tvshell.iptvnator.desktop.DesktopMain
+            --app-content stage/app --java-options "-Dstreambros.home=\$APPDIR" --java-options "-Xmx512m"
+            --add-modules java.base,java.logging,java.desktop,java.xml,java.naming,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.unsupported
+            $ICON --dest dist-installer)
+          mkdir -p dist-installer
+          # A portable copy (unzip and run) is always made; the installer is tried on top of it.
+          jpackage --type app-image "${COMMON[@]}"
+          # Run the packaged app itself (not the staging folder) and make sure it finds its web files.
+          ./dist-installer/StreamBros/StreamBros.exe --no-window &
+          PKG_PID=$!
+          ok=0
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:43329/ 2>/dev/null | grep -q "tvshell/tv.js"; then ok=1; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
+          # A newer build must be able to stop this one: version is reported, quit works, wrong Host is refused.
+          test -n "$(curl -fsS http://127.0.0.1:43329/api/desktop-version)"
+          test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
+          test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:43329/api/desktop-quit)" = 403
+          curl -fsS http://127.0.0.1:43329/api/desktop-quit >/dev/null
+          sleep 3
+          if curl -fsS -m 2 http://127.0.0.1:43329/api/desktop-version >/dev/null 2>&1; then echo "::error::the packaged app did not quit when asked"; exit 1; fi
+          echo "the packaged app quits when a newer build asks"
+          taskkill //F //IM StreamBros.exe >/dev/null 2>&1 || true
+          kill "$PKG_PID" 2>/dev/null || true
+          if [ "$ok" != 1 ]; then echo "::error::the packaged app does not serve the web app"; ls -R dist-installer/StreamBros | head -60; cat "$LOCALAPPDATA/StreamBros"/*.log 2>/dev/null | tail -30 || true; exit 1; fi
+          echo "packaged app serves the web app"
+          (cd dist-installer && powershell -NoProfile -Command "Compress-Archive -Path StreamBros -DestinationPath streambros-windows.zip -Force")
+          # The installer: Inno Setup, not Windows Installer (the MSI one failed on PCs where D:\Config.Msi had
+          # trouble). Per user, no admin rights, writes only to its own folder under the user's profile.
+          choco install innosetup -y --no-progress --limit-output || true
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          if [ -x "$ISCC" ]; then
+            export MSYS2_ARG_CONV_EXCL='*' # Git Bash must not turn /DName=value into a path
+            cp streambros.ico tv-shell/desktop/ 2>/dev/null || true
+            "$ISCC" "/DSourceDir=$(cygpath -w "$PWD/dist-installer/StreamBros")" "/DOutDir=$(cygpath -w "$PWD/dist-installer")" "/DAppVer=$(date +%Y.%m.%d)" tv-shell/desktop/installer.iss
+            # Install it the way a person would (quietly, to a test folder), start it, check it serves the app, remove it.
+            TESTDIR="$RUNNER_TEMP/sbtest"
+            ./dist-installer/streambros-windows-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART "/DIR=$(cygpath -w "$TESTDIR")" /LOG="$(cygpath -w "$RUNNER_TEMP/inno.log")"
+            test -f "$TESTDIR/StreamBros.exe"
+            "$TESTDIR/StreamBros.exe" --no-window &
+            ok=0
+            for i in $(seq 1 40); do
+              if curl -fsS http://127.0.0.1:43329/ 2>/dev/null | grep -q "tvshell/tv.js"; then ok=1; break; fi
+              sleep 1
+            done
+            taskkill //F //IM StreamBros.exe >/dev/null 2>&1 || true
+            if [ "$ok" != 1 ]; then echo "::error::the installed app does not serve the web app"; tail -30 "$RUNNER_TEMP/inno.log" || true; exit 1; fi
+            echo "installer works: installed app serves the web app"
+            "$TESTDIR/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || true
+          else
+            echo "::warning::Inno Setup is not available; making the Windows Installer (.msi-based) setup instead"
+            export PATH="$PATH:/c/Program Files (x86)/WiX Toolset v3.14/bin"
+            jpackage --type exe --win-menu --win-shortcut --win-per-user-install --win-dir-chooser "${COMMON[@]}" || echo "::warning::the .exe installer could not be made; the portable zip is still published"
+          fi
+          rm -rf dist-installer/StreamBros
+          ls -la dist-installer
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v7
+        with:
+          name: streambros-windows
+          path: dist-installer/*
+          retention-days: 14
+
+      - name: Publish under fixed names
+        if: ${{ github.event_name == 'push' || inputs.publish }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release view streambros-windows-latest >/dev/null 2>&1 || gh release create streambros-windows-latest \
+            --prerelease --target "${GITHUB_SHA}" --title "StreamBros Windows (latest)" \
+            --notes "Latest Windows build. The files keep the same names so the download links never change."
+          gh release edit streambros-windows-latest --notes "Built from commit ${GITHUB_SHA} on ${GITHUB_REF_NAME}."
+          EXE="$(ls dist-installer/*.exe 2>/dev/null | head -n 1 || true)"
+          if [ -n "$EXE" ]; then
+            cp "$EXE" streambros-windows-setup.exe
+            gh release upload streambros-windows-latest streambros-windows-setup.exe --clobber
+          fi
+          gh release upload streambros-windows-latest dist-installer/streambros-windows.zip --clobber
