@@ -132,7 +132,6 @@ jobs:
           exit $status
 
       - name: Make the icon
-      - name: Make the icon
         shell: pwsh
         continue-on-error: true
         run: |
