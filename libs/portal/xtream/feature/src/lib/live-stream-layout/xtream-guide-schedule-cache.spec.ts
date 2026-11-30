@@ -155,4 +155,27 @@ describe('XtreamGuideScheduleCache', () => {
         await otherResult;
         finish[1]([]);
     });
+
+    it('TV app: keeps a schedule with programmes for 30 minutes, an empty one for 5', async () => {
+        document.documentElement.classList.add('tv-shell');
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
+        try {
+            const cache = new XtreamGuideScheduleCache<unknown[]>(jest.fn());
+            const full = jest.fn(async () => [{}]);
+            const empty = jest.fn(async () => []);
+            await cache.load('full', () => undefined, full);
+            await cache.load('empty', () => undefined, empty);
+            clock.mockReturnValue(10 * 60_000);
+            await cache.load('full', () => undefined, full);
+            await cache.load('empty', () => undefined, empty);
+            expect(full).toHaveBeenCalledTimes(1);
+            expect(empty).toHaveBeenCalledTimes(2);
+            clock.mockReturnValue(31 * 60_000);
+            await cache.load('full', () => undefined, full);
+            expect(full).toHaveBeenCalledTimes(2);
+        } finally {
+            clock.mockRestore();
+            document.documentElement.classList.remove('tv-shell');
+        }
+    });
 });
