@@ -1841,12 +1841,13 @@ console.log('17. Windows app: the mouse pointer and scrollbars stay visible (on 
                 const el = document.querySelector(sel);
                 if (el) out[sel] = getComputedStyle(el).cursor;
             }
+            out.hiddenElements = [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).cursor === 'none').length;
             return out;
         });
         await ctx.close();
     }
     check(['app-root', 'button', 'a'].every((k) => results.tv[k] === 'none'), 'on the TV the pointer is hidden: ' + JSON.stringify(results.tv));
-    check(Object.values(results.desktop).length > 0 && Object.values(results.desktop).every((c) => c !== 'none'), 'in the Windows app it is not hidden anywhere: ' + JSON.stringify(results.desktop));
+    check(results.desktop.hiddenElements === 0 && results.desktop.button === 'pointer' && results.desktop.body === 'default', 'in the Windows app it is not hidden anywhere: ' + JSON.stringify(results.desktop));
 }
 
 await browser.close();

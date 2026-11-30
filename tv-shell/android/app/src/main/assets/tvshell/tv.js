@@ -126,7 +126,13 @@
             '.' + FOCUS_CLASS + ':-webkit-full-screen,:-webkit-full-screen video.' + FOCUS_CLASS +
             '{outline:none!important;box-shadow:none!important}' +
             // On a TV the pointer is hidden; on a computer the mouse is a normal way to use the app.
-            (desktop ? '' : 'body.tv-shell *{cursor:none!important}' +
+            (desktop ?
+                // Windows: always draw the pointer, whatever else in the page says (the arrow, a hand over
+                // buttons and links, a text bar in fields) and keep the scrollbars.
+                'html.tv-shell,html.tv-shell *{cursor:default!important}' +
+                'html.tv-shell button,html.tv-shell a,html.tv-shell [role="button"],html.tv-shell [role="menuitem"],html.tv-shell [role="option"],html.tv-shell [role="tab"],html.tv-shell select,html.tv-shell summary,html.tv-shell label,html.tv-shell [tabindex]:not([tabindex="-1"]){cursor:pointer!important}' +
+                'html.tv-shell input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),html.tv-shell textarea{cursor:text!important}'
+            : 'body.tv-shell *{cursor:none!important}' +
             'body.tv-shell ::-webkit-scrollbar{width:0;height:0}') +
             (fullMotion() ? '' : LITE_MOTION_CSS);
         (document.head || document.documentElement).appendChild(style);
