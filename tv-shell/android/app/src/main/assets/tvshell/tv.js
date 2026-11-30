@@ -1714,8 +1714,15 @@
          */
         var statsBox = null, statsTimer = 0;
         function statsOn() { try { return localStorage.getItem('guide-stats') === 'on'; } catch (err) { return false; } }
+        var backendGuide = null;
+        function pollBackendGuide() {
+            var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
+            fetch(base + '/guide-status', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+                .then(function (j) { backendGuide = j; }, function () { backendGuide = null; });
+        }
         function renderStats() {
             if (!statsBox) return;
+            pollBackendGuide();
             var m = window.performance && performance.memory;
             var g = typeof window.__tvGuideStats === 'function' ? window.__tvGuideStats() : null;
             var c = typeof window.__tvGuideCache === 'function' ? window.__tvGuideCache() : null;
@@ -1726,6 +1733,7 @@
             var srv = null;
             try { srv = typeof window.__tvServers === 'function' ? window.__tvServers() : null; } catch (e) { /* none */ }
             if (srv) lines.push('server: ' + srv.role + ' (' + String(srv.active).replace(/^https?:\/\//, '') + ')');
+            if (backendGuide && backendGuide.state) lines.push('guide on this device: ' + backendGuide.state + (backendGuide.channelCount ? ' (' + backendGuide.channelCount + ' channels, ' + Math.round((backendGuide.ageMs || 0) / 60000) + ' min old)' : '') + (backendGuide.error ? ' - ' + backendGuide.error : '') + '   [the line below is what the guide screen has asked for so far]');
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
             if (desktop) {
                 var pt = window.__tvPointer;
