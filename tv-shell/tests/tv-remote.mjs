@@ -1825,29 +1825,39 @@ console.log('13. TV sign-in: only a username and a password, on the built-in ser
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exitCode = failures ? 1 : 0;
-console.log('17. Windows app: the mouse pointer and scrollbars stay visible (on the TV they are hidden)');
+console.log('17. Windows app: the mouse pointer stays visible (on the TV it is hidden)');
 {
     const results = {};
-    for (const desktop of [false, true]) {
+    const variants = { tv: {}, desktopSystem: { desktop: true, off: true }, desktopDrawn: { desktop: true } };
+    for (const [name, v] of Object.entries(variants)) {
         const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-        if (desktop) await ctx.addInitScript(() => { window.__STREAMBROS_DESKTOP = true; });
+        await ctx.addInitScript((v) => {
+            if (v.desktop) window.__STREAMBROS_DESKTOP = true;
+            if (v.off) { try { localStorage.setItem('fake-pointer', 'off'); } catch (e) { /* ignore */ } }
+        }, v);
         const p = await ctx.newPage();
         await p.goto(URL_ + '/');
         await p.waitForFunction(() => document.documentElement.classList.contains('tv-shell'), null, { timeout: 15000 });
         await p.waitForTimeout(800);
-        results[desktop ? 'desktop' : 'tv'] = await p.evaluate(() => {
+        await p.mouse.move(300, 200);
+        await p.mouse.move(310, 210);
+        await p.waitForTimeout(200);
+        results[name] = await p.evaluate(() => {
             const out = {};
-            for (const sel of ['html', 'body', 'app-root', 'button', 'a', 'input']) {
+            for (const sel of ['app-root', 'button', 'a']) {
                 const el = document.querySelector(sel);
                 if (el) out[sel] = getComputedStyle(el).cursor;
             }
             out.hiddenElements = [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).cursor === 'none').length;
+            const f = document.getElementById('tv-fake-pointer');
+            out.drawn = f ? f.style.display + ' ' + f.style.transform : null;
             return out;
         });
         await ctx.close();
     }
-    check(['app-root', 'button', 'a'].every((k) => results.tv[k] === 'none'), 'on the TV the pointer is hidden: ' + JSON.stringify(results.tv));
-    check(results.desktop.hiddenElements === 0 && results.desktop.button === 'pointer' && results.desktop.body === 'default', 'in the Windows app it is not hidden anywhere: ' + JSON.stringify(results.desktop));
+    check(['app-root', 'button', 'a'].every((k) => results.tv[k] === 'none') && !results.tv.drawn, 'TV: the pointer is hidden and none is drawn: ' + JSON.stringify(results.tv));
+    check(results.desktopSystem.hiddenElements === 0 && results.desktopSystem.button === 'pointer' && !results.desktopSystem.drawn, 'Windows, system pointer (switch off): never hidden: ' + JSON.stringify(results.desktopSystem));
+    check(results.desktopDrawn.drawn === 'block translate(310px, 210px)', 'Windows: the app draws its own arrow at the mouse: ' + JSON.stringify(results.desktopDrawn));
 }
 
 await browser.close();

@@ -40,6 +40,9 @@
     // The Windows app (tv-shell/desktop): no Android bridge, but a player of its own written in JS
     // (desktop-player.js) that answers the same messages.
     var desktop = !isAndroid && !!window.__STREAMBROS_DESKTOP;
+    // On some Windows PCs the system pointer is not drawn over the page, so the app draws its own arrow
+    // (kill switch: localStorage['fake-pointer'] = 'off' goes back to the system pointer).
+    var fakePointer = desktop && (function () { try { return localStorage.getItem('fake-pointer') !== 'off'; } catch (e) { return true; } })();
     var api = {};
     var lastRect = null; // where focus last was, for recycled/removed elements
     var lastMediaUrl = null;
@@ -129,9 +132,10 @@
             (desktop ?
                 // Windows: always draw the pointer, whatever else in the page says (the arrow, a hand over
                 // buttons and links, a text bar in fields) and keep the scrollbars.
+                (fakePointer ? 'html.tv-shell,html.tv-shell *{cursor:none!important}' :
                 'html.tv-shell,html.tv-shell *{cursor:default!important}' +
                 'html.tv-shell button,html.tv-shell a,html.tv-shell [role="button"],html.tv-shell [role="menuitem"],html.tv-shell [role="option"],html.tv-shell [role="tab"],html.tv-shell select,html.tv-shell summary,html.tv-shell label,html.tv-shell [tabindex]:not([tabindex="-1"]){cursor:pointer!important}' +
-                'html.tv-shell input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),html.tv-shell textarea{cursor:text!important}'
+                'html.tv-shell input:not([type="checkbox"]):not([type="radio"]):not([type="button"]),html.tv-shell textarea{cursor:text!important}')
             : 'body.tv-shell *{cursor:none!important}' +
             'body.tv-shell ::-webkit-scrollbar{width:0;height:0}') +
             (fullMotion() ? '' : LITE_MOTION_CSS);
@@ -2452,6 +2456,27 @@
                 var el = document.createElement('script');
                 el.src = new URL('tvshell-desktop/desktop-player.js', document.baseURI).toString();
                 document.head.appendChild(el);
+            })();
+            if (fakePointer) (function drawPointer() {
+                var NS = 'http://www.w3.org/2000/svg';
+                var svg = document.createElementNS(NS, 'svg');
+                svg.id = 'tv-fake-pointer';
+                svg.setAttribute('width', '22'); svg.setAttribute('height', '30'); svg.setAttribute('viewBox', '0 0 22 30');
+                svg.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))';
+                var path = document.createElementNS(NS, 'path');
+                path.setAttribute('d', 'M1.5 1.5 L1.5 22.5 L7 17.5 L10.8 26.5 L14.2 25 L10.5 16.4 L18 16.4 Z');
+                path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linejoin', 'round');
+                svg.appendChild(path);
+                function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
+                function move(e) {
+                    mount();
+                    svg.style.display = 'block';
+                    svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+                }
+                document.addEventListener('mousemove', move, true);
+                document.addEventListener('mousedown', move, true);
+                document.addEventListener('mouseleave', function () { svg.style.display = 'none'; }, true);
+                window.addEventListener('blur', function () { svg.style.display = 'none'; });
             })();
             (function desktopWindow() {
                 var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
