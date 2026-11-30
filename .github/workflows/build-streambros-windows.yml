@@ -153,6 +153,13 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
+          # A newer build must be able to stop this one: version is reported, quit works, wrong Host is refused.
+          test -n "$(curl -fsS http://127.0.0.1:43329/api/desktop-version)"
+          test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:43329/api/desktop-quit)" = 403
+          curl -fsS http://127.0.0.1:43329/api/desktop-quit >/dev/null
+          sleep 3
+          if curl -fsS -m 2 http://127.0.0.1:43329/api/desktop-version >/dev/null 2>&1; then echo "::error::the packaged app did not quit when asked"; exit 1; fi
+          echo "the packaged app quits when a newer build asks"
           taskkill //F //IM StreamBros.exe >/dev/null 2>&1 || true
           kill "$PKG_PID" 2>/dev/null || true
           if [ "$ok" != 1 ]; then echo "::error::the packaged app does not serve the web app"; ls -R dist-installer/StreamBros | head -60; cat "$LOCALAPPDATA/StreamBros"/*.log 2>/dev/null | tail -30 || true; exit 1; fi

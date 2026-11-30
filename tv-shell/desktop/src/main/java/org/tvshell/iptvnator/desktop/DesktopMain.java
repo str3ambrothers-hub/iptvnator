@@ -62,9 +62,21 @@ public final class DesktopMain {
         try {
             server.begin();
         } catch (BindException e) {
-            // Already running (a second click on the icon): just bring up another window.
+            // Already running. The same build (a second click on the icon): just bring up another window.
+            // A different build (an old copy left running after an update): stop it and take over, or the
+            // window would show the old version.
             started = false;
             log("already running on port " + PORT);
+            if (replaceOtherBuild()) {
+                server = new DesktopServer(appDir, data, PORT);
+                try {
+                    server.begin();
+                    started = true;
+                    log("replaced a copy of another build");
+                } catch (BindException again) {
+                    log("could not take over the port");
+                }
+            }
         }
         log("StreamBros desktop " + (started ? "started" : "reusing the running copy") + "; app folder " + appDir);
         if (noWindow) {
@@ -139,5 +151,70 @@ public final class DesktopMain {
             }
         }
         return candidates.get(0);
+    }
+
+    /** Identifies this build (the jar's size and date), so a copy of another build can be told apart. */
+    static String buildId() {
+        try {
+            java.io.File jar = new java.io.File(DesktopMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return Long.toHexString(jar.length()) + "-" + Long.toHexString(jar.lastModified() / 1000L);
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    private static String get(String url) {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(1500);
+            if (c.getResponseCode() != 200) return null;
+            try (java.io.InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[256];
+                for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+                return out.toString("UTF-8").trim();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static boolean portFree() {
+        try (java.net.ServerSocket probe = new java.net.ServerSocket()) {
+            probe.setReuseAddress(true);
+            probe.bind(new java.net.InetSocketAddress(java.net.InetAddress.getByName("127.0.0.1"), PORT));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** @return true when the port was held by a copy of a different build and is free now. */
+    static boolean replaceOtherBuild() {
+        String base = "http://127.0.0.1:" + PORT;
+        String running = get(base + "/api/desktop-version");
+        if (buildId().equals(running)) return false; // the same build: reuse it
+        log("the running copy is another build (" + running + ", this is " + buildId() + "); stopping it");
+        get(base + "/api/desktop-quit"); // newer copies quit when asked
+        long deadline = System.currentTimeMillis() + 2500;
+        while (System.currentTimeMillis() < deadline && !portFree()) {
+            try { Thread.sleep(150); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+        }
+        if (!portFree() && System.getProperty("os.name", "").toLowerCase().contains("win")) {
+            // Older copies cannot be asked: end every other StreamBros process.
+            try {
+                new ProcessBuilder("taskkill", "/F", "/FI", "IMAGENAME eq StreamBros.exe", "/FI", "PID ne " + ProcessHandle.current().pid())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("NUL"))).start().waitFor();
+            } catch (Exception e) {
+                log("taskkill failed: " + e);
+            }
+        }
+        deadline = System.currentTimeMillis() + 6000;
+        while (System.currentTimeMillis() < deadline) {
+            if (portFree()) return true;
+            try { Thread.sleep(200); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return false; }
+        }
+        return false;
     }
 }

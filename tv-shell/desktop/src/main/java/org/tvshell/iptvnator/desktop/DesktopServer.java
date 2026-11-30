@@ -100,6 +100,21 @@ final class DesktopServer extends NanoHTTPD {
                 lastBeatMs = System.currentTimeMillis();
                 return newFixedLengthResponse(status(204), "text/plain", "");
             }
+            if (uri.equals("/api/desktop-version")) {
+                return json(DesktopMain.buildId());
+            }
+            if (uri.equals("/api/desktop-quit")) {
+                String host = session.getHeaders().get("host");
+                if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
+                    return error(Response.Status.FORBIDDEN, "not allowed");
+                }
+                // A newer build is taking over: leave right after answering.
+                new Thread(() -> {
+                    try { Thread.sleep(300); } catch (InterruptedException ignored) { /* leaving anyway */ }
+                    System.exit(0);
+                }).start();
+                return json("ok");
+            }
             if (uri.equals("/api/desktop-vlc")) {
                 return vlc(session);
             }
