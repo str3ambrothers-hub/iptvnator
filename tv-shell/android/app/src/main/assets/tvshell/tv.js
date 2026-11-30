@@ -1900,6 +1900,13 @@
             showCover(v);
             try { v.pause(); } catch (err) { /* ignore */ }
             native('onSilentPlayback', url, document.title || '');
+            // The page never sees this stream advance (the built-in player has it), so tell the page once
+            // the built-in player has stayed open a few seconds: that is when "recently viewed" is saved.
+            // Kill switch: localStorage['native-history'] = 'off'.
+            setTimeout(function () {
+                if (!nativeOpen || killSwitchOff('native-history')) return;
+                try { document.dispatchEvent(new CustomEvent('tvshell:native-playing', { detail: { url: url } })); } catch (err) { /* ignore */ }
+            }, 3500);
             // Behind the cover: close the page's player. Without a close button, at least drop its stream.
             if (!closePagePlayer()) {
                 releasePageStream(v);

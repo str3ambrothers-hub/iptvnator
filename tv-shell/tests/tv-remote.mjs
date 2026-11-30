@@ -673,9 +673,14 @@ console.log('9b. under the Android bridge: movies and episodes go straight to th
         v.muted = true;
         v.src = provider + '/movie/user/pass/clip.webm';
         document.body.appendChild(v);
+        window.__nativePlaying = [];
+        document.addEventListener('tvshell:native-playing', (e) => window.__nativePlaying.push(e.detail.url));
         await v.play().catch(() => null);
         await wait(600);
         out.movie = calls();
+        out.confirmedEarly = window.__nativePlaying.length;
+        await wait(3400);
+        out.confirmed = window.__nativePlaying.slice();
         // A format error on a movie opens the built-in player instead of asking.
         const w = document.createElement('video');
         w.src = provider + '/series/user/pass/9.mkv';
@@ -725,6 +730,8 @@ console.log('9b. under the Android bridge: movies and episodes go straight to th
     }, PROVIDER);
     check(r.blobCalls.length === 1 && !/blob:/.test(r.blobCalls[0]) && /\/live\/user\/pass\/21\.m3u8/.test(r.blobCalls[0]),
         'a blob: page source hands the real stream URL to the built-in player: ' + r.blobCalls.join(' | '));
+    check(r.confirmedEarly === 0 && r.confirmed.length === 1 && /\/movie\/user\/pass\/clip\.webm/.test(r.confirmed[0]),
+        'the page is told the built-in player is playing (so "recently viewed" is saved) after a few seconds: ' + r.confirmedEarly + ' / ' + r.confirmed.join(','));
     check(r.movie.join(',') === 'onSilentPlayback', 'a movie goes to the built-in player when it starts: ' + r.movie.join(','));
     check(r.episode.join(',').startsWith('onSilentPlayback') && !r.episode.join(',').includes('onPlaybackError'),
         'a format error on an episode opens the built-in player, not the prompt: ' + r.episode.join(','));
