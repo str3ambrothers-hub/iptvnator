@@ -100,6 +100,8 @@ jobs:
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"
+          # tv.js can run before app-config.js, so it must carry the desktop flag itself (first line).
+          test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
           curl -fsS http://127.0.0.1:43329/tvshell-desktop/desktop-player.js | grep -q "__tvDesktopBridge"
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/hls.min.js
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
@@ -155,6 +157,7 @@ jobs:
           curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
           # A newer build must be able to stop this one: version is reported, quit works, wrong Host is refused.
           test -n "$(curl -fsS http://127.0.0.1:43329/api/desktop-version)"
+          test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
           test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:43329/api/desktop-quit)" = 403
           curl -fsS http://127.0.0.1:43329/api/desktop-quit >/dev/null
           sleep 3

@@ -148,6 +148,11 @@ final class DesktopServer extends NanoHTTPD {
                 // closes with its window, and skips what only a TV remote needs.
                 bytes = (new String(bytes, UTF8) + "window.__STREAMBROS_DESKTOP = true;\n").getBytes(UTF8);
             }
+            if (uri.equals("/tvshell/tv.js") && res.status == 200) {
+                // tv.js is a deferred script placed before app-config.js, so it can run first: give it the
+                // flag itself, on its first line, so it never has to guess which app it is in.
+                bytes = ("window.__STREAMBROS_DESKTOP = true;\n" + new String(bytes, UTF8)).getBytes(UTF8);
+            }
             Response response = newFixedLengthResponse(status(res.status), res.contentType, new ByteArrayInputStream(bytes), bytes.length);
             response.addHeader("Cache-Control", res.cacheControl);
             return response;
