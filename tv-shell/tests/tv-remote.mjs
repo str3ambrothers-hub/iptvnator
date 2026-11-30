@@ -1825,4 +1825,28 @@ console.log('13. TV sign-in: only a username and a password, on the built-in ser
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
 process.exitCode = failures ? 1 : 0;
+console.log('17. Windows app: the mouse pointer and scrollbars stay visible (on the TV they are hidden)');
+{
+    const results = {};
+    for (const desktop of [false, true]) {
+        const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+        if (desktop) await ctx.addInitScript(() => { window.__STREAMBROS_DESKTOP = true; });
+        const p = await ctx.newPage();
+        await p.goto(URL_ + '/');
+        await p.waitForFunction(() => document.documentElement.classList.contains('tv-shell'), null, { timeout: 15000 });
+        await p.waitForTimeout(800);
+        results[desktop ? 'desktop' : 'tv'] = await p.evaluate(() => {
+            const out = {};
+            for (const sel of ['html', 'body', 'app-root', 'button', 'a', 'input']) {
+                const el = document.querySelector(sel);
+                if (el) out[sel] = getComputedStyle(el).cursor;
+            }
+            return out;
+        });
+        await ctx.close();
+    }
+    check(Object.values(results.tv).every((c) => c === 'none'), 'on the TV the pointer is hidden: ' + JSON.stringify(results.tv));
+    check(Object.values(results.desktop).length > 0 && Object.values(results.desktop).every((c) => c !== 'none'), 'in the Windows app it is not hidden anywhere: ' + JSON.stringify(results.desktop));
+}
+
 await browser.close();
