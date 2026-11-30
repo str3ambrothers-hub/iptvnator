@@ -1727,6 +1727,10 @@
             try { srv = typeof window.__tvServers === 'function' ? window.__tvServers() : null; } catch (e) { /* none */ }
             if (srv) lines.push('server: ' + srv.role + ' (' + String(srv.active).replace(/^https?:\/\//, '') + ')');
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
+            if (desktop) {
+                var pt = window.__tvPointer;
+                lines.push('pointer: ' + (fakePointer ? 'app arrow' : 'system') + (pt ? ' | mouse moves seen ' + pt.moves + ' | clicks ' + pt.downs + ' | at ' + pt.x + ',' + pt.y + ' | arrow in page ' + (pt.drawn ? 'yes' : 'no') : ' | not started'));
+            }
             statsBox.textContent = lines.join('\n');
         }
         function setStats(on) {
@@ -2468,9 +2472,11 @@
                 path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linejoin', 'round');
                 svg.appendChild(path);
                 function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
+                var seen = window.__tvPointer = { moves: 0, x: 0, y: 0, downs: 0, drawn: false };
                 function move(e) {
+                    seen.moves += 1; seen.x = e.clientX; seen.y = e.clientY; if (e.type === 'mousedown') seen.downs += 1;
                     mount();
-                    svg.style.display = 'block';
+                    svg.style.display = 'block'; seen.drawn = svg.isConnected;
                     svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
                 }
                 document.addEventListener('mousemove', move, true);
