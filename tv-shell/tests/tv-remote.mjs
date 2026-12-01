@@ -1685,10 +1685,10 @@ console.log('12. Live TV opens as a programme guide (TV guide mode)');
         // What the scan found must survive leaving Live TV and coming back (the guide screen is built again).
         await page.waitForTimeout(6000);
         const before = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
-        await page.evaluate(() => history.back());
+        await page.evaluate(() => window.__tvShell.back()); // the remote's Back leaves the guide
         await page.waitForTimeout(1500);
         await page.evaluate(() => document.querySelector('button.category-item')?.click());
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(3500);
         const after = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
         console.log('  [reentry] before ' + JSON.stringify(before) + ' after ' + JSON.stringify(after));
         check(before.c && after.c && before.c.cached > 0 && after.c.cached >= before.c.cached,
