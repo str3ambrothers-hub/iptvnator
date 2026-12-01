@@ -670,6 +670,38 @@ console.log('9a. five quick Menu presses show the guide diagnostics, even with n
     await m.close();
 }
 
+console.log('9c. the built-in player may freeze the page\'s timers: closing it after a while still saves the movie');
+{
+    const slept = await context.newPage();
+    await slept.addInitScript(() => {
+        try { localStorage.removeItem('native-movies'); localStorage.removeItem('native-history'); } catch (e) { /* ignore */ }
+        window.TvShell = { postMessage: () => {} };
+    });
+    await slept.goto(URL_ + '/', { waitUntil: 'domcontentloaded' });
+    await slept.waitForTimeout(1500);
+    const seen = await slept.evaluate(async (provider) => {
+        const heard = [];
+        document.addEventListener('tvshell:native-playing', (e) => heard.push(e.detail.url));
+        const v = document.createElement('video');
+        v.muted = true;
+        v.src = provider + '/movie/user/pass/clip.webm';
+        document.body.appendChild(v);
+        await v.play().catch(() => null);
+        await new Promise((r) => setTimeout(r, 500));
+        const early = heard.length;
+        window.__tvNativeClosed(0); // closed after under a second: not a viewing
+        const tooShort = heard.length;
+        const real = Date.now;
+        Date.now = () => real() + 6000; // the clock moved on while the timers slept
+        window.__tvNativeClosed(0);
+        Date.now = real;
+        return { early, tooShort, heard: heard.slice() };
+    }, PROVIDER);
+    check(seen.early === 0 && seen.tooShort === 0 && seen.heard.length === 1,
+        'announced when the built-in player closes after a few seconds, not after under one: ' + JSON.stringify(seen));
+    await slept.close();
+}
+
 console.log('9b. under the Android bridge: movies and episodes go straight to the built-in player');
 {
     const movie = await context.newPage();
