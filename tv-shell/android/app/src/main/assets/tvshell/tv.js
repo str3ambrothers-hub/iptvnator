@@ -1296,7 +1296,9 @@
         diag.presses.push(now);
         if (diag.presses.length < 5) return false;
         diag.presses = [];
-        toggleDiag();
+        // Five quick Menu presses show the guide/diagnostic box (Menu never reaches the page as a key
+        // on the Fire TV remote, and the guide may not be showing at all when something is wrong).
+        if (typeof window.__tvToggleStats === 'function') window.__tvToggleStats(); else toggleDiag();
         return true;
     }
     /** The system is short of memory: free what the page can spare. Hook for the native side. */
@@ -1752,6 +1754,7 @@
             renderStats();
             statsTimer = setInterval(renderStats, 1000);
         }
+        window.__tvToggleStats = function () { setStats(!statsBox); };
         if (statsOn()) setStats(true);
         document.addEventListener('keydown', function (e) {
             if (e.keyCode !== 82 && e.key !== 'Menu') return;

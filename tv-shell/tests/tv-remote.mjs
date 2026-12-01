@@ -654,6 +654,21 @@ console.log('9. under the Android bridge: the screen follows playback, error cod
     await bridged.close();
 }
 
+console.log('9a. five quick Menu presses show the guide diagnostics, even with no guide on screen');
+{
+    const m = await context.newPage();
+    await m.addInitScript(() => { try { localStorage.removeItem('guide-stats'); } catch (e) { /* ignore */ } window.TvShell = { postMessage: () => {} }; });
+    await m.goto(URL_, { waitUntil: 'networkidle' });
+    await m.waitForTimeout(1200);
+    const shown = await m.evaluate(async () => {
+        for (let i = 0; i < 5; i++) window.__tvShell.menu();
+        await new Promise((r) => setTimeout(r, 1500));
+        return [...document.querySelectorAll('div[aria-hidden="true"]')].map((d) => d.textContent).find((t) => /page memory/.test(t)) || '';
+    });
+    check(/page memory/.test(shown) && /guide on this device/.test(shown), 'the diagnostics box shows the guide state: ' + shown.split('\n').slice(0, 3).join(' | '));
+    await m.close();
+}
+
 console.log('9b. under the Android bridge: movies and episodes go straight to the built-in player');
 {
     const movie = await context.newPage();
