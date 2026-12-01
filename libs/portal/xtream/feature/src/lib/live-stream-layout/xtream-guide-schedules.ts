@@ -310,15 +310,33 @@ export function injectXtreamGuideSchedules(
             ) => void
         ): Promise<Set<string>> {
             const { read, checkCurrent } = reader(window.signal, true);
+            const rows = scopedRows();
+            const covered = new Set<string>();
+            const order = scanOrder(window);
+            // TV app: what is already kept is reported first, all at once. The scan below goes one
+            // channel at a time and waits on every request the provider answers slowly, so kept
+            // channels further down the list would otherwise wait behind them.
+            const reported = new Set<string>();
+            if (keepGuideScans()) {
+                for (const id of window.channels.map((channel) => channel.id)) {
+                    const row = rows.get(id);
+                    const kept = row ? cache.peek(scheduleKey(row)) : undefined;
+                    if (!kept) continue;
+                    const matches = kept.programs.filter((item) =>
+                        programmeOverlapsGuideWindow(item, trimmedWindow(window))
+                    );
+                    reported.add(id);
+                    if (matches.length) covered.add(id);
+                    reportPrograms?.(id, matches);
+                }
+            }
             // Wait for the whole-guide file (when there is one): judging channels by the slow
             // per-channel answers first would hide channels that the file does cover.
             const playlist = revision().playlist;
             if (playlist) await bulk.settled(playlist, window.signal).catch(() => undefined);
-            const rows = scopedRows();
-            const covered = new Set<string>();
             // TV app: scan outwards from where the viewer is, not always from the top.
-            const order = scanOrder(window);
             for (const id of order) {
+                if (reported.has(id)) continue;
                 const programs = await read(rows.get(id)).catch(() => {
                     checkCurrent();
                     return null;
