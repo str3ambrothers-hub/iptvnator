@@ -1916,9 +1916,14 @@ console.log('18. a movie played in the built-in player appears under Recently vi
             try { localStorage.removeItem('native-movies'); localStorage.removeItem('native-history'); } catch (e) { /* ignore */ }
         });
         watcher.on('console', (m) => { if (/history|recent/i.test(m.text())) console.log('  [page] ' + m.text().slice(0, 160)); });
-        await watcher.goto(URL_ + portal[0] + '/vod/201/20000', { waitUntil: 'domcontentloaded' });
+        await watcher.goto(URL_ + portal[0] + '/vod/201', { waitUntil: 'domcontentloaded' });
+        await watcher.waitForTimeout(5000);
+        console.log('  [list] ' + (await watcher.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 300));
+        const card = watcher.getByText('Action Movie 1', { exact: false }).first();
+        if (await card.isVisible().catch(() => false)) await card.click();
         await watcher.waitForTimeout(4000);
-        const play = watcher.getByRole('button', { name: /play/i }).first();
+        console.log('  [detail] ' + (await watcher.evaluate(() => location.pathname + ' ' + document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400));
+        const play = watcher.locator('[data-test-id*="play" i], button:has-text("Play")').filter({ hasNotText: /playlist/i }).first();
         const hasPlay = await play.isVisible().catch(() => false);
         check(hasPlay, 'the movie page has a Play button');
         if (hasPlay) {
