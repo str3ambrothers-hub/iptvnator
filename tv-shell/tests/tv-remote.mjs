@@ -1903,4 +1903,36 @@ console.log('17. Windows app: the mouse pointer stays visible (on the TV it is h
     check(results.desktopDrawn.drawn === 'block translate(310px, 210px)', 'Windows: the app draws its own arrow at the mouse: ' + JSON.stringify(results.desktopDrawn));
 }
 
+console.log('18. a movie played in the built-in player appears under Recently viewed');
+{
+    const portal = page.url().match(/\/workspace\/xtreams\/[^/?#]+/) || (await page.evaluate(() => location.pathname).then((p) => p.match(/\/workspace\/xtreams\/[^/?#]+/)));
+    if (!portal) {
+        check(false, 'no account page to play a movie from: ' + page.url());
+    } else {
+        const watcher = await context.newPage();
+        await watcher.addInitScript(() => {
+            window.__native = [];
+            window.TvShell = { postMessage: (data) => { window.__native.push(JSON.parse(data).map(String).join(' ')); } };
+            try { localStorage.removeItem('native-movies'); localStorage.removeItem('native-history'); } catch (e) { /* ignore */ }
+        });
+        watcher.on('console', (m) => { if (/history|recent/i.test(m.text())) console.log('  [page] ' + m.text().slice(0, 160)); });
+        await watcher.goto(URL_ + portal[0] + '/vod/201/20000', { waitUntil: 'domcontentloaded' });
+        await watcher.waitForTimeout(4000);
+        const play = watcher.getByRole('button', { name: /play/i }).first();
+        const hasPlay = await play.isVisible().catch(() => false);
+        check(hasPlay, 'the movie page has a Play button');
+        if (hasPlay) {
+            await play.click();
+            await watcher.waitForTimeout(6000);
+            const handed = await watcher.evaluate(() => window.__native.filter((c) => /^onSilentPlayback/.test(c)));
+            check(handed.length >= 1, 'the movie went to the built-in player: ' + handed.join(' | ').slice(0, 120));
+            await watcher.goto(URL_ + portal[0] + '/recent', { waitUntil: 'domcontentloaded' });
+            await watcher.waitForTimeout(4000);
+            const text = await watcher.evaluate(() => document.body.innerText);
+            check(/Action Movie 1/.test(text), 'Recently viewed lists it: ' + text.replace(/\s+/g, ' ').slice(0, 200));
+        }
+        await watcher.close();
+    }
+}
+
 await browser.close();
