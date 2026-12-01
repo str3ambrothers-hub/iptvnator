@@ -1731,6 +1731,7 @@
             var lines = ['page memory ' + (m ? Math.round(m.usedJSHeapSize / 1048576) + ' / ' + Math.round(m.jsHeapSizeLimit / 1048576) + ' MB' : 'n/a')];
             if (g) lines.push('channels ' + g.channels + ' | loaded ' + g.loaded + ' | on screen ' + g.visible + ' | waiting to save ' + g.queued, 'scan ' + (g.scanning ? 'running' : 'idle') + ' | scanned ' + g.scanned + ' | row requests ' + g.requests);
             if (c) lines.push('cache ' + c.cached + ' schedules | requests running ' + c.running + ' waiting ' + c.waiting);
+            if (!backendGuide) lines.push('guide on this device: no answer yet from the app\'s own server');
             var b = typeof window.__tvGuideBulk === 'function' ? window.__tvGuideBulk() : null;
             var srv = null;
             try { srv = typeof window.__tvServers === 'function' ? window.__tvServers() : null; } catch (e) { /* none */ }
