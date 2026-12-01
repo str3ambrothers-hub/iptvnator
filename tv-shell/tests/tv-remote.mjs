@@ -1924,6 +1924,13 @@ console.log('18. a movie played in the built-in player appears under Recently vi
         if (hasPlay) {
             await play.click();
             await watcher.waitForTimeout(6000);
+            console.log('  [diag] ' + JSON.stringify(await watcher.evaluate(() => ({
+                url: location.pathname,
+                native: window.__native.slice(0, 8),
+                videos: [...document.querySelectorAll('video')].map((v) => ({ src: (v.currentSrc || v.src || '').slice(0, 90), paused: v.paused, err: v.error && v.error.code })),
+                buttons: [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim().slice(0, 20)).filter(Boolean).slice(0, 12),
+                cover: !!document.getElementById('tv-native-cover'),
+            }))));
             const handed = await watcher.evaluate(() => window.__native.filter((c) => /^onSilentPlayback/.test(c)));
             check(handed.length >= 1, 'the movie went to the built-in player: ' + handed.join(' | ').slice(0, 120));
             await watcher.goto(URL_ + portal[0] + '/recent', { waitUntil: 'domcontentloaded' });
