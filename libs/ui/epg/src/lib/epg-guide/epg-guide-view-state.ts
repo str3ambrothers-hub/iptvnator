@@ -8,6 +8,7 @@ import {
 import { TimelineRenderBlock } from '../epg-timeline/epg-timeline-render.util';
 import {
     buildGuideDayAxis,
+    EpgGuideDayAxis,
     buildGuideRowBlocks,
     buildGuideTicks,
     EPG_GUIDE_ROW_HEIGHT_PX,
@@ -22,6 +23,37 @@ import {
     restoreEpgGuidePreferences,
 } from './epg-guide-preferences';
 import { EpgGuideChannel } from './epg-guide-source';
+
+const HOUR_MS = 3_600_000;
+/** The TV app only holds programmes from an hour ago to 12 hours ahead (see xtream-guide-schedules). */
+const TV_AHEAD_HOURS = 12;
+
+/**
+ * TV app and Windows app, today: the guide starts at the hour the viewer is in and stops 12 hours
+ * ahead, instead of starting at midnight with hours nobody pulled programmes for. Programmes that
+ * began earlier are clipped at the left edge. Kill switch: localStorage['guide-axis'] = 'off'.
+ */
+export function tvTodayAxis(day: EpgGuideDayAxis, nowMs: number): EpgGuideDayAxis {
+    try {
+        if (
+            !globalThis.document?.documentElement.classList.contains('tv-shell') ||
+            globalThis.localStorage?.getItem('guide-axis') === 'off' ||
+            nowMs < day.startMs ||
+            nowMs >= day.endMs
+        ) {
+            return day;
+        }
+        // Whole hours of the viewer's clock (zones with a half-hour offset aside, which the ticks follow).
+        const start = new Date(nowMs);
+        start.setMinutes(0, 0, 0);
+        const startMs = Math.max(day.startMs, start.getTime());
+        const endMs = Math.min(day.endMs, startMs + TV_AHEAD_HOURS * HOUR_MS);
+        // Under three hours left in the day would be a sliver: keep the full day's end.
+        return endMs - startMs < 3 * HOUR_MS ? { ...day, startMs } : { ...day, startMs, endMs };
+    } catch {
+        return day;
+    }
+}
 
 /** How often the guide re-reads the clock; drives "on now" and the now-line. */
 const CLOCK_TICK_MS = 60_000;
@@ -48,7 +80,19 @@ export class EpgGuideViewState {
     /** The viewport's horizontal offset; the ruler and now-line follow it. */
     readonly scrollLeft = signal(0);
 
-    readonly axis = computed(() => buildGuideDayAxis(this.dayKey()));
+    readonly axis = computed(
+        () => {
+            const day = buildGuideDayAxis(this.dayKey());
+            return tvTodayAxis(day, this.nowMs());
+        },
+        // The clock ticks every minute; the axis only moves on the hour.
+        {
+            equal: (a, b) =>
+                a.dayKey === b.dayKey &&
+                a.startMs === b.startMs &&
+                a.endMs === b.endMs,
+        }
+    );
     readonly isToday = computed(() => {
         this.nowMs();
         return this.dayKey() === getTodayEpgDateKey();
