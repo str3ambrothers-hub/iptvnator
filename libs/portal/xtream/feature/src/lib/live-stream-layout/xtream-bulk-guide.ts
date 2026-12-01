@@ -29,7 +29,7 @@ const CHUNK = 80; // ids per request: they travel in the address, which has a si
 const POLL_MS = 2500;
 const GIVE_UP_MS = 6 * 60_000;
 const RETRY_AFTER_FAILURE_MS = 2 * 60_000;
-const MEMO_MS = 20 * 60_000;
+const MEMO_MS = 8 * 3_600_000;
 
 type Row = readonly [number, number, string, string];
 /** A channel of the scope: its guide id and its name (for matching by name when the id is not in the file). */

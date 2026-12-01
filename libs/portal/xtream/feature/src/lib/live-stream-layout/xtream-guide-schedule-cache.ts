@@ -24,11 +24,11 @@ function tvPrefetch(): boolean {
     }
 }
 const SCHEDULE_TTL_MS = 5 * 60_000;
-// TV app: a schedule that has programmes is kept 30 minutes (the guide is trimmed to the next 12
+// TV app: a schedule that has programmes is kept 8 hours (as long as the guide file) (the guide is trimmed to the next 12
 // hours, and the screen works out "now" itself), so leaving a category and coming back does not scan
 // it again. Empty answers stay at 5 minutes: they may only mean the provider was busy.
 // Kill switch: localStorage['guide-keep-scans'] = 'off'.
-const TV_SCHEDULE_TTL_MS = 30 * 60_000;
+const TV_SCHEDULE_TTL_MS = 8 * 3_600_000;
 
 /** Whether scans are kept after the guide closes (TV app). */
 export function keepGuideScans(): boolean {
