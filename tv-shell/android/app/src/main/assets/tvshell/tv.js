@@ -1730,7 +1730,7 @@
             var g = typeof window.__tvGuideStats === 'function' ? window.__tvGuideStats() : null;
             var c = typeof window.__tvGuideCache === 'function' ? window.__tvGuideCache() : null;
             var lines = ['page memory ' + (m ? Math.round(m.usedJSHeapSize / 1048576) + ' / ' + Math.round(m.jsHeapSizeLimit / 1048576) + ' MB' : 'n/a')];
-            if (g) lines.push('channels ' + g.channels + ' | loaded ' + g.loaded + ' | on screen ' + g.visible + ' | waiting to save ' + g.queued, 'scan ' + (g.scanning ? 'running' : 'idle') + ' | scanned ' + g.scanned + ' | row requests ' + g.requests);
+            if (g) lines.push('channels ' + g.channels + ' | loaded ' + g.loaded + (g.empty ? ' (+' + g.empty + ' with no guide)' : '') + ' | on screen ' + g.visible + ' | waiting to save ' + g.queued, 'scan ' + (g.scanning ? 'running' : 'idle') + ' | scanned ' + g.scanned + ' | row requests ' + g.requests);
             if (c) lines.push('cache ' + c.cached + ' schedules | requests running ' + c.running + ' waiting ' + c.waiting);
             if (!backendGuide) lines.push('guide on this device: no answer yet from the app\'s own server');
             var b = typeof window.__tvGuideBulk === 'function' ? window.__tvGuideBulk() : null;

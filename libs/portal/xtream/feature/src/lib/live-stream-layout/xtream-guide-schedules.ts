@@ -190,8 +190,10 @@ export function injectXtreamGuideSchedules(
                 : '';
             let token = '';
             try {
-                const extra = current as unknown as { sources?: unknown; preferUploaded?: unknown };
-                token = JSON.stringify([extra.sources ?? null, extra.preferUploaded ?? null]);
+                // Not `sources`: that counter goes up whenever the guide sources are re-read (on every
+                // entry to Live TV), which would throw the kept answers away each time.
+                const extra = current as unknown as { preferUploaded?: unknown };
+                token = JSON.stringify([extra.preferUploaded ?? null]);
             } catch {
                 token = String(Math.random()); // unknown shape: never reuse
             }

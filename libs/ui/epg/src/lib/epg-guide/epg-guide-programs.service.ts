@@ -187,15 +187,27 @@ export class EpgGuideProgramsService {
         return status === 'stale' ? 'loaded' : (status ?? 'idle');
     }
 
-    private readonly statsFn = () => ({
-        channels: this.source.channels().length,
-        loaded: this.programs().size,
-        visible: this.visibleRows.size,
-        requests: this.programRequests.size,
-        scanning: this.coverageStatus() === 'loading',
-        scanned: this.coverage()?.size ?? 0,
-        queued: this.queuedStores.length,
-    });
+    private readonly statsFn = () => {
+        // "loaded" is what the guide can list: channels with programmes. A channel the provider has
+        // nothing for is also stored (so it is not asked again) but is not a row with "Only with EPG".
+        let withGuide = 0;
+        for (const programs of this.programs().values())
+            if (programs.length > 0) withGuide++;
+        return this.statsWith(withGuide, this.programs().size - withGuide);
+    };
+
+    private statsWith(loaded: number, empty: number) {
+        return {
+            empty,
+            loaded,
+            channels: this.source.channels().length,
+            visible: this.visibleRows.size,
+            requests: this.programRequests.size,
+            scanning: this.coverageStatus() === 'loading',
+            scanned: this.coverage()?.size ?? 0,
+            queued: this.queuedStores.length,
+        };
+    }
 
     /**
      * Scan results for channels not on screen are written together every 300 ms instead of one by

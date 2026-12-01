@@ -1681,6 +1681,19 @@ console.log('12. Live TV opens as a programme guide (TV guide mode)');
     check(epgOn, 'the "Only with EPG" toggle starts on in the TV app');
     check(toggle && toggle[0] > 10 && toggle[1] > 10, 'the "Only with EPG" toggle is big enough for the remote to focus: ' + JSON.stringify(toggle));
     check(guide.rows > 0, 'the guide lists channel rows: ' + guide.rows);
+    {
+        // What the scan found must survive leaving Live TV and coming back (the guide screen is built again).
+        await page.waitForTimeout(6000);
+        const before = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
+        await page.evaluate(() => history.back());
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => document.querySelector('button.category-item')?.click());
+        await page.waitForTimeout(700);
+        const after = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
+        console.log('  [reentry] before ' + JSON.stringify(before) + ' after ' + JSON.stringify(after));
+        check(before.c && after.c && before.c.cached > 0 && after.c.cached >= before.c.cached,
+            'the programmes found for channels are still cached when Live TV is entered again: ' + (before.c && before.c.cached) + ' -> ' + (after.c && after.c.cached));
+    }
     const widths = await page.evaluate(() => {
         const names = document.querySelectorAll('.epg-guide-row__name b');
         if (names[0]) names[0].textContent = 'USA A Very Long Channel Name That Goes On And On And On Forever';
