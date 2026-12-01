@@ -119,6 +119,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "${GITHUB_SHA:0:7} ($(date -u +%Y-%m-%d\ %H:%M) UTC)" > dist/apps/web/build.txt
           "$SHELL_DIR/scripts/bundle-pwa.sh" dist/apps/web
 
       # The two remote-control suites drive the PWA just built, served by the

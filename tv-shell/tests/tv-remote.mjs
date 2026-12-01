@@ -1693,6 +1693,11 @@ console.log('12. Live TV opens as a programme guide (TV guide mode)');
         console.log('  [reentry] before ' + JSON.stringify(before) + ' after ' + JSON.stringify(after));
         check(before.c && after.c && before.c.cached > 0 && after.c.cached >= before.c.cached,
             'the programmes found for channels are still cached when Live TV is entered again: ' + (before.c && before.c.cached) + ' -> ' + (after.c && after.c.cached));
+        // What the viewer sees: the loaded count must come back at once, not start again from the rows on screen.
+        const loadedB = before.s && before.s.loaded, loadedA = after.s && after.s.loaded;
+        console.log('  [reentry] loaded ' + loadedB + ' -> ' + loadedA);
+        check(typeof loadedB === 'number' && typeof loadedA === 'number' && loadedA >= Math.min(loadedB, 1) && loadedA >= loadedB - 1,
+            'the loaded-channel count is back after entering Live TV again: ' + loadedB + ' -> ' + loadedA);
     }
     const widths = await page.evaluate(() => {
         const names = document.querySelectorAll('.epg-guide-row__name b');
