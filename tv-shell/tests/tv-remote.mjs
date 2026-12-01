@@ -1924,10 +1924,11 @@ console.log('18. a movie played in the built-in player appears under Recently vi
         await watcher.waitForTimeout(4000);
         console.log('  [detail] ' + (await watcher.evaluate(() => location.pathname + ' ' + document.body.innerText)).replace(/\s+/g, ' ').slice(300, 900));
         console.log('  [buttons] ' + JSON.stringify(await watcher.evaluate(() => [...document.querySelectorAll('main button, .vod-details button, app-vod-details button, [class*=detail] button')].map((b) => (b.textContent || '').trim().slice(0, 25) + '|' + (b.getAttribute('data-test-id') || '')).slice(0, 12))));
-        const play = watcher.locator('[data-test-id*="play" i], button:has-text("play_arrow"), button:has-text("Play")').filter({ hasNotText: /playlist/i }).first();
+        const play = watcher.locator('button', { hasText: /play_arrow\s*Play/ }).first();
         const hasPlay = await play.isVisible().catch(() => false);
         check(hasPlay, 'the movie page has a Play button');
         if (hasPlay) {
+            console.log('  [play] ' + (await play.evaluate((b) => b.outerHTML.slice(0, 200))));
             await play.click();
             await watcher.waitForTimeout(6000);
             console.log('  [diag] ' + JSON.stringify(await watcher.evaluate(() => ({
