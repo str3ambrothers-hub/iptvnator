@@ -666,6 +666,7 @@ console.log('9a. five quick Menu presses show the guide diagnostics, even with n
         return [...document.querySelectorAll('div[aria-hidden="true"]')].map((d) => d.textContent).find((t) => /page memory/.test(t)) || '';
     });
     check(/page memory/.test(shown) && /guide on this device/.test(shown), 'the diagnostics box shows the guide state: ' + shown.split('\n').slice(0, 3).join(' | '));
+    await m.evaluate(() => { window.__tvToggleStats(); try { localStorage.setItem('guide-stats', 'off'); } catch (e) { /* ignore */ } });
     await m.close();
 }
 
