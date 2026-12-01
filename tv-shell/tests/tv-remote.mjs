@@ -1922,8 +1922,9 @@ console.log('18. a movie played in the built-in player appears under Recently vi
         const card = watcher.getByText('Action Movie 1', { exact: false }).first();
         if (await card.isVisible().catch(() => false)) await card.click();
         await watcher.waitForTimeout(4000);
-        console.log('  [detail] ' + (await watcher.evaluate(() => location.pathname + ' ' + document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400));
-        const play = watcher.locator('[data-test-id*="play" i], button:has-text("Play")').filter({ hasNotText: /playlist/i }).first();
+        console.log('  [detail] ' + (await watcher.evaluate(() => location.pathname + ' ' + document.body.innerText)).replace(/\s+/g, ' ').slice(300, 900));
+        console.log('  [buttons] ' + JSON.stringify(await watcher.evaluate(() => [...document.querySelectorAll('main button, .vod-details button, app-vod-details button, [class*=detail] button')].map((b) => (b.textContent || '').trim().slice(0, 25) + '|' + (b.getAttribute('data-test-id') || '')).slice(0, 12))));
+        const play = watcher.locator('[data-test-id*="play" i], button:has-text("play_arrow"), button:has-text("Play")').filter({ hasNotText: /playlist/i }).first();
         const hasPlay = await play.isVisible().catch(() => false);
         check(hasPlay, 'the movie page has a Play button');
         if (hasPlay) {
