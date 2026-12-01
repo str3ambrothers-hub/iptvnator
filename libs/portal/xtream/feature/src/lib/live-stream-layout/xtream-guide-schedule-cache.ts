@@ -110,8 +110,18 @@ export class XtreamGuideScheduleCache<T = EpgProgram[]> {
         : CACHED_STREAMS;
 
     constructor(
-        private readonly cancelTransport: (sessionId: string) => void
+        private cancelTransport: (sessionId: string) => void
     ) {
+        this.expose();
+    }
+
+    /** A kept cache is used by a newer guide screen: its requests are cancelled through that one. */
+    rebind(cancelTransport: (sessionId: string) => void): void {
+        this.cancelTransport = cancelTransport;
+        this.expose();
+    }
+
+    private expose(): void {
         if (tvPrefetch())
             (globalThis as { __tvGuideCache?: unknown }).__tvGuideCache = () => ({
                 cached: this.cached.size,
@@ -255,4 +265,27 @@ export class XtreamGuideScheduleCache<T = EpgProgram[]> {
     private pause(): Promise<void> {
         return new Promise((resolve) => setTimeout(resolve, this.pauseMs));
     }
+}
+
+const kept = new Map<string, { token: string; cache: XtreamGuideScheduleCache<never> }>();
+
+/**
+ * TV app: the guide screen is built again every time Live TV is entered, but what the scan found
+ * must not be: this hands every screen of the same playlist (and the same guide sources) the cache
+ * the first one filled. `fresh` is the screen's own, empty cache. Returns the cache to use.
+ * Kill switch: localStorage['guide-keep-scans'] = 'off' (each screen then keeps its own).
+ */
+export function keptScheduleCache<T>(
+    key: string,
+    token: string,
+    fresh: XtreamGuideScheduleCache<T>
+): XtreamGuideScheduleCache<T> {
+    if (!key || !keepGuideScans()) return fresh;
+    const entry = kept.get(key);
+    if (entry && entry.token === token) return entry.cache as unknown as XtreamGuideScheduleCache<T>;
+    // Another playlist or other guide sources: nothing of the old answers applies.
+    for (const old of kept.values()) old.cache.clear();
+    kept.clear();
+    kept.set(key, { token, cache: fresh as unknown as XtreamGuideScheduleCache<never> });
+    return fresh;
 }

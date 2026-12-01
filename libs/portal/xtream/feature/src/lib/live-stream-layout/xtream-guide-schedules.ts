@@ -13,7 +13,7 @@ import type { EpgGuideSearchHit, EpgGuideWindow } from '@iptvnator/ui/epg';
 import { toSharedEpgProgram } from '../portal-channels-list/epg-preview-program';
 import type { XtreamLiveChannelItem } from './xtream-live-channel-navigation.service';
 import { XtreamBulkGuide, type BulkScopeEntry } from './xtream-bulk-guide';
-import { XtreamGuideScheduleCache } from './xtream-guide-schedule-cache';
+import { keepGuideScans, keptScheduleCache, XtreamGuideScheduleCache } from './xtream-guide-schedule-cache';
 
 export type XtreamGuideSchedule = { items: EpgItem[]; programs: EpgProgram[] };
 type ScheduleRevision = {
@@ -158,9 +158,8 @@ export function injectXtreamGuideSchedules(
     const injector = inject(Injector);
     let api: XtreamApiService | undefined;
     let cachedRevision: ScheduleRevision | undefined;
-    const cache = new XtreamGuideScheduleCache<XtreamGuideSchedule>(
-        (sessionId) => void api?.cancelSession(sessionId)
-    );
+    const cancelTransport = (sessionId: string) => void api?.cancelSession(sessionId);
+    let cache = new XtreamGuideScheduleCache<XtreamGuideSchedule>(cancelTransport);
     // TV app: the provider's whole-guide file, when it is ready (see xtream-bulk-guide.ts).
     const bulk = new XtreamBulkGuide(() => (api ??= injector.get(XtreamApiService)));
     let scopeRows: ReadonlyMap<string, XtreamLiveChannelItem> | undefined;
@@ -185,7 +184,25 @@ export function injectXtreamGuideSchedules(
         api ??= injector.get(XtreamApiService);
         if (cachedRevision !== current) {
             cachedRevision = current;
-            cache.clear();
+            const playlist = current.playlist;
+            const key = playlist
+                ? String(playlist.id ?? `${playlist.serverUrl}|${playlist.username}`)
+                : '';
+            let token = '';
+            try {
+                const extra = current as unknown as { sources?: unknown; preferUploaded?: unknown };
+                token = JSON.stringify([extra.sources ?? null, extra.preferUploaded ?? null]);
+            } catch {
+                token = String(Math.random()); // unknown shape: never reuse
+            }
+            const shared = keptScheduleCache(key, token, cache);
+            if (shared !== cache) {
+                cache.clear();
+                cache = shared;
+                cache.rebind(cancelTransport);
+            } else if (!(key && keepGuideScans())) {
+                cache.clear();
+            }
         }
         const checkCurrent = () => {
             signal?.throwIfAborted();
