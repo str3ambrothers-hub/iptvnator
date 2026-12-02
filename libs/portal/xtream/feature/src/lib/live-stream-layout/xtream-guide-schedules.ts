@@ -34,7 +34,8 @@ function trimmedWindow<T extends { fromMs: number; toMs: number }>(window: T): T
             return window;
         const now = Date.now();
         const fromMs = Math.max(window.fromMs, now - 3_600_000);
-        const toMs = Math.min(window.toMs, now + 12 * 3_600_000);
+        // 22 hours ahead: the guide shows 12, and what is kept is used for up to 8 hours.
+        const toMs = Math.min(window.toMs, now + 22 * 3_600_000);
         return fromMs < toMs ? { ...window, fromMs, toMs } : window;
     } catch {
         return window;

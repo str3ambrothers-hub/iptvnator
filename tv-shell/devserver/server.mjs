@@ -335,7 +335,7 @@ async function xmltvGuide(query, base, action, userAgent, res, allowedOrigins) {
         url.searchParams.set('password', query.get('password') || '');
         const now = Date.now();
         guide.building = fetchText(url.href, allowedOrigins, { headers: userAgent ? { 'User-Agent': userAgent } : {}, timeoutMs: 60000 })
-            .then((text) => { guide.snapshot = parseXmltv(text, now - 3600000, now + 12 * 3600000); })
+            .then((text) => { guide.snapshot = parseXmltv(text, now - 3600000, now + 22 * 3600000); })
             .catch((e) => { guide.error = String(e?.message || e); })
             .finally(() => { guide.building = null; });
         // Like a real file, the answer is not instant: the first reply says "building".
