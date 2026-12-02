@@ -125,7 +125,7 @@ jobs:
           # The bundled VLC must be found by the app itself (this runner has no other VLC).
           curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee vlc-check.json; echo
           grep -q '"installed":true' vlc-check.json
-          grep -qi 'app.*vlc.vlc.exe' vlc-check.json
+          grep -qi 'app.*vlc.*vlc.exe' vlc-check.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"
