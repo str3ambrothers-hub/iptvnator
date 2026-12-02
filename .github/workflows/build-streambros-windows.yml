@@ -85,6 +85,29 @@ jobs:
           cp node_modules/hls.js/dist/hls.min.js stage/app/www/tvshell-desktop/
           cp node_modules/mpegts.js/dist/mpegts.js stage/app/www/tvshell-desktop/
           cp tv-shell/android/app/src/main/assets/tvshell/THIRD-PARTY-NOTICES.txt tv-shell/android/app/src/main/assets/tvshell/APACHE-2.0.txt stage/app/tvshell/ || true
+          # VLC, unmodified and as its own program (never linked into StreamBros), so Movies and Series play
+          # with no separate install. The download is checked against the checksum VideoLAN publishes beside it.
+          VLC_VERSION=3.0.21
+          VLC_BASE="https://get.videolan.org/vlc/${VLC_VERSION}/win64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip.sha256" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip.sha256"
+          EXPECTED="$(awk '{print tolower($1)}' "$RUNNER_TEMP/vlc.zip.sha256" | head -1)"
+          ACTUAL="$(sha256sum "$RUNNER_TEMP/vlc.zip" | awk '{print tolower($1)}')"
+          echo "vlc sha256: $ACTUAL (published: $EXPECTED)"
+          if [ "$EXPECTED" != "$ACTUAL" ]; then echo "::error::the VLC download does not match its published checksum"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/vlc-x" && mkdir -p "$RUNNER_TEMP/vlc-x"
+          7z x -y "-o$RUNNER_TEMP/vlc-x" "$RUNNER_TEMP/vlc.zip" > /dev/null
+          mkdir -p stage/app/vlc
+          cp -R "$RUNNER_TEMP/vlc-x/vlc-${VLC_VERSION}/." stage/app/vlc/
+          test -f stage/app/vlc/vlc.exe
+          {
+            echo ""
+            echo "VLC media player ${VLC_VERSION} (folder vlc)"
+            echo "  Copyright (c) VideoLAN and the VLC authors. Licensed under the GNU General Public License v2 or later"
+            echo "  (see vlc/COPYING.txt in this folder). It is included unmodified and runs as a separate program that"
+            echo "  StreamBros starts to play movies and series. Source code: https://www.videolan.org/vlc/download-sources.html"
+          } >> stage/app/tvshell/THIRD-PARTY-NOTICES.txt
+          du -sh stage/app/vlc
           cp tv-shell/desktop/build/libs-all/*.jar stage/libs/
           ls -la stage/libs
           test -f stage/app/www/index.html
@@ -99,6 +122,10 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:43329/api/health; echo
+          # The bundled VLC must be found by the app itself (this runner has no other VLC).
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee vlc-check.json; echo
+          grep -q '"installed":true' vlc-check.json
+          grep -qi 'app.*vlc.vlc.exe' vlc-check.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"

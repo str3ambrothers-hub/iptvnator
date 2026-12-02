@@ -103,14 +103,14 @@ export class SettingsPlaybackSectionComponent {
             return false;
         }
     })();
-    private readDesktopMode(key: string): string {
+    private readDesktopMode(key: string, fallback = 'auto'): string {
         try {
             const value =
                 localStorage.getItem(key) ??
                 localStorage.getItem('desktop-player');
-            return value === 'vlc' || value === 'builtin' ? value : 'auto';
+            return value === 'vlc' || value === 'builtin' || value === 'auto' ? value : fallback;
         } catch {
-            return 'auto';
+            return fallback;
         }
     }
     /** Live TV and Movies/Series each have their own player. */
@@ -118,7 +118,7 @@ export class SettingsPlaybackSectionComponent {
         this.readDesktopMode('desktop-player-live')
     );
     readonly desktopPlayerVod = signal<string>(
-        this.readDesktopMode('desktop-player-vod')
+        this.readDesktopMode('desktop-player-vod', 'vlc')
     );
     setDesktopPlayerLive(value: string): void {
         this.desktopPlayerLive.set(value);

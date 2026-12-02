@@ -362,8 +362,14 @@
     function readKey(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function clean(m) { return m === 'vlc' || m === 'builtin' || m === 'auto' ? m : null; }
     /** Live TV and Movies/Series each have their own choice; the older single setting is the fallback. */
+    function chosenMode(live) {
+        return clean(readKey(live ? 'desktop-player-live' : 'desktop-player-vod')) || clean(readKey('desktop-player'));
+    }
     function playerMode(live) {
-        return clean(readKey(live ? 'desktop-player-live' : 'desktop-player-vod')) || clean(readKey('desktop-player')) || 'auto';
+        var chosen = chosenMode(live);
+        if (chosen) return chosen;
+        // Nothing chosen yet: Movies and Series start on VLC (the package carries one), unless it is missing.
+        return !live && vlcInstalled !== false ? 'vlc' : 'auto';
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
@@ -396,7 +402,7 @@
         pausePage();
         openInVlc(url, title).then(function (ok) {
             if (ok) { toast('Opened in VLC'); return; }
-            if (mode === 'auto') { openFull(url, title); return; }
+            if (mode === 'auto' || !chosenMode(looksLive(url))) { openFull(url, title); return; }
             toast('VLC was not found. Install VLC (videolan.org) or choose the built-in player in Settings > Playback.', 8000);
         });
     }

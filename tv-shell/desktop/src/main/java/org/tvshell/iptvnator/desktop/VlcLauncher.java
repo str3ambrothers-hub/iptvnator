@@ -28,6 +28,14 @@ final class VlcLauncher {
         return file.isFile() ? file : null;
     }
 
+    /** The VLC that ships inside the app folder (the Windows package), when there is one. */
+    static File bundled() {
+        String home = System.getProperty("streambros.home");
+        if (home == null || home.isEmpty()) return null;
+        File vlc = new File(new File(home, "vlc"), "vlc.exe");
+        return vlc.isFile() ? vlc : null;
+    }
+
     static File find() {
         return find(null);
     }
@@ -35,6 +43,8 @@ final class VlcLauncher {
     /** The VLC to use: the one typed in Settings when there is one, else the usual install folders. */
     static File find(String customPath) {
         if (customPath != null && !customPath.trim().isEmpty()) return custom(customPath);
+        File bundled = bundled();
+        if (bundled != null) return bundled;
         List<String> paths = new ArrayList<String>();
         String[] roots = {System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"), System.getenv("ProgramW6432"),
             System.getenv("LOCALAPPDATA") == null ? null : System.getenv("LOCALAPPDATA") + "\\Programs"};

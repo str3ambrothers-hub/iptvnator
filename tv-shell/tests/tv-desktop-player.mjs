@@ -183,6 +183,21 @@ await page.evaluate(() => window.__tvDesktopRecheckVlc());
 check(vlc.paths[vlc.paths.length - 1] === 'D:\\Apps\\VLC', 'the typed VLC location is sent to the backend: ' + vlc.paths[vlc.paths.length - 1]);
 await page.evaluate(() => { localStorage.removeItem('desktop-vlc-path'); localStorage.removeItem('desktop-player-live'); localStorage.removeItem('desktop-player-vod'); });
 
+console.log('9. with nothing chosen, Movies and Series start on VLC');
+vlc.installed = true; vlc.opened.length = 0;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/21.mp4`, 'Default movie');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 1 && await page.locator('#tv-desktop-player').count() === 0, 'a movie goes to VLC by default');
+vlc.installed = false;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/22.mp4`, 'No VLC movie');
+await page.waitForFunction(() => document.querySelector('#tv-desktop-player video'), null, { timeout: 3000 }).catch(() => {});
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 1, 'without VLC the default falls back to the built-in player, with no error');
+await page.keyboard.press('Escape');
+vlc.installed = true;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+
 await browser.close();
 A.close(); B.close(); web.close();
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
