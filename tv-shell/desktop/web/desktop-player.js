@@ -376,8 +376,8 @@
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
-    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off.
-    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu';
+    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, in front of other windows.
+    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
     function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc(dropIfMissing) {

@@ -371,7 +371,7 @@ export const VLC_DEFAULT_OPTIONS: VlcOptions = {
     fullscreen: true,
     subtitles: 'off',
     audio: 'default',
-    onTop: false,
+    onTop: true,
     hideTitle: false,
     hideOsd: false,
     deinterlace: false,

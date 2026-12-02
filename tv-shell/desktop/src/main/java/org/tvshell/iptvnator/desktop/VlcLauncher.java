@@ -152,7 +152,35 @@ final class VlcLauncher {
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
         builder.redirectOutput(ProcessBuilder.Redirect.to(new File(System.getProperty("os.name", "").toLowerCase().contains("win") ? "NUL" : "/dev/null")));
-        builder.start();
+        Process started = builder.start();
+        bringToFront(started);
         return true;
+    }
+
+    /**
+     * Windows keeps a program that was started in the background behind the window the viewer is using, so VLC
+     * would open full screen behind StreamBros. Asking Windows to activate VLC's window (by its process id,
+     * which is only a number) brings it forward and gives it the keyboard.
+     */
+    private static void bringToFront(final Process process) {
+        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) return;
+        final long pid = process.pid();
+        Thread thread = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String script = "$s = New-Object -ComObject WScript.Shell; "
+                        + "for ($i = 0; $i -lt 25; $i++) { if ($s.AppActivate(" + pid + ")) { break }; Start-Sleep -Milliseconds 300 }";
+                    ProcessBuilder activate = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive",
+                        "-WindowStyle", "Hidden", "-Command", script);
+                    activate.redirectErrorStream(true);
+                    activate.redirectOutput(ProcessBuilder.Redirect.to(new File("NUL")));
+                    activate.start().waitFor();
+                } catch (Exception ignored) {
+                    // Only a nicety: VLC is already open.
+                }
+            }
+        }, "vlc-to-front");
+        thread.setDaemon(true);
+        thread.start();
     }
 }

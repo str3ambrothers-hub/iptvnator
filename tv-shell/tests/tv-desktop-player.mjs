@@ -226,7 +226,7 @@ await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
 vlc.opened.length = 0; vlc.args.length = 0;
 await send('onSilentPlayback', `${aOrigin}/movie/u/p/32.mp4`, 'Defaults');
 await page.waitForTimeout(500);
-check(vlc.args[vlc.args.length - 1] === '--fullscreen --no-spu', 'with nothing saved, VLC opens full screen with subtitles off: ' + JSON.stringify(vlc.args));
+check(vlc.args[vlc.args.length - 1] === '--fullscreen --no-spu --video-on-top', 'with nothing saved, VLC opens full screen, subtitles off, in front: ' + JSON.stringify(vlc.args));
 await page.evaluate(() => localStorage.setItem('desktop-vlc-args', ''));
 vlc.args.length = 0;
 await send('onSilentPlayback', `${aOrigin}/movie/u/p/33.mp4`, 'No options');
