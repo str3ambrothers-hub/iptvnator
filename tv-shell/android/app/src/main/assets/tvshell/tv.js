@@ -203,7 +203,7 @@
             return el.closest('.player-controls__timeline-bar');
         }
         if (!/^(checkbox|radio)$/.test(el.type)) return null;
-        return el.closest('mat-checkbox,mat-radio-button');
+        return el.closest('mat-checkbox,mat-radio-button,.guide-toolbar__toggle');
     }
 
     /** The ancestor walk and the computed style: asked only of the few elements that matter. */
