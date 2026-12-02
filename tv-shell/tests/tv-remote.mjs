@@ -1705,14 +1705,17 @@ console.log('12. Live TV opens as a programme guide (TV guide mode)');
         const onToggle = () => page.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.guide-toolbar__toggle')));
         const trail = [];
         let reached = false;
-        for (let i = 0; i < 14 && !reached; i++) {
-            await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForTimeout(250);
+        trail.push('up:' + await page.evaluate(() => { const a = document.activeElement; return a ? (a.tagName + '.' + String(a.className).slice(0, 40) + '|' + (a.getAttribute('aria-label') || '')) : 'none'; }));
+        for (let i = 0; i < 6 && !reached; i++) {
+            await page.keyboard.press('ArrowLeft');
             await page.waitForTimeout(250);
             reached = await onToggle();
             trail.push(await page.evaluate(() => { const a = document.activeElement; return a ? (a.tagName + '.' + String(a.className).slice(0, 40)) : 'none'; }));
         }
         console.log('  [toggle] focus trail going up: ' + JSON.stringify(trail));
-        check(reached, 'the remote can reach the "Only with EPG" switch by pressing Up from the guide');
+        check(reached, 'the remote can reach the "Only with EPG" switch (Up from the guide, then Left)');
         if (reached) {
             const before = await page.evaluate(() => document.querySelector('.guide-toolbar__toggle input').checked);
             await page.keyboard.press('Enter');
