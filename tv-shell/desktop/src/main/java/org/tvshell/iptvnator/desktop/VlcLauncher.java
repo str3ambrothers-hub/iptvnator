@@ -49,6 +49,12 @@ final class VlcLauncher {
     }
 
     /** The VLC to use: the one typed in Settings when there is one, else the usual install folders. */
+    /** For playing: a typed location that is wrong falls back to the VLC that ships with the app or is installed. */
+    static File findForPlayback(String customPath) {
+        File typed = find(customPath);
+        return typed != null ? typed : find(null);
+    }
+
     static File find(String customPath) {
         if (customPath != null && !customPath.trim().isEmpty()) return custom(customPath);
         File bundled = bundled();
@@ -82,7 +88,7 @@ final class VlcLauncher {
 
     /** @return true when VLC was started. */
     static boolean open(String url, String title, int cacheMs, String customPath) throws IOException {
-        File vlc = find(customPath);
+        File vlc = findForPlayback(customPath);
         if (vlc == null || !isStreamUrl(url)) return false;
         int cache = Math.max(300, Math.min(30000, cacheMs));
         List<String> command = new ArrayList<String>();

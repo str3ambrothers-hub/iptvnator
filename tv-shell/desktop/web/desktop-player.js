@@ -359,6 +359,7 @@
     var vlcInstalled = null; // null until asked
     var vlcWhere = '';
     var lastVlc = { url: '', at: 0 };
+    var lastVlcReason = '';
     function readKey(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function clean(m) { return m === 'vlc' || m === 'builtin' || m === 'auto' ? m : null; }
     /** Live TV and Movies/Series each have their own choice; the older single setting is the fallback. */
@@ -386,8 +387,8 @@
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
         return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam()), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
-            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; return !!(j && j.ok); })
-            .catch(function () { return false; });
+            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; return !!(j && j.ok); })
+            .catch(function () { lastVlcReason = 'no-answer'; return false; });
     }
     /** The page's own video must not keep downloading behind VLC. */
     function pausePage() {
@@ -405,7 +406,8 @@
         openInVlc(url, title).then(function (ok) {
             if (ok) { toast('Opened in VLC'); return; }
             if (mode === 'auto' || !chosenMode(looksLive(url))) { openFull(url, title); return; }
-            toast('VLC was not found. Install VLC (videolan.org) or choose the built-in player in Settings > Playback.', 8000);
+            if (lastVlcReason === 'start-failed') toast('VLC was found but would not start. Choose the built-in player in Settings > Playback, and tell support (see the log in %LOCALAPPDATA%\\StreamBros).', 10000);
+            else toast('VLC was not found (' + (lastVlcReason || 'no reason') + '). Choose the built-in player in Settings > Playback.', 8000);
         });
     }
     checkVlc();

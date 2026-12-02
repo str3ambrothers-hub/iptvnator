@@ -196,7 +196,7 @@ final class DesktopServer extends NanoHTTPD {
             } catch (NumberFormatException ignored) {
                 // keep the default
             }
-            if (VlcLauncher.find(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
+            if (VlcLauncher.findForPlayback(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
             boolean ok = VlcLauncher.open(url, title, cache, custom);
             return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
         } catch (IOException e) {
