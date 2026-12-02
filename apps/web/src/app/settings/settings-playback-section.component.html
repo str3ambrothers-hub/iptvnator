@@ -934,6 +934,43 @@
                         </mat-form-field>
                     </div>
                 </div>
+                <div class="setting-item" data-setting-id="desktop-vlc-args">
+                    <div class="setting-item__meta">
+                        <h4 id="desktop-vlc-args-label">VLC options</h4>
+                        <p>
+                            Extra options for how VLC opens, separated by
+                            spaces. For example: --fullscreen (full screen),
+                            --no-spu (subtitles off), --audio-language=eng
+                            (English audio), --sub-language=eng,
+                            --start-time=60, --video-on-top,
+                            --no-video-title-show. Options VLC is not allowed
+                            to receive here are ignored.
+                        </p>
+                        @if (vlcArgsStatus()) {
+                            <p data-test-id="vlc-args-status">
+                                {{ vlcArgsStatus() }}
+                            </p>
+                        }
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field
+                            class="settings-select"
+                            appearance="outline"
+                            subscriptSizing="dynamic"
+                        >
+                            <input
+                                matInput
+                                type="text"
+                                spellcheck="false"
+                                placeholder="--fullscreen --no-spu --audio-language=eng"
+                                aria-labelledby="desktop-vlc-args-label"
+                                data-test-id="input-desktop-vlc-args"
+                                [value]="vlcArgs()"
+                                (change)="setVlcArgs($any($event.target).value)"
+                            />
+                        </mat-form-field>
+                    </div>
+                </div>
             </div>
         </section>
     }

@@ -376,6 +376,7 @@
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
+    function argsParam() { var a = (readKey('desktop-vlc-args') || '').trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })
@@ -393,7 +394,7 @@
     /** Resolves true when VLC was started. */
     function openInVlc(url, title) {
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
-        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam()), { cache: 'no-store' })
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam()), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; return !!(j && j.ok); })
             .catch(function () { lastVlcReason = 'no-answer'; return false; });

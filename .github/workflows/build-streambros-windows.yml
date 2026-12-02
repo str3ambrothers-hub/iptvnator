@@ -126,6 +126,11 @@ jobs:
           curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee vlc-check.json; echo
           grep -q '"installed":true' vlc-check.json
           grep -qi 'app.*vlc.*vlc.exe' vlc-check.json
+          # VLC options: allowed ones pass, anything that could run programs or write files is dropped.
+          curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng --sout=file/ts:x.ts --extraintf=http --sub-file=C:/x.srt --volume=a/b" | tee vlc-args.json; echo
+          grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng"\]' vlc-args.json
+          grep -q -- '--sout=file/ts:x.ts' vlc-args.json
+          grep -q -- '--extraintf=http' vlc-args.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"

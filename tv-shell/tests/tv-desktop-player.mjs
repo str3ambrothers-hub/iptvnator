@@ -38,12 +38,12 @@ window.__tvNativeClosed = function (z) { window.calls.closed.push(z); };
 window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 </script>
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
-const vlc = { installed: false, opened: [], paths: [], goodPath: null };
+const vlc = { installed: false, opened: [], paths: [], goodPath: null, args: [] };
 const web = createServer((req, res) => {
     if (req.url.startsWith('/api/desktop-vlc')) {
         const u = new URL(req.url, 'http://x');
         res.writeHead(200, { 'content-type': 'application/json' });
-        vlc.paths.push(u.searchParams.get('vlcPath'));
+        vlc.paths.push(u.searchParams.get('vlcPath')); vlc.args.push(u.searchParams.get('vlcArgs'));
         if (u.searchParams.has('check')) { const typed = u.searchParams.get('vlcPath'); res.end(JSON.stringify({ installed: vlc.installed && (!typed || typed === vlc.goodPath), typed: !!typed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
         vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
@@ -214,6 +214,14 @@ await page.reload();
 await page.waitForTimeout(1200);
 check(await page.evaluate(() => localStorage.getItem('desktop-vlc-path')) === 'C:\\Real\\VLC', 'a saved location that still holds VLC is kept');
 await page.evaluate(() => localStorage.removeItem('desktop-vlc-path'));
+
+console.log('11. VLC options typed in Settings reach VLC');
+await page.evaluate(() => { localStorage.setItem('desktop-vlc-args', '--fullscreen --audio-language=eng'); localStorage.removeItem('desktop-player-vod'); });
+vlc.installed = true; vlc.opened.length = 0; vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/31.mp4`, 'With options');
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.args[vlc.args.length - 1] === '--fullscreen --audio-language=eng', 'the options are sent with the movie: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
 
 await browser.close();
 A.close(); B.close(); web.close();

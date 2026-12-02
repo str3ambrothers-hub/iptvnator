@@ -76,6 +76,43 @@ final class VlcLauncher {
         return null;
     }
 
+    /** VLC options a person may set. Anything else is ignored (an option could otherwise run programs or write files). */
+    private static final java.util.Set<String> OPTIONS = new java.util.HashSet<String>(java.util.Arrays.asList(
+        // window
+        "--fullscreen", "-f", "--no-fullscreen", "--video-on-top", "--no-video-title-show", "--video-title-show",
+        "--no-video-deco", "--qt-minimal-view", "--no-qt-fs-controller", "--no-qt-error-dialogs", "--no-qt-privacy-ask",
+        "--width", "--height", "--video-x", "--video-y", "--no-osd", "--osd",
+        // picture
+        "--aspect-ratio", "--zoom", "--deinterlace", "--deinterlace-mode", "--autoscale", "--no-autoscale", "--crop",
+        // subtitles
+        "--no-spu", "--spu", "--sub-track", "--sub-language", "--sub-autodetect-file", "--no-sub-autodetect-file",
+        "--freetype-rel-fontsize", "--freetype-color", "--sub-margin", "--sub-text-scale",
+        // sound
+        "--audio-language", "--audio-track", "--volume", "--gain", "--no-audio",
+        // playback
+        "--start-time", "--stop-time", "--rate", "--loop", "--no-loop", "--play-and-exit", "--one-instance",
+        "--no-one-instance", "--playlist-enqueue", "--no-playlist-enqueue", "--network-caching", "--live-caching",
+        "--file-caching", "--avcodec-hw", "--avcodec-threads", "--http-reconnect", "--no-http-reconnect"));
+
+    /** Splits what was typed on spaces and keeps only the allowed options, in a safe form (--name or --name=value). */
+    static List<String> parseOptions(String text, List<String> ignored) {
+        List<String> accepted = new ArrayList<String>();
+        if (text == null) return accepted;
+        String trimmed = text.trim();
+        if (trimmed.length() > 600) trimmed = trimmed.substring(0, 600);
+        for (String token : trimmed.split("\\s+")) {
+            if (token.isEmpty()) continue;
+            int eq = token.indexOf('=');
+            String name = eq < 0 ? token : token.substring(0, eq);
+            String value = eq < 0 ? null : token.substring(eq + 1);
+            boolean ok = OPTIONS.contains(name)
+                && (value == null || value.matches("[A-Za-z0-9_.,:+\\-#]{0,64}"));
+            if (ok) accepted.add(token);
+            else if (ignored != null) ignored.add(token);
+        }
+        return accepted;
+    }
+
     /** Only plain web stream addresses go to VLC: nothing that could be read as an option or a local file. */
     static boolean isStreamUrl(String url) {
         if (url == null || url.length() > 4096) return false;
@@ -88,6 +125,11 @@ final class VlcLauncher {
 
     /** @return true when VLC was started. */
     static boolean open(String url, String title, int cacheMs, String customPath) throws IOException {
+        return open(url, title, cacheMs, customPath, null);
+    }
+
+    /** @param options extra options typed in Settings (checked against the allowed list; they come after ours so they win). */
+    static boolean open(String url, String title, int cacheMs, String customPath, String options) throws IOException {
         File vlc = findForPlayback(customPath);
         if (vlc == null || !isStreamUrl(url)) return false;
         int cache = Math.max(300, Math.min(30000, cacheMs));
@@ -99,6 +141,7 @@ final class VlcLauncher {
         if (title != null && !title.trim().isEmpty()) {
             command.add("--meta-title=" + title.replaceAll("[\\r\\n]", " ").trim());
         }
+        command.addAll(parseOptions(options, null));
         command.add("--");
         command.add(url);
         ProcessBuilder builder = new ProcessBuilder(command);
