@@ -38,13 +38,13 @@ window.__tvNativeClosed = function (z) { window.calls.closed.push(z); };
 window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 </script>
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
-const vlc = { installed: false, opened: [], paths: [] };
+const vlc = { installed: false, opened: [], paths: [], goodPath: null };
 const web = createServer((req, res) => {
     if (req.url.startsWith('/api/desktop-vlc')) {
         const u = new URL(req.url, 'http://x');
         res.writeHead(200, { 'content-type': 'application/json' });
         vlc.paths.push(u.searchParams.get('vlcPath'));
-        if (u.searchParams.has('check')) { res.end(JSON.stringify({ installed: vlc.installed })); return; }
+        if (u.searchParams.has('check')) { const typed = u.searchParams.get('vlcPath'); res.end(JSON.stringify({ installed: vlc.installed && (!typed || typed === vlc.goodPath), typed: !!typed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
         vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
         res.end(JSON.stringify({ ok: true })); return;
@@ -201,6 +201,19 @@ check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened
 await page.keyboard.press('Escape');
 vlc.installed = true;
 await page.evaluate(() => window.__tvDesktopRecheckVlc());
+
+console.log('10. a saved VLC location that no longer holds VLC is forgotten when the app starts');
+vlc.installed = true;
+await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'C:\\Old\\VLC'));
+await page.reload();
+await page.waitForFunction(() => !localStorage.getItem('desktop-vlc-path'), null, { timeout: 5000 }).catch(() => {});
+check(await page.evaluate(() => localStorage.getItem('desktop-vlc-path')) === null, 'the stale saved location is removed');
+vlc.goodPath = 'C:\\Real\\VLC';
+await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'C:\\Real\\VLC'));
+await page.reload();
+await page.waitForTimeout(1200);
+check(await page.evaluate(() => localStorage.getItem('desktop-vlc-path')) === 'C:\\Real\\VLC', 'a saved location that still holds VLC is kept');
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-path'));
 
 await browser.close();
 A.close(); B.close(); web.close();

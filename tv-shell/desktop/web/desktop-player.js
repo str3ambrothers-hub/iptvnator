@@ -377,9 +377,17 @@
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
-    function checkVlc() {
+    function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })
-            .then(function (j) { vlcInstalled = !!j.installed; vlcWhere = j.path || ''; return vlcInstalled; })
+            .then(function (j) {
+                // A saved location that no longer holds VLC (moved, or reinstalled elsewhere) is forgotten
+                // when the app starts, so the VLC that is really there gets used.
+                if (dropIfMissing === true && !j.installed && vlcPath()) {
+                    try { localStorage.removeItem('desktop-vlc-path'); } catch (e) { /* ignore */ }
+                    return checkVlc(false);
+                }
+                vlcInstalled = !!j.installed; vlcWhere = j.path || ''; return vlcInstalled;
+            })
             .catch(function () { vlcInstalled = false; vlcWhere = ''; return false; });
     }
     /** Resolves true when VLC was started. */
@@ -410,9 +418,9 @@
             else toast('VLC was not found (' + (lastVlcReason || 'no reason') + '). Choose the built-in player in Settings > Playback.', 8000);
         });
     }
-    checkVlc();
-    window.addEventListener('focus', checkVlc);
-    window.addEventListener('storage', function (e) { if (e.key === 'desktop-vlc-path') checkVlc(); });
+    checkVlc(true);
+    window.addEventListener('focus', function () { checkVlc(false); });
+    window.addEventListener('storage', function (e) { if (e.key === 'desktop-vlc-path') checkVlc(false); });
     window.__tvDesktopRecheckVlc = checkVlc; // Settings calls this after the path is typed // VLC may have just been installed
 
     // ------------------------------------------------------------------ the bridge tv.js talks to

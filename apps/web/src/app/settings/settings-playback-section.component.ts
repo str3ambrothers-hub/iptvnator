@@ -158,7 +158,11 @@ export class SettingsPlaybackSectionComponent {
         }
         void this.checkVlcPath();
     }
-    async checkVlcPath(): Promise<void> {
+    /**
+     * @param dropIfMissing on opening Settings: a saved location that no longer holds VLC (it was moved
+     * or reinstalled elsewhere) is forgotten, so the VLC that is really there is used and shown.
+     */
+    async checkVlcPath(dropIfMissing = false): Promise<void> {
         if (!this.showDesktopPlayer) return;
         const typed = this.vlcPath();
         try {
@@ -168,6 +172,10 @@ export class SettingsPlaybackSectionComponent {
                 { cache: 'no-store' }
             );
             const result = await response.json();
+            if (!result.installed && typed && dropIfMissing) {
+                this.setVlcPath('');
+                return;
+            }
             if (result.installed) {
                 this.vlcStatus.set(`VLC found: ${result.path}`);
             } else {
@@ -215,7 +223,7 @@ export class SettingsPlaybackSectionComponent {
     private availabilityRequest = 0;
 
     constructor() {
-        void this.checkVlcPath();
+        void this.checkVlcPath(true);
         markSectionForCheckOnFormEvents(this.form);
         effect((onCleanup) => {
             const form = this.form();
