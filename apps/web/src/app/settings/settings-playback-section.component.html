@@ -934,41 +934,145 @@
                         </mat-form-field>
                     </div>
                 </div>
-                <div class="setting-item" data-setting-id="desktop-vlc-args">
+                <div class="setting-item" data-setting-id="vlc-opt-fullscreen">
                     <div class="setting-item__meta">
-                        <h4 id="desktop-vlc-args-label">VLC options</h4>
-                        <p>
-                            Extra options for how VLC opens, separated by
-                            spaces. For example: --fullscreen (full screen),
-                            --no-spu (subtitles off), --audio-language=eng
-                            (English audio), --sub-language=eng,
-                            --start-time=60, --video-on-top,
-                            --no-video-title-show. Options VLC is not allowed
-                            to receive here are ignored.
-                        </p>
-                        @if (vlcArgsStatus()) {
-                            <p data-test-id="vlc-args-status">
-                                {{ vlcArgsStatus() }}
-                            </p>
-                        }
+                        <h4 id="vlc-opt-fullscreen-label">VLC: open in full screen</h4>
+                        <p>Movies and series fill the screen when VLC opens.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().fullscreen"
+                            (change)="setVlcOption('fullscreen', $event.checked)"
+                            aria-labelledby="vlc-opt-fullscreen-label"
+                            data-test-id="vlc-opt-fullscreen"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-subtitles">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-subtitles-label">VLC: subtitles</h4>
+                        <p>Off keeps subtitles hidden. Automatic lets VLC decide. Or pick a language.</p>
                     </div>
                     <div class="setting-item__control">
-                        <mat-form-field
-                            class="settings-select"
-                            appearance="outline"
-                            subscriptSizing="dynamic"
-                        >
-                            <input
-                                matInput
-                                type="text"
-                                spellcheck="false"
-                                placeholder="--fullscreen --no-spu --audio-language=eng"
-                                aria-labelledby="desktop-vlc-args-label"
-                                data-test-id="input-desktop-vlc-args"
-                                [value]="vlcArgs()"
-                                (change)="setVlcArgs($any($event.target).value)"
-                            />
+                        <mat-form-field class="settings-select" appearance="outline" subscriptSizing="dynamic">
+                            <mat-select
+                                [value]="vlcOptions().subtitles"
+                                (selectionChange)="setVlcOption('subtitles', $event.value)"
+                                aria-labelledby="vlc-opt-subtitles-label"
+                                data-test-id="vlc-opt-subtitles"
+                            >
+                                <mat-option value="off">Off</mat-option>
+                                <mat-option value="auto">Automatic</mat-option>
+                                @for (language of vlcLanguages; track language.code) {
+                                    <mat-option [value]="language.code">{{ language.label }}</mat-option>
+                                }
+                            </mat-select>
                         </mat-form-field>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-audio">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-audio-label">VLC: audio language</h4>
+                        <p>Which audio track to prefer when a movie has several.</p>
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field class="settings-select" appearance="outline" subscriptSizing="dynamic">
+                            <mat-select
+                                [value]="vlcOptions().audio"
+                                (selectionChange)="setVlcOption('audio', $event.value)"
+                                aria-labelledby="vlc-opt-audio-label"
+                                data-test-id="vlc-opt-audio"
+                            >
+                                <mat-option value="default">Default (the stream's own)</mat-option>
+                                @for (language of vlcLanguages; track language.code) {
+                                    <mat-option [value]="language.code">{{ language.label }}</mat-option>
+                                }
+                            </mat-select>
+                        </mat-form-field>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-ontop">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-ontop-label">VLC: stay on top</h4>
+                        <p>Keep the video above other windows.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().onTop"
+                            (change)="setVlcOption('onTop', $event.checked)"
+                            aria-labelledby="vlc-opt-ontop-label"
+                            data-test-id="vlc-opt-ontop"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-title">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-title-label">VLC: hide the title banner</h4>
+                        <p>Do not flash the movie title at the start.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().hideTitle"
+                            (change)="setVlcOption('hideTitle', $event.checked)"
+                            aria-labelledby="vlc-opt-title-label"
+                            data-test-id="vlc-opt-title"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-osd">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-osd-label">VLC: hide on-screen messages</h4>
+                        <p>Hide the small pop-ups such as volume and position.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().hideOsd"
+                            (change)="setVlcOption('hideOsd', $event.checked)"
+                            aria-labelledby="vlc-opt-osd-label"
+                            data-test-id="vlc-opt-osd"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-deint">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-deint-label">VLC: fix interlaced video</h4>
+                        <p>Smooths the stripes on some older TV broadcasts.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().deinterlace"
+                            (change)="setVlcOption('deinterlace', $event.checked)"
+                            aria-labelledby="vlc-opt-deint-label"
+                            data-test-id="vlc-opt-deint"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-swdec">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-swdec-label">VLC: software decoding</h4>
+                        <p>Turn on if the picture glitches or turns green on this PC.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().softwareDecoding"
+                            (change)="setVlcOption('softwareDecoding', $event.checked)"
+                            aria-labelledby="vlc-opt-swdec-label"
+                            data-test-id="vlc-opt-swdec"
+                        ></mat-slide-toggle>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="vlc-opt-exit">
+                    <div class="setting-item__meta">
+                        <h4 id="vlc-opt-exit-label">VLC: close when the video ends</h4>
+                        <p>Closes the VLC window when a movie or episode finishes.</p>
+                    </div>
+                    <div class="setting-item__control setting-item__toggle">
+                        <mat-slide-toggle
+                            [checked]="vlcOptions().closeWhenDone"
+                            (change)="setVlcOption('closeWhenDone', $event.checked)"
+                            aria-labelledby="vlc-opt-exit-label"
+                            data-test-id="vlc-opt-exit"
+                        ></mat-slide-toggle>
                     </div>
                 </div>
             </div>

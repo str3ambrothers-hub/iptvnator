@@ -147,49 +147,20 @@ export class SettingsPlaybackSectionComponent {
         })()
     );
     readonly vlcStatus = signal<string>('');
-    /** Extra VLC options (full screen, subtitles off, audio language...). The app checks them against a safe list. */
-    readonly vlcArgs = signal<string>(
-        (() => {
-            try {
-                return localStorage.getItem('desktop-vlc-args') ?? '';
-            } catch {
-                return '';
-            }
-        })()
-    );
-    readonly vlcArgsStatus = signal<string>('');
-    setVlcArgs(value: string): void {
-        const trimmed = value.trim();
-        this.vlcArgs.set(trimmed);
+    /**
+     * How VLC opens Movies and Series (Windows app). The choices become the option list the app sends to
+     * VLC; the app only passes on options from a built-in safe list. The same defaults are used by the
+     * player until something is changed here.
+     */
+    readonly vlcOptions = signal<VlcOptions>(readVlcOptions());
+    readonly vlcLanguages = VLC_LANGUAGES;
+    setVlcOption<K extends keyof VlcOptions>(key: K, value: VlcOptions[K]): void {
+        const next = { ...this.vlcOptions(), [key]: value };
+        this.vlcOptions.set(next);
         try {
-            if (trimmed) localStorage.setItem('desktop-vlc-args', trimmed);
-            else localStorage.removeItem('desktop-vlc-args');
+            localStorage.setItem('desktop-vlc-args', vlcOptionsToArgs(next));
         } catch {
             /* not saved */
-        }
-        void this.checkVlcArgs();
-    }
-    async checkVlcArgs(): Promise<void> {
-        if (!this.showDesktopPlayer) return;
-        const typed = this.vlcArgs();
-        if (!typed) {
-            this.vlcArgsStatus.set('');
-            return;
-        }
-        try {
-            const response = await fetch(
-                `${location.origin}/api/desktop-vlc?check=1&vlcArgs=${encodeURIComponent(typed)}`,
-                { cache: 'no-store' }
-            );
-            const result = await response.json();
-            const ignored: string[] = result.ignored ?? [];
-            this.vlcArgsStatus.set(
-                ignored.length
-                    ? `Not allowed, so ignored: ${ignored.join(' ')}`
-                    : `Using: ${(result.args ?? []).join(' ')}`
-            );
-        } catch {
-            this.vlcArgsStatus.set('');
         }
     }
     setVlcPath(value: string): void {
@@ -269,7 +240,6 @@ export class SettingsPlaybackSectionComponent {
 
     constructor() {
         void this.checkVlcPath(true);
-        void this.checkVlcArgs();
         markSectionForCheckOnFormEvents(this.form);
         effect((onCleanup) => {
             const form = this.form();
@@ -381,5 +351,87 @@ export class SettingsPlaybackSectionComponent {
 
     isEmbeddedMpvSelected(): boolean {
         return this.form().value.player === VideoPlayer.EmbeddedMpv;
+    }
+}
+
+/** The options a person can pick for VLC. */
+export interface VlcOptions {
+    fullscreen: boolean;
+    subtitles: string; // 'off' | 'auto' | a language code
+    audio: string; // 'default' | a language code
+    onTop: boolean;
+    hideTitle: boolean;
+    hideOsd: boolean;
+    deinterlace: boolean;
+    softwareDecoding: boolean;
+    closeWhenDone: boolean;
+}
+
+export const VLC_DEFAULT_OPTIONS: VlcOptions = {
+    fullscreen: true,
+    subtitles: 'off',
+    audio: 'default',
+    onTop: false,
+    hideTitle: false,
+    hideOsd: false,
+    deinterlace: false,
+    softwareDecoding: false,
+    closeWhenDone: false,
+};
+
+export const VLC_LANGUAGES: { code: string; label: string }[] = [
+    { code: 'eng', label: 'English' },
+    { code: 'fra', label: 'French' },
+    { code: 'spa', label: 'Spanish' },
+    { code: 'deu', label: 'German' },
+    { code: 'ita', label: 'Italian' },
+    { code: 'por', label: 'Portuguese' },
+    { code: 'ara', label: 'Arabic' },
+    { code: 'hin', label: 'Hindi' },
+];
+
+export function vlcOptionsToArgs(o: VlcOptions): string {
+    const args: string[] = [];
+    if (o.fullscreen) args.push('--fullscreen');
+    if (o.subtitles === 'off') args.push('--no-spu');
+    else if (o.subtitles !== 'auto') args.push(`--sub-language=${o.subtitles}`);
+    if (o.audio !== 'default') args.push(`--audio-language=${o.audio}`);
+    if (o.onTop) args.push('--video-on-top');
+    if (o.hideTitle) args.push('--no-video-title-show');
+    if (o.hideOsd) args.push('--no-osd');
+    if (o.deinterlace) args.push('--deinterlace=1');
+    if (o.softwareDecoding) args.push('--avcodec-hw=none');
+    if (o.closeWhenDone) args.push('--play-and-exit');
+    return args.join(' ');
+}
+
+export function vlcArgsToOptions(text: string): VlcOptions {
+    const tokens = text.split(/\s+/).filter(Boolean);
+    const has = (t: string) => tokens.includes(t);
+    const value = (name: string) => {
+        const hit = tokens.find((t) => t.startsWith(`${name}=`));
+        return hit ? hit.slice(name.length + 1) : '';
+    };
+    return {
+        fullscreen: has('--fullscreen'),
+        subtitles: has('--no-spu') ? 'off' : value('--sub-language') || 'auto',
+        audio: value('--audio-language') || 'default',
+        onTop: has('--video-on-top'),
+        hideTitle: has('--no-video-title-show'),
+        hideOsd: has('--no-osd'),
+        deinterlace: has('--deinterlace=1'),
+        softwareDecoding: has('--avcodec-hw=none'),
+        closeWhenDone: has('--play-and-exit'),
+    };
+}
+
+function readVlcOptions(): VlcOptions {
+    try {
+        const saved = localStorage.getItem('desktop-vlc-args');
+        return saved === null
+            ? { ...VLC_DEFAULT_OPTIONS }
+            : vlcArgsToOptions(saved);
+    } catch {
+        return { ...VLC_DEFAULT_OPTIONS };
     }
 }

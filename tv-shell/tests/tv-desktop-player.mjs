@@ -222,6 +222,17 @@ await send('onSilentPlayback', `${aOrigin}/movie/u/p/31.mp4`, 'With options');
 await page.waitForTimeout(500);
 check(vlc.opened.length === 1 && vlc.args[vlc.args.length - 1] === '--fullscreen --audio-language=eng', 'the options are sent with the movie: ' + JSON.stringify(vlc.args));
 await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
+vlc.opened.length = 0; vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/32.mp4`, 'Defaults');
+await page.waitForTimeout(500);
+check(vlc.args[vlc.args.length - 1] === '--fullscreen --no-spu', 'with nothing saved, VLC opens full screen with subtitles off: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.setItem('desktop-vlc-args', ''));
+vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/33.mp4`, 'No options');
+await page.waitForTimeout(500);
+check(vlc.args[vlc.args.length - 1] === null, 'every option switched off sends no options: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
 
 await browser.close();
 A.close(); B.close(); web.close();

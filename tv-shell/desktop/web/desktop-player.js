@@ -376,7 +376,9 @@
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
-    function argsParam() { var a = (readKey('desktop-vlc-args') || '').trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
+    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off.
+    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu';
+    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })

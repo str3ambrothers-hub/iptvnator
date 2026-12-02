@@ -138,6 +138,11 @@ final class VlcLauncher {
         command.add("--network-caching=" + cache);
         command.add("--live-caching=" + Math.min(cache, 3000));
         command.add("--no-qt-recentplay");
+        // The bundled VLC should not ask about privacy on first start, check for updates, or look up
+        // information about what is played on the internet.
+        command.add("--no-qt-privacy-ask");
+        command.add("--no-qt-updates-notif");
+        command.add("--no-metadata-network-access");
         if (title != null && !title.trim().isEmpty()) {
             command.add("--meta-title=" + title.replaceAll("[\\r\\n]", " ").trim());
         }
