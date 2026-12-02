@@ -32,8 +32,16 @@ final class VlcLauncher {
     static File bundled() {
         String home = System.getProperty("streambros.home");
         if (home == null || home.isEmpty()) return null;
-        File vlc = new File(new File(home, "vlc"), "vlc.exe");
-        return vlc.isFile() ? vlc : null;
+        // jpackage puts the app's extra files next to StreamBros.exe, which is one level above the folder
+        // with the jars ($APPDIR); the staging folder used for tests has them inside it.
+        File base = new File(home);
+        File[] roots = {base, base.getParentFile()};
+        for (File root : roots) {
+            if (root == null) continue;
+            File vlc = new File(new File(root, "vlc"), "vlc.exe");
+            if (vlc.isFile()) return vlc;
+        }
+        return null;
     }
 
     static File find() {

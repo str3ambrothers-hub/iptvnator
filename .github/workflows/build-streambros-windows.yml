@@ -205,6 +205,9 @@ jobs:
           curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
           # A newer build must be able to stop this one: version is reported, quit works, wrong Host is refused.
           test -n "$(curl -fsS http://127.0.0.1:43329/api/desktop-version)"
+          # The packaged app (not the staging folder) must find the VLC that ships with it.
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee pkg-vlc.json; echo
+          grep -q '"installed":true' pkg-vlc.json || { echo "::error::the packaged app cannot find its bundled VLC"; ls -la dist-installer/StreamBros dist-installer/StreamBros/app | head -40; exit 1; }
           test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
           test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:43329/api/desktop-quit)" = 403
           curl -fsS http://127.0.0.1:43329/api/desktop-quit >/dev/null
