@@ -92,7 +92,7 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip"
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip.sha256" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip.sha256"
           EXPECTED="$(awk '{print tolower($1)}' "$RUNNER_TEMP/vlc.zip.sha256" | head -1)"
-          ACTUAL="$(sha256sum "$RUNNER_TEMP/vlc.zip" | awk '{print tolower($1)}')"
+          ACTUAL="$(sha256sum < "$RUNNER_TEMP/vlc.zip" | awk '{print tolower($1)}')"
           echo "vlc sha256: $ACTUAL (published: $EXPECTED)"
           if [ "$EXPECTED" != "$ACTUAL" ]; then echo "::error::the VLC download does not match its published checksum"; exit 1; fi
           rm -rf "$RUNNER_TEMP/vlc-x" && mkdir -p "$RUNNER_TEMP/vlc-x"
