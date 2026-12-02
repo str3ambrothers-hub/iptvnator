@@ -115,7 +115,7 @@ export class SettingsPlaybackSectionComponent {
     }
     /** Live TV and Movies/Series each have their own player. */
     readonly desktopPlayerLive = signal<string>(
-        this.readDesktopMode('desktop-player-live')
+        this.readDesktopMode('desktop-player-live', 'builtin')
     );
     readonly desktopPlayerVod = signal<string>(
         this.readDesktopMode('desktop-player-vod', 'vlc')

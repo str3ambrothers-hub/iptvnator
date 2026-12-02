@@ -368,8 +368,10 @@
     function playerMode(live) {
         var chosen = chosenMode(live);
         if (chosen) return chosen;
-        // Nothing chosen yet: Movies and Series start on VLC (the package carries one), unless it is missing.
-        return !live && vlcInstalled !== false ? 'vlc' : 'auto';
+        // Nothing chosen yet: Live TV uses the built-in player; Movies and Series start on VLC (the package
+        // carries one), unless it is missing.
+        if (live) return 'builtin';
+        return vlcInstalled !== false ? 'vlc' : 'auto';
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
