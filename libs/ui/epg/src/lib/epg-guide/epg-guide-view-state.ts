@@ -154,15 +154,29 @@ export class EpgGuideViewState {
     filterRows(
         channels: readonly EpgGuideChannel[],
         isCovered: (channelId: string) => boolean,
-        numberByDisplayedOrder = false
+        numberByDisplayedOrder = false,
+        coverageSettled = false
     ): EpgGuideChannel[] {
         const needle = foldSearchText(this.filter().trim());
         const onlyWithEpg = this.onlyWithEpg();
-        const visible = channels.filter(
-            (channel) =>
-                (!needle || foldSearchText(channel.name).includes(needle)) &&
-                (!onlyWithEpg || isCovered(channel.id))
+        const named = channels.filter(
+            (channel) => !needle || foldSearchText(channel.name).includes(needle)
         );
+        let visible = onlyWithEpg
+            ? named.filter((channel) => isCovered(channel.id))
+            : named;
+        // A category that is mostly without a guide (sports, say) would be left nearly empty by the
+        // toggle, so once the check has finished, such a category is shown whole. Rows without a
+        // guide say so. Kill switch: localStorage['guide-keep-sparse'] = 'off'.
+        if (
+            onlyWithEpg &&
+            coverageSettled &&
+            named.length > 0 &&
+            visible.length * 2 < named.length &&
+            sparseCategoriesShown()
+        ) {
+            visible = named;
+        }
         return numberByDisplayedOrder
             ? visible.map((row, index) =>
                   row.number === index + 1 ? row : { ...row, number: index + 1 }
@@ -204,5 +218,17 @@ export class EpgGuideViewState {
 
     destroy(): void {
         window.clearInterval(this.clock);
+    }
+}
+
+function sparseCategoriesShown(): boolean {
+    try {
+        return (
+            typeof document !== 'undefined' &&
+            document.documentElement.classList.contains('tv-shell') &&
+            localStorage.getItem('guide-keep-sparse') !== 'off'
+        );
+    } catch {
+        return false;
     }
 }

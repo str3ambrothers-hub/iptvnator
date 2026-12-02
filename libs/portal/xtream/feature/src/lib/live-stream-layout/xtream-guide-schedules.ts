@@ -335,8 +335,7 @@ export function injectXtreamGuideSchedules(
             const playlist = revision().playlist;
             if (playlist) await bulk.settled(playlist, window.signal).catch(() => undefined);
             // TV app: scan outwards from where the viewer is, not always from the top.
-            for (const id of order) {
-                if (reported.has(id)) continue;
+            const scanOne = async (id: string) => {
                 const programs = await read(rows.get(id)).catch(() => {
                     checkCurrent();
                     return null;
@@ -346,7 +345,25 @@ export function injectXtreamGuideSchedules(
                 );
                 if (!matches || matches.length) covered.add(id);
                 reportPrograms?.(id, matches ?? null);
+            };
+            // TV app: three channels at a time (the cache's own limit for background requests), where
+            // one at a time left two of the three request slots idle. Kill switch:
+            // localStorage['guide-scan-parallel'] = 'off'.
+            let workers = 1;
+            try {
+                if (keepGuideScans() && localStorage.getItem('guide-scan-parallel') !== 'off') workers = 3;
+            } catch {
+                workers = 1;
             }
+            const pending = order[Symbol.iterator]();
+            await Promise.all(
+                Array.from({ length: workers }, async () => {
+                    for (let next = pending.next(); !next.done; next = pending.next()) {
+                        if (reported.has(next.value)) continue;
+                        await scanOne(next.value);
+                    }
+                })
+            );
             return covered;
         },
         clear: () => cache.clear(),

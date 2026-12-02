@@ -156,7 +156,9 @@ export class EpgGuideComponent implements OnDestroy {
         this.view.filterRows(
             this.source.channels(),
             (channelId) => this.programsService.isCovered(channelId),
-            this.source.numberByDisplayedOrder
+            this.source.numberByDisplayedOrder,
+            this.programsService.coverageLoaded() &&
+                this.programsService.coverageStatus() !== 'loading'
         )
     );
     readonly activeRowIndex = computed(() => {

@@ -73,6 +73,22 @@ describe('EpgGuideViewState', () => {
         ]);
     });
 
+    it('shows a mostly guide-less category whole once the check has finished (TV app only)', () => {
+        document.documentElement.classList.add('tv-shell');
+        try {
+            state = create();
+            state.onlyWithEpg.set(true);
+            const rows = [channel('a'), channel('b'), channel('c'), channel('d')];
+            const mostlyEmpty = (id: string) => id === 'a';
+            expect(state.filterRows(rows, mostlyEmpty, false, false).map((r) => r.id)).toEqual(['a']);
+            expect(state.filterRows(rows, mostlyEmpty, false, true).map((r) => r.id)).toEqual(['a', 'b', 'c', 'd']);
+            const mostlyCovered = (id: string) => id !== 'd';
+            expect(state.filterRows(rows, mostlyCovered, false, true).map((r) => r.id)).toEqual(['a', 'b', 'c']);
+        } finally {
+            document.documentElement.classList.remove('tv-shell');
+        }
+    });
+
     it('steps the day and returns to today', () => {
         state = create();
         const today = state.dayKey();
