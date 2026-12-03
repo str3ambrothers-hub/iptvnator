@@ -1251,6 +1251,7 @@
             "FILTER_CHANNELS": "Filter channels…",
             "SEARCH_PROGRAMMES": "Search programmes…",
             "NO_RESULTS": "No programmes found",
+            "NO_CHANNEL_INFO": "No channel information",
             "NO_PROGRAMME_INFO": "No programme information",
             "NO_PROGRAMME_INFO_LONG": "No programme information for this channel",
             "PLAYING": "Playing",

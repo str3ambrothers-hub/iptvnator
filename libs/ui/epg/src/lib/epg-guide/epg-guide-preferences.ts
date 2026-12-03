@@ -48,17 +48,14 @@ function defaultStorage(): Storage {
     return globalThis.localStorage;
 }
 
-/** Never stored: on in the TV app (channels without programme data are mostly dead entries), off elsewhere. */
+/** Never stored: off everywhere. Channels without programme data stay listed, and say so in their row. */
 function onlyWithEpgFrom(stored: string | null): boolean {
     if (stored !== null) return stored === '1';
     return epgGuideOnlyWithEpgDefault();
 }
 
 export function epgGuideOnlyWithEpgDefault(): boolean {
-    return (
-        typeof document !== 'undefined' &&
-        document.documentElement.classList.contains('tv-shell')
-    );
+    return false;
 }
 
 export function restoreEpgGuidePreferences(
