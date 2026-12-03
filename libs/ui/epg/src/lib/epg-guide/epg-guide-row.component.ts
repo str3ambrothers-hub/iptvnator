@@ -99,9 +99,6 @@ export class EpgGuideRowComponent {
     );
     readonly isLoading = computed(() => this.status() === 'loading');
     /** TV app: a row whose programmes have not arrived yet says so in words instead of showing grey bars. */
-    readonly tvShell =
-        typeof document !== 'undefined' &&
-        document.documentElement.classList.contains('tv-shell');
     readonly waiting = computed(
         () =>
             this.tvShell &&
@@ -121,7 +118,7 @@ export class EpgGuideRowComponent {
         return this.roving() && this.focusedBlock() === index ? 0 : -1;
     }
 
-    private readonly tvShell =
+    readonly tvShell =
         typeof document !== 'undefined' &&
         document.documentElement.classList.contains('tv-shell');
 
