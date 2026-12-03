@@ -1055,7 +1055,9 @@
         }
         if (!isAndroid) {
             // Browser emulation of the remote's special keys.
-            if (event.key === 'F9') { event.preventDefault(); api.back(); }
+            // A TV's own browser (Windows app opened from an LG or Samsung TV): their remotes' Back keys
+            // (webOS 461, Tizen 10009).
+            if (event.key === 'F9' || ((event.keyCode === 461 || event.keyCode === 10009) && !desktop)) { event.preventDefault(); api.back(); }
             else if (event.key === 'F10') { event.preventDefault(); api.menu(); }
             else if (event.key === 'F8') { event.preventDefault(); api.media('playpause'); }
             else if (event.key === 'F7') { event.preventDefault(); api.openExternal(); }

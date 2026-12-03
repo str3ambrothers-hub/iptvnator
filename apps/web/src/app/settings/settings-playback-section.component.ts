@@ -23,6 +23,7 @@ import {
     VideoPlayer,
     reportsPlaybackFailures,
 } from '@iptvnator/shared/interfaces';
+import { SettingsNetworkTvSectionComponent } from './settings-network-tv-section.component';
 import { SettingsPlayerOption } from './settings.models';
 import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
 import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
@@ -41,6 +42,7 @@ import { merge } from 'rxjs';
         MatSlideToggleModule,
         MatTooltipModule,
         ReactiveFormsModule,
+        SettingsNetworkTvSectionComponent,
         TranslateModule,
     ],
     templateUrl: './settings-playback-section.component.html',

@@ -19,8 +19,10 @@ import java.util.Map;
 /**
  * The loopback server the app window talks to (the desktop twin of the Fire TV app's
  * {@code TvShellServer}): {@code /api/*} is the embedded backend, everything else the bundled web
- * app. Bound to 127.0.0.1 only. The port is fixed because the web app's storage (logins, saved
- * lists) belongs to the address it was opened from.
+ * app. Bound to 127.0.0.1 only, unless the user switched on "other devices on my network"
+ * (a {@code lan.txt} file in the data folder): then it listens on every address, but answers only
+ * the PC itself and devices on private home-network addresses. The port is fixed because the web
+ * app's storage (logins, saved lists) belongs to the address it was opened from.
  */
 final class DesktopServer extends NanoHTTPD {
 
@@ -33,11 +35,19 @@ final class DesktopServer extends NanoHTTPD {
     private final ShellSite site;
     private final WebBackend backend;
     private final int port;
+    private final File dataDir;
+    private final boolean lan;
     private volatile long lastBeatMs = System.currentTimeMillis();
 
     DesktopServer(Path appDir, File dataDir, int port) {
-        super("127.0.0.1", port);
+        this(appDir, dataDir, port, LanAccess.enabled(dataDir));
+    }
+
+    DesktopServer(Path appDir, File dataDir, int port, boolean lan) {
+        super(lan ? "0.0.0.0" : "127.0.0.1", port);
         this.port = port;
+        this.dataDir = dataDir;
+        this.lan = lan;
         this.site = new ShellSite(new FileAssetSource(appDir), "/api", LAYOUT_WIDTH);
         HttpFetcher fetcher = new HttpFetcher();
         final ImageCache images = new ImageCache(new File(dataDir, "posters"), IMAGE_CACHE_BYTES, fetcher, new DesktopImageTranscoder());
@@ -95,10 +105,24 @@ final class DesktopServer extends NanoHTTPD {
     @Override
     public Response serve(IHTTPSession session) {
         String uri = session.getUri();
+        boolean here = LanAccess.isThisPc(session.getRemoteIpAddress());
+        if (!here && !LanAccess.isHomeNetwork(session.getRemoteIpAddress())) {
+            // Never answer addresses outside the home network (a forwarded port, say).
+            return error(Response.Status.FORBIDDEN, "not allowed");
+        }
         try {
+            if (!here && uri.startsWith("/api/desktop-")) {
+                // The app's own controls (quit, VLC, the network switch, the window heartbeat) are for
+                // this PC only; a TV on the network gets the web app and the provider backend.
+                return uri.equals("/api/desktop-beat") ? newFixedLengthResponse(status(204), "text/plain", "")
+                    : error(Response.Status.FORBIDDEN, "not allowed");
+            }
             if (uri.equals("/api/desktop-beat")) {
                 lastBeatMs = System.currentTimeMillis();
                 return newFixedLengthResponse(status(204), "text/plain", "");
+            }
+            if (uri.equals("/api/desktop-lan")) {
+                return lanSettings(session);
             }
             if (uri.equals("/api/desktop-version")) {
                 return json(DesktopMain.buildId());
@@ -143,14 +167,15 @@ final class DesktopServer extends NanoHTTPD {
             }
             ShellSite.Resource res = site.serve(uri);
             byte[] bytes = res.body;
-            if (uri.equals("/assets/app-config.js")) {
+            if (uri.equals("/assets/app-config.js") && here) {
                 // Tells the web layer it runs in the Windows app: it then pings this server, so the app
                 // closes with its window, and skips what only a TV remote needs.
                 bytes = (new String(bytes, UTF8) + "window.__STREAMBROS_DESKTOP = true;\n").getBytes(UTF8);
             }
-            if (uri.equals("/tvshell/tv.js") && res.status == 200) {
+            if (uri.equals("/tvshell/tv.js") && res.status == 200 && here) {
                 // tv.js is a deferred script placed before app-config.js, so it can run first: give it the
-                // flag itself, on its first line, so it never has to guess which app it is in.
+                // flag itself, on its first line, so it never has to guess which app it is in. A TV on the
+                // network gets neither flag: it runs as a plain TV browser (remote keys, no VLC, no PC window).
                 bytes = ("window.__STREAMBROS_DESKTOP = true;\n" + new String(bytes, UTF8)).getBytes(UTF8);
             }
             Response response = newFixedLengthResponse(status(res.status), res.contentType, new ByteArrayInputStream(bytes), bytes.length);
@@ -172,8 +197,29 @@ final class DesktopServer extends NanoHTTPD {
         }
     }
 
+    /**
+     * {@code ?status=1}: whether the network switch is on, whether the running server is listening
+     * on the network yet, and the addresses a TV can type. {@code ?on=1|0} changes it (applies the next
+     * time the app starts). This PC only.
+     */
+    private Response lanSettings(IHTTPSession session) {
+        String host = session.getHeaders().get("host");
+        if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
+            return error(Response.Status.FORBIDDEN, "not allowed");
+        }
+        String on = first(session.getParameters(), "on");
+        if (on != null && !LanAccess.set(dataDir, "1".equals(on))) {
+            return json("{\"ok\":false}");
+        }
+        boolean wanted = LanAccess.enabled(dataDir);
+        java.util.List<String> urls = new java.util.ArrayList<String>();
+        for (String address : LanAccess.homeAddresses()) urls.add("http://" + address + ":" + port + "/");
+        return json("{\"ok\":true,\"on\":" + wanted + ",\"active\":" + lan + ",\"urls\":" + jsonList(urls) + "}");
+    }
+
     /** {@code ?check=1} says whether VLC is installed; {@code ?url=...} opens a stream in it. Same-machine page only. */
     private Response vlc(IHTTPSession session) {
+        if (!LanAccess.isThisPc(session.getRemoteIpAddress())) return error(Response.Status.FORBIDDEN, "not allowed");
         String host = session.getHeaders().get("host");
         if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
             return error(Response.Status.FORBIDDEN, "not allowed");
