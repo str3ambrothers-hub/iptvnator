@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-04 · latest branch: `feat/windows-lan-tv`
+Last updated: 2026-12-04 (late) · latest branch: `feat/windows-lan-tv`
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -36,8 +36,11 @@ Last updated: 2026-12-04 · latest branch: `feat/windows-lan-tv`
 - Windows: `gh workflow run build-streambros-windows.yml --ref <branch> -f publish=true`.
   Real-Edge test, bundled VLC download + checksum, smoke tests of the packaged app and the network switch.
 - Builds take about 20-30 minutes. Batch changes into one build when possible.
-- Jest and Java unit tests can only run in CI unless package installs are allowed on this account
-  (the account's network setting blocks them; a new chat picks up a changed setting).
+- Local tests: package installs now work (a new chat picks up a changed network setting). `pnpm install` also needs
+  `codeload.github.com` (the `iptv-playlist-parser` dependency is a GitHub tarball): it was added to the allowed
+  websites on 2026-12-04 but the chat open at that time still got a 403. First thing in a new session: check
+  `curl -sS -o /dev/null -w "%{http_code}" https://codeload.github.com/` works, run `pnpm install --frozen-lockfile`
+  (Node 24 per `.nvmrc`; the cloud box has Node 22), then run the type check and unit tests before dispatching a build.
 
 ## Branch chain (nothing merged)
 `fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`
