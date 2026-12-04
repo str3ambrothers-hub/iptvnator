@@ -400,6 +400,7 @@ describe('XtreamEpgGuideSourceService', () => {
         });
         const playing = service.playbackSchedule(one);
         const raw = [program(101)];
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         expect(load).toHaveBeenCalledTimes(1);
         finish(raw);
         await rows;
@@ -892,10 +893,14 @@ describe('XtreamEpgGuideSourceService', () => {
         locked.mockReturnValue(false);
         lockRevision.update((value) => value + 1);
         service.setScope('7');
+        // An empty answer is asked for once more on screen only (see 'guide-epg-retry'): not under test here.
+        localStorage.setItem('guide-epg-retry', 'off');
         load.mockImplementation(async (_playlist, id) =>
             id === 102 ? [program(102)] : []
         );
-        const result = await service.searchPrograms('programme');
+        const result = await service.searchPrograms('programme').finally(() =>
+            localStorage.removeItem('guide-epg-retry')
+        );
         expect(result).toEqual([
             expect.objectContaining({
                 channelId: '102',
@@ -990,6 +995,7 @@ describe('XtreamEpgGuideSourceService', () => {
         const rejected = expect(request).rejects.toMatchObject({
             name: 'AbortError',
         });
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         currentPlaylist.set({ ...playlist, id: 'another-synthetic-portal' });
         finish([program(101)]);
         await rejected;
@@ -1021,6 +1027,7 @@ describe('XtreamEpgGuideSourceService', () => {
         const rejected = expect(request).rejects.toMatchObject({
             name: 'AbortError',
         });
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         controller.abort();
         finish([program(101)]);
         await rejected;

@@ -36,11 +36,16 @@ Last updated: 2026-12-04 (late) · latest branch: `feat/windows-lan-tv`
 - Windows: `gh workflow run build-streambros-windows.yml --ref <branch> -f publish=true`.
   Real-Edge test, bundled VLC download + checksum, smoke tests of the packaged app and the network switch.
 - Builds take about 20-30 minutes. Batch changes into one build when possible.
-- Local tests: package installs now work (a new chat picks up a changed network setting). `pnpm install` also needs
-  `codeload.github.com` (the `iptv-playlist-parser` dependency is a GitHub tarball): it was added to the allowed
-  websites on 2026-12-04 but the chat open at that time still got a 403. First thing in a new session: check
-  `curl -sS -o /dev/null -w "%{http_code}" https://codeload.github.com/` works, run `pnpm install --frozen-lockfile`
-  (Node 24 per `.nvmrc`; the cloud box has Node 22), then run the type check and unit tests before dispatching a build.
+- Local tests (set up 2026-12-04): package installs work. `pnpm install --frozen-lockfile` still fails on one dependency,
+  `iptv-playlist-parser` (a GitHub tarball that this cloud box's proxy refuses: GitHub access is per repository). What worked:
+  clone it (`git clone --depth 1 --branch v0.15.2-iptvnator.2 https://github.com/4gray/iptv-playlist-parser`, after asking for
+  read access with the add-repository tool), make a scratch worktree of the branch, point that one dependency at the clone with
+  `file:` in the scratch `package.json` only, and `pnpm install --no-frozen-lockfile` there (the electron rebuild step fails; it
+  does not matter for the web and library tests). Never commit that change.
+- Run library tests with `TZ=UTC npx jest --config libs/<path>/jest.config.ts <name>` (CI runs in UTC; one `ui-epg` test is
+  time-zone dependent). `apps/web` jest needs Node 24.9+ (the cloud box has Node 22), so web specs are not runnable there yet;
+  type-check the web app with `npx tsc -p apps/web/tsconfig.app.json --noEmit` (about 20 seconds).
+- Status on `feat/windows-lan-tv`: `portal-xtream-feature` (894 tests) and `ui-epg` (427) pass; `tsc` on the web app is clean.
 
 ## Branch chain (nothing merged)
 `fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`

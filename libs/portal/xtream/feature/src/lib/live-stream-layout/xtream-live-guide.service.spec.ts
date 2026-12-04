@@ -5,10 +5,20 @@ import {
     EpgPreferencesService,
     RuntimeCapabilitiesService,
 } from '@iptvnator/services';
+import { XtreamStore } from '@iptvnator/portal/xtream/data-access';
 import { EpgProgrammeDialogService } from '@iptvnator/ui/epg';
 import { Subject } from 'rxjs';
 import { XtreamEpgGuideSourceService } from './xtream-epg-guide-source.service';
 import { XtreamLiveGuideService } from './xtream-live-guide.service';
+
+/** The guide only reads which category is picked and can clear it (Live TV goes back to the categories). */
+const storeStub = {
+    provide: XtreamStore,
+    useValue: {
+        selectedCategoryId: signal<number | null>(null),
+        setSelectedCategory: jest.fn(),
+    },
+};
 
 it('hides the header and palette contribution and closes the guide when EPG is disabled', () => {
     const enabled = signal(false);
@@ -21,6 +31,7 @@ it('hides the header and palette contribution and closes the guide when EPG is d
     TestBed.configureTestingModule({
         providers: [
             XtreamLiveGuideService,
+            storeStub,
             { provide: XtreamEpgGuideSourceService, useValue: source },
             {
                 provide: EpgProgrammeDialogService,
@@ -79,6 +90,7 @@ it.each([true, false])(
         TestBed.configureTestingModule({
             providers: [
                 XtreamLiveGuideService,
+                storeStub,
                 {
                     provide: XtreamEpgGuideSourceService,
                     useValue: {
