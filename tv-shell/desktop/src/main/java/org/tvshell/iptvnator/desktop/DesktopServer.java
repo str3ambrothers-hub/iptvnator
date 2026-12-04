@@ -217,7 +217,7 @@ final class DesktopServer extends NanoHTTPD {
         return json("{\"ok\":true,\"on\":" + wanted + ",\"active\":" + lan + ",\"urls\":" + jsonList(urls) + "}");
     }
 
-    /** {@code ?check=1} says whether VLC is installed; {@code ?url=...} opens a stream in it. Same-machine page only. */
+    /** {@code ?check=1} says whether VLC is installed; {@code ?url=...} opens a stream in it ({@code &next=...}, repeated, queues the episodes after it). Same-machine page only. */
     private Response vlc(IHTTPSession session) {
         if (!LanAccess.isThisPc(session.getRemoteIpAddress())) return error(Response.Status.FORBIDDEN, "not allowed");
         String host = session.getHeaders().get("host");
@@ -249,7 +249,8 @@ final class DesktopServer extends NanoHTTPD {
                 // keep the default
             }
             if (VlcLauncher.findForPlayback(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
-            boolean ok = VlcLauncher.open(url, title, cache, custom, options);
+            List<String> following = q.get("next");
+            boolean ok = VlcLauncher.open(url, title, cache, custom, options, following);
             return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
         } catch (IOException e) {
             DesktopMain.log("VLC could not be started: " + DiagnosticRedactor.redact(e.toString()));

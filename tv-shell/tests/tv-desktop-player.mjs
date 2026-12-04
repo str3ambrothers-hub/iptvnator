@@ -46,7 +46,7 @@ const web = createServer((req, res) => {
         vlc.paths.push(u.searchParams.get('vlcPath')); vlc.args.push(u.searchParams.get('vlcArgs'));
         if (u.searchParams.has('check')) { const typed = u.searchParams.get('vlcPath'); res.end(JSON.stringify({ installed: vlc.installed && (!typed || typed === vlc.goodPath), typed: !!typed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
-        vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
+        vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache'), next: u.searchParams.getAll('next') });
         res.end(JSON.stringify({ ok: true })); return;
     }
     if (req.url.startsWith('/tvshell-desktop/desktop-player.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(playerJs); return; }
@@ -233,6 +233,23 @@ await send('onSilentPlayback', `${aOrigin}/movie/u/p/33.mp4`, 'No options');
 await page.waitForTimeout(500);
 check(vlc.args[vlc.args.length - 1] === null, 'every option switched off sends no options: ' + JSON.stringify(vlc.args));
 await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
+
+console.log('12. the episodes after the picked one are queued in VLC');
+await page.evaluate((o) => { window.__tvEpisodeQueue = { url: o + '/series/u/p/501.mkv', next: [o + '/series/u/p/502.mkv', o + '/series/u/p/503.mkv'] }; }, aOrigin);
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/series/u/p/501.mkv`, 'Episode 1');
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.opened[0].next.length === 2 && vlc.opened[0].next[0].endsWith('/502.mkv') && vlc.opened[0].next[1].endsWith('/503.mkv'), 'the next two episodes are sent in order: ' + JSON.stringify(vlc.opened));
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/series/u/p/999.mkv`, 'Something else');
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.opened[0].next.length === 0, 'a stream that is not the picked episode queues nothing');
+await page.evaluate(() => localStorage.setItem('vlc-next-episode', 'off'));
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/series/u/p/501.mkv?x=1`, 'Episode 1 again');
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.opened[0].next.length === 0, 'the kill switch sends no queue');
+await page.evaluate(() => localStorage.removeItem('vlc-next-episode'));
 
 await browser.close();
 A.close(); B.close(); web.close();

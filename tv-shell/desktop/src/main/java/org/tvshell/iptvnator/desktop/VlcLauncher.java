@@ -130,6 +130,17 @@ final class VlcLauncher {
 
     /** @param options extra options typed in Settings (checked against the allowed list; they come after ours so they win). */
     static boolean open(String url, String title, int cacheMs, String customPath, String options) throws IOException {
+        return open(url, title, cacheMs, customPath, options, null);
+    }
+
+    /** Most episodes queued behind the one that was picked (a long season; each is only a link). */
+    static final int MAX_QUEUED = 60;
+
+    /**
+     * @param more links of the episodes that follow, in order: VLC plays them one after another (nothing is
+     *             queued that is not a plain http(s) stream link).
+     */
+    static boolean open(String url, String title, int cacheMs, String customPath, String options, List<String> more) throws IOException {
         File vlc = findForPlayback(customPath);
         if (vlc == null || !isStreamUrl(url)) return false;
         int cache = Math.max(300, Math.min(30000, cacheMs));
@@ -143,12 +154,21 @@ final class VlcLauncher {
         command.add("--no-qt-privacy-ask");
         command.add("--no-qt-updates-notif");
         command.add("--no-metadata-network-access");
-        if (title != null && !title.trim().isEmpty()) {
+        List<String> queued = new ArrayList<String>();
+        if (more != null) {
+            for (String next : more) {
+                if (queued.size() >= MAX_QUEUED) break;
+                if (isStreamUrl(next)) queued.add(next);
+            }
+        }
+        // One title would be shown for every queued episode, so VLC names them itself then.
+        if (queued.isEmpty() && title != null && !title.trim().isEmpty()) {
             command.add("--meta-title=" + title.replaceAll("[\\r\\n]", " ").trim());
         }
         command.addAll(parseOptions(options, null));
         command.add("--");
         command.add(url);
+        command.addAll(queued);
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
         builder.redirectOutput(ProcessBuilder.Redirect.to(new File(System.getProperty("os.name", "").toLowerCase().contains("win") ? "NUL" : "/dev/null")));
