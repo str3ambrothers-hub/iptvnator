@@ -376,9 +376,11 @@
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
-    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, in front of other windows.
-    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
-    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
+    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, English audio,
+    // in front of other windows, and VLC closes when the video ends. The older default (never changed by hand) moves to this one.
+    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --audio-language=eng,en --video-on-top --play-and-exit';
+    var VLC_OLD_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
+    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null || raw.trim() === VLC_OLD_DEFAULT_ARGS ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })

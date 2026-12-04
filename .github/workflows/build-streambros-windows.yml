@@ -129,6 +129,9 @@ jobs:
           # VLC options: allowed ones pass, anything that could run programs or write files is dropped.
           curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng --sout=file/ts:x.ts --extraintf=http --sub-file=C:/x.srt --volume=a/b" | tee vlc-args.json; echo
           grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng"\]' vlc-args.json
+          # The new defaults pass the allowlist untouched (English by 3- and 2-letter code, close when done).
+          curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng,en --video-on-top --play-and-exit" | tee vlc-defaults.json; echo
+          grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng,en","--video-on-top","--play-and-exit"\]' vlc-defaults.json
           grep -q -- '--sout=file/ts:x.ts' vlc-args.json
           grep -q -- '--extraintf=http' vlc-args.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
