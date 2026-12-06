@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamBros TV check</title>
+<style>
+  body { margin: 0; padding: 24px 32px; background: #0b1b2b; color: #eaf2ff; font: 22px/1.45 sans-serif; }
+  h1 { margin: 0 0 6px; font-size: 32px; }
+  h2 { margin: 22px 0 6px; font-size: 24px; color: #7cc4ff; }
+  p, li { margin: 4px 0; }
+  .ok { color: #7fe38a; } .no { color: #ff8a80; }
+  code { background: #16314d; padding: 1px 6px; border-radius: 4px; word-break: break-all; }
+  button { font: inherit; padding: 10px 22px; margin: 6px 10px 6px 0; border-radius: 8px; border: 2px solid #3d6a94; background: #16314d; color: #fff; }
+  button:focus { outline: 4px solid #fff; }
+  #keys { font: 20px/1.35 monospace; white-space: pre; min-height: 9em; background: #06111c; padding: 10px 14px; border-radius: 8px; }
+</style>
+</head>
+<body>
+<h1>StreamBros TV check</h1>
+<p>Send a photo of this whole screen to support. Nothing here changes any setting.</p>
+
+<h2>1. This TV's browser</h2>
+<p>Name sent by the browser: <code id="ua"></code></p>
+<p>StreamBros recognises it as a TV browser: <b id="recognised"></b></p>
+<p>Page loaded at: <code id="loaded"></code></p>
+
+<h2>2. Remote buttons</h2>
+<p>Press the arrow buttons, OK, Back and the colour buttons on the remote. Each press that reaches this page is listed.
+If nothing is listed, the TV's browser keeps that button for itself.</p>
+<div>
+  <button id="b1">Button A</button><button id="b2">Button B</button><button id="b3">Button C</button><button id="b4">Button D</button>
+</div>
+<p>Focused button: <b id="focus">none</b> &nbsp; Pointer moves seen: <b id="moves">0</b> &nbsp; Clicks seen: <b id="clicks">0</b></p>
+<div id="keys">(no key reached the page yet)</div>
+
+<h2>3. What this browser can play</h2>
+<ul id="media"></ul>
+
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+  document.getElementById('ua').textContent = ua;
+  var tv = /Web0S|webOS|Tizen|SMART-?TV/i.test(ua);
+  var r = document.getElementById('recognised');
+  r.textContent = tv ? 'yes' : 'NO (the remote tweaks will not switch on)';
+  r.className = tv ? 'ok' : 'no';
+  document.getElementById('loaded').textContent = new Date().toString();
+
+  var lines = [];
+  function log(text) {
+    lines.unshift(text);
+    lines = lines.slice(0, 9);
+    document.getElementById('keys').textContent = lines.join('\n');
+  }
+  ['keydown', 'keyup'].forEach(function (type) {
+    window.addEventListener(type, function (e) {
+      log(type.padEnd(7) + ' key=' + e.key + ' code=' + e.code + ' keyCode=' + e.keyCode + (e.defaultPrevented ? ' (handled)' : ''));
+    }, true);
+  });
+  var moves = 0, clicks = 0;
+  window.addEventListener('mousemove', function () { document.getElementById('moves').textContent = ++moves; }, true);
+  window.addEventListener('click', function () { document.getElementById('clicks').textContent = ++clicks; }, true);
+  setInterval(function () {
+    var a = document.activeElement;
+    document.getElementById('focus').textContent = a && a.id && a.tagName === 'BUTTON' ? a.textContent : 'none';
+  }, 200);
+
+  var v = document.createElement('video');
+  var tests = [
+    ['MP4, H.264 video + AAC sound', 'video/mp4; codecs="avc1.640028, mp4a.40.2"'],
+    ['MP4, HEVC (H.265) video', 'video/mp4; codecs="hvc1.1.6.L120.B0"'],
+    ['MKV file (Matroska)', 'video/x-matroska'],
+    ['MKV with H.264 + AAC', 'video/x-matroska; codecs="avc1.640028, mp4a.40.2"'],
+    ['WebM', 'video/webm; codecs="vp9, opus"'],
+    ['AC-3 (Dolby Digital) sound in MP4', 'audio/mp4; codecs="ac-3"'],
+    ['E-AC-3 (Dolby Digital Plus) sound', 'audio/mp4; codecs="ec-3"'],
+    ['HLS playlist (.m3u8) directly', 'application/vnd.apple.mpegurl'],
+    ['MPEG-TS file', 'video/mp2t']
+  ];
+  var ul = document.getElementById('media');
+  tests.forEach(function (t) {
+    var answer = v.canPlayType ? v.canPlayType(t[1]) : '';
+    var li = document.createElement('li');
+    li.innerHTML = t[0] + ': <b class="' + (answer ? 'ok' : 'no') + '">' + (answer || 'no') + '</b>';
+    ul.appendChild(li);
+  });
+  var li = document.createElement('li');
+  var mse = !!(window.MediaSource || window.WebKitMediaSource);
+  li.innerHTML = 'Streaming support (MediaSource): <b class="' + (mse ? 'ok' : 'no') + '">' + (mse ? 'yes' : 'no') + '</b>';
+  ul.appendChild(li);
+  document.getElementById('b1').focus();
+})();
+</script>
+</body>
+</html>

@@ -165,6 +165,8 @@ final class DesktopServer extends NanoHTTPD {
                 for (Map.Entry<String, String> header : r.headers.entrySet()) response.addHeader(header.getKey(), header.getValue());
                 return response;
             }
+            // A page for checking a TV's browser (which remote buttons reach the page, what it can play).
+            if (uri.equals("/tv-check")) uri = "/tvshell-desktop/tv-check.html";
             ShellSite.Resource res = site.serve(uri);
             byte[] bytes = res.body;
             if (uri.equals("/assets/app-config.js") && here) {
