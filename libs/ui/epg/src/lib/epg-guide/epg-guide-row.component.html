@@ -46,7 +46,9 @@
     [style.width.px]="trackWidthPx()"
 >
     @if (status() === 'error') {
-        <span class="epg-guide-row__empty">{{ 'EPG.ERROR' | translate }}</span>
+        <span class="epg-guide-row__empty">{{
+            (tvShell ? 'EPG.GUIDE.NO_CHANNEL_INFO' : 'EPG.ERROR') | translate
+        }}</span>
     } @else if (tvShell && (showEmpty() || waiting() || isLoading())) {
         <span class="epg-guide-row__empty">{{
             'EPG.GUIDE.NO_CHANNEL_INFO' | translate
