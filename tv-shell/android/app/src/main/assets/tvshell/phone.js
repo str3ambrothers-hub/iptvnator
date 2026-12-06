@@ -27,14 +27,57 @@
                 'html.streambros-phone .epg-guide__keys{display:none!important}' +
                 // tv.js draws a remote-control focus ring on whatever it focuses first; on a touch screen that is just noise.
                 'html.streambros-phone .tv-focus{outline:none!important;box-shadow:none!important}' +
+                // Portrait: the section bar (Live TV, Movies, ...) goes to the bottom, where the thumb is.
+                '@media (max-width:640px){' +
+                'html.streambros-phone .workspace-shell{grid-template-rows:56px minmax(0,1fr) auto auto!important}' +
+                'html.streambros-phone app-workspace-shell-header{grid-row:1!important}' +
+                'html.streambros-phone .workspace-body{grid-row:2!important}' +
+                'html.streambros-phone app-workspace-shell-rail{grid-row:3!important}' +
+                'html.streambros-phone app-workspace-shell-rail .app-rail{border-bottom:none!important;border-top:1px solid var(--mat-sys-outline-variant)}' +
+                '}' +
+                // The guide's corner picture box stays out of sight until a channel is selected into it.
+                'html.streambros-phone:not(.sb-preview) .epg-guide__preview{visibility:hidden!important}' +
+                // ...and the space the TV layout keeps free for it is only kept while a channel is showing there.
+                'html.streambros-phone .epg-guide-host.has-preview .epg-guide__head{min-height:0!important;padding-right:0!important}' +
+                'html.streambros-phone .epg-guide__preview{width:260px!important;height:146px!important}' +
+                // Portrait: the picture sits above the toolbar.
+                'html.streambros-phone.sb-preview .epg-guide-host.has-preview .epg-guide__head{padding-top:160px!important}' +
                 '@media (orientation:landscape) and (max-height:520px){' +
                 'html.streambros-phone .guide-toolbar{min-height:40px!important;padding:2px 12px!important}' +
-                'html.streambros-phone .content-container.is-guide > .video-player{max-height:56px!important;overflow:hidden!important}' +
+                // Landscape: the picture sits beside the toolbar instead.
                 'html.streambros-phone .epg-guide__preview{width:224px!important;height:126px!important}' +
+                'html.streambros-phone.sb-preview .epg-guide-host.has-preview .epg-guide__head{padding-top:0!important;padding-right:240px!important;min-height:140px!important}' +
+                'html.streambros-phone .content-container.is-guide > .video-player{max-height:56px!important;overflow:hidden!important}' +
                 '}';
             (document.head || document.documentElement).appendChild(st);
         }
     } catch (e) { /* ignore */ }
+
+    // Corner preview: the box is only shown while a channel plays in it, with a Close button beside it
+    // (the picture itself is drawn by the app over the page, so a button on top of it would be hidden).
+    var closeBtn = null;
+    setInterval(function () {
+        var shell = window.__tvShell;
+        var showing = !!(shell && shell.previewShowing && shell.previewShowing());
+        document.documentElement.classList.toggle('sb-preview', showing);
+        if (!showing) {
+            if (closeBtn) { closeBtn.remove(); closeBtn = null; }
+            return;
+        }
+        var box = document.querySelector('[data-tv-preview]');
+        var r = box && box.getBoundingClientRect();
+        if (!r || r.width < 8) return;
+        if (!closeBtn) {
+            closeBtn = document.createElement('button');
+            closeBtn.id = 'sb-preview-close';
+            closeBtn.textContent = '\u2715 Close';
+            closeBtn.style.cssText = 'position:fixed;z-index:2147483646;padding:6px 10px;border:0;border-radius:14px;background:#000c;color:#fff;font:13px sans-serif';
+            closeBtn.onclick = function () { if (shell.previewStop) shell.previewStop(); };
+            document.body.appendChild(closeBtn);
+        }
+        closeBtn.style.top = Math.round(r.top + 6) + 'px';
+        closeBtn.style.left = Math.max(4, Math.round(r.left - 78)) + 'px';
+    }, 400);
 
     var STREAM = /(\.m3u8|\.ts|\.mp4|\.mkv|\.avi|\.mov)(\?|$)|\/(live|movie|series)\/[^/]+\/[^/]+\/\d+/i;
     var lastUrl = '';

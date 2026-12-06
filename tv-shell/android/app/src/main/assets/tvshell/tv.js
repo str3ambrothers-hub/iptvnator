@@ -1695,6 +1695,7 @@
         function previewOn() { return nativeLiveOn() && !killSwitchOff('guide-preview'); }
         api.previewCapable = function () { return previewOn(); };
         api.previewShowing = function () { return !!previewActive; };
+        api.previewStop = function () { stopPreview(); }; // the phone app's close button
         function previewEnded() {
             previewActive = null;
             clearInterval(previewWatch);
