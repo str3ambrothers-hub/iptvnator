@@ -61,6 +61,12 @@ export class PlaybackHistoryGate {
     private pending: PendingHistoryWrite[] = [];
 
     constructor() {
+        if (typeof document !== 'undefined') {
+            document.addEventListener('tvshell:native-playing', (event) => {
+                const detail = (event as CustomEvent<{ url?: string }>).detail;
+                this.confirmNative(detail?.url);
+            });
+        }
         // Subscribed here rather than in
         // the app-wide external-playback service so the gate stays off the
         // initial bundle: it is created by the first deferred write, which
@@ -88,6 +94,28 @@ export class PlaybackHistoryGate {
                 launching.delete(session.id);
             }
         });
+    }
+
+    /**
+     * The TV shell hands movies, episodes and channels to its own player before
+     * the page's player shows a picture, so the page never sees the stream
+     * advance. The shell reports that the stream is playing in its player
+     * (`tvshell:native-playing`, with the stream URL): that is the confirmation.
+     * Matched by URL alone (the shell knows no session key); when the shell saw
+     * a differently spelled URL, the newest unconfirmed write is the one the
+     * viewer just picked.
+     */
+    confirmNative(url: string | null | undefined): void {
+        const confirmed = normalizeTarget({ streamUrls: [url] });
+        let matched = this.pending.filter((write) =>
+            [...write.target.streamUrls].some((u) => confirmed.streamUrls.has(u))
+        );
+        if (matched.length === 0 && this.pending.length > 0) {
+            matched = [this.pending[this.pending.length - 1]];
+        }
+        if (matched.length === 0) return;
+        this.pending = this.pending.filter((write) => !matched.includes(write));
+        matched.forEach((write) => runCommit(write.commit));
     }
 
     defer(target: PlaybackHistoryTarget, commit: () => void): void {

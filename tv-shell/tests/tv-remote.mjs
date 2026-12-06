@@ -654,6 +654,22 @@ console.log('9. under the Android bridge: the screen follows playback, error cod
     await bridged.close();
 }
 
+console.log('9a. five quick Menu presses show the guide diagnostics, even with no guide on screen');
+{
+    const m = await context.newPage();
+    await m.addInitScript(() => { try { localStorage.removeItem('guide-stats'); } catch (e) { /* ignore */ } window.TvShell = { postMessage: () => {} }; });
+    await m.goto(URL_, { waitUntil: 'networkidle' });
+    await m.waitForTimeout(1200);
+    const shown = await m.evaluate(async () => {
+        for (let i = 0; i < 5; i++) window.__tvShell.menu();
+        await new Promise((r) => setTimeout(r, 1500));
+        return [...document.querySelectorAll('div[aria-hidden="true"]')].map((d) => d.textContent).find((t) => /page memory/.test(t)) || '';
+    });
+    check(/page memory/.test(shown) && /guide on this device/.test(shown), 'the diagnostics box shows the guide state: ' + shown.split('\n').slice(0, 3).join(' | '));
+    await m.evaluate(() => { window.__tvToggleStats(); try { localStorage.setItem('guide-stats', 'off'); } catch (e) { /* ignore */ } });
+    await m.close();
+}
+
 console.log('9b. under the Android bridge: movies and episodes go straight to the built-in player');
 {
     const movie = await context.newPage();
@@ -673,9 +689,14 @@ console.log('9b. under the Android bridge: movies and episodes go straight to th
         v.muted = true;
         v.src = provider + '/movie/user/pass/clip.webm';
         document.body.appendChild(v);
+        window.__nativePlaying = [];
+        document.addEventListener('tvshell:native-playing', (e) => window.__nativePlaying.push(e.detail.url));
         await v.play().catch(() => null);
         await wait(600);
         out.movie = calls();
+        out.confirmedEarly = window.__nativePlaying.length;
+        await wait(3400);
+        out.confirmed = window.__nativePlaying.slice();
         // A format error on a movie opens the built-in player instead of asking.
         const w = document.createElement('video');
         w.src = provider + '/series/user/pass/9.mkv';
@@ -725,6 +746,8 @@ console.log('9b. under the Android bridge: movies and episodes go straight to th
     }, PROVIDER);
     check(r.blobCalls.length === 1 && !/blob:/.test(r.blobCalls[0]) && /\/live\/user\/pass\/21\.m3u8/.test(r.blobCalls[0]),
         'a blob: page source hands the real stream URL to the built-in player: ' + r.blobCalls.join(' | '));
+    check(r.confirmedEarly === 0 && r.confirmed.length === 1 && /\/movie\/user\/pass\/clip\.webm/.test(r.confirmed[0]),
+        'the page is told the built-in player is playing (so "recently viewed" is saved) after a few seconds: ' + r.confirmedEarly + ' / ' + r.confirmed.join(','));
     check(r.movie.join(',') === 'onSilentPlayback', 'a movie goes to the built-in player when it starts: ' + r.movie.join(','));
     check(r.episode.join(',').startsWith('onSilentPlayback') && !r.episode.join(',').includes('onPlaybackError'),
         'a format error on an episode opens the built-in player, not the prompt: ' + r.episode.join(','));
@@ -1878,6 +1901,50 @@ console.log('17. Windows app: the mouse pointer stays visible (on the TV it is h
     check(['app-root', 'button', 'a'].every((k) => results.tv[k] === 'none') && !results.tv.drawn, 'TV: the pointer is hidden and none is drawn: ' + JSON.stringify(results.tv));
     check(results.desktopSystem.hiddenElements === 0 && results.desktopSystem.button === 'pointer' && !results.desktopSystem.drawn, 'Windows, system pointer (switch off): never hidden: ' + JSON.stringify(results.desktopSystem));
     check(results.desktopDrawn.drawn === 'block translate(310px, 210px)', 'Windows: the app draws its own arrow at the mouse: ' + JSON.stringify(results.desktopDrawn));
+}
+
+console.log('18. a movie played in the built-in player appears under Recently viewed');
+{
+    const portal = page.url().match(/\/workspace\/xtreams\/[^/?#]+/) || (await page.evaluate(() => location.pathname).then((p) => p.match(/\/workspace\/xtreams\/[^/?#]+/)));
+    if (!portal) {
+        check(false, 'no account page to play a movie from: ' + page.url());
+    } else {
+        const watcher = await context.newPage();
+        await watcher.addInitScript(() => {
+            window.__native = [];
+            window.TvShell = { postMessage: (data) => { window.__native.push(JSON.parse(data).map(String).join(' ')); } };
+            try { localStorage.removeItem('native-movies'); localStorage.removeItem('native-history'); } catch (e) { /* ignore */ }
+        });
+        watcher.on('console', (m) => { if (/history|recent/i.test(m.text())) console.log('  [page] ' + m.text().slice(0, 160)); });
+        await watcher.goto(URL_ + portal[0] + '/vod/201', { waitUntil: 'domcontentloaded' });
+        await watcher.waitForTimeout(5000);
+        console.log('  [list] ' + (await watcher.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 300));
+        const card = watcher.getByText('Action Movie 1', { exact: false }).first();
+        if (await card.isVisible().catch(() => false)) await card.click();
+        await watcher.waitForTimeout(4000);
+        console.log('  [detail] ' + (await watcher.evaluate(() => location.pathname + ' ' + document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400));
+        const play = watcher.locator('[data-test-id*="play" i], button:has-text("Play")').filter({ hasNotText: /playlist/i }).first();
+        const hasPlay = await play.isVisible().catch(() => false);
+        check(hasPlay, 'the movie page has a Play button');
+        if (hasPlay) {
+            await play.click();
+            await watcher.waitForTimeout(6000);
+            console.log('  [diag] ' + JSON.stringify(await watcher.evaluate(() => ({
+                url: location.pathname,
+                native: window.__native.slice(0, 8),
+                videos: [...document.querySelectorAll('video')].map((v) => ({ src: (v.currentSrc || v.src || '').slice(0, 90), paused: v.paused, err: v.error && v.error.code })),
+                buttons: [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim().slice(0, 20)).filter(Boolean).slice(0, 12),
+                cover: !!document.getElementById('tv-native-cover'),
+            }))));
+            const handed = await watcher.evaluate(() => window.__native.filter((c) => /^onSilentPlayback/.test(c)));
+            check(handed.length >= 1, 'the movie went to the built-in player: ' + handed.join(' | ').slice(0, 120));
+            await watcher.goto(URL_ + portal[0] + '/recent', { waitUntil: 'domcontentloaded' });
+            await watcher.waitForTimeout(4000);
+            const text = await watcher.evaluate(() => document.body.innerText);
+            check(/Action Movie 1/.test(text), 'Recently viewed lists it: ' + text.replace(/\s+/g, ' ').slice(0, 200));
+        }
+        await watcher.close();
+    }
 }
 
 await browser.close();

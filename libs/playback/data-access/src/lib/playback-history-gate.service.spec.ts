@@ -293,4 +293,41 @@ describe('PlaybackHistoryGate', () => {
         expect(healthy).toHaveBeenCalledTimes(1);
         consoleError.mockRestore();
     });
+
+    describe('the TV shell\'s own player', () => {
+        it('confirms a write by stream URL even when it was deferred with a session key', () => {
+            const commit = jest.fn();
+            const other = jest.fn();
+            gate.defer(
+                { sessionKey: 'live:p1:c1', streamUrls: ['http://stream/1'] },
+                commit
+            );
+            gate.defer({ streamUrls: ['http://stream/2'] }, other);
+
+            document.dispatchEvent(
+                new CustomEvent('tvshell:native-playing', {
+                    detail: { url: 'http://stream/1' },
+                })
+            );
+
+            expect(commit).toHaveBeenCalledTimes(1);
+            expect(other).not.toHaveBeenCalled();
+        });
+
+        it('falls back to the newest pending write when the URL is spelled differently', () => {
+            const older = jest.fn();
+            const newest = jest.fn();
+            gate.defer({ streamUrls: ['http://stream/a'] }, older);
+            gate.defer({ streamUrls: ['http://stream/b'] }, newest);
+
+            gate.confirmNative('http://backup/b');
+
+            expect(older).not.toHaveBeenCalled();
+            expect(newest).toHaveBeenCalledTimes(1);
+        });
+
+        it('does nothing when nothing is waiting', () => {
+            expect(() => gate.confirmNative('http://stream/x')).not.toThrow();
+        });
+    });
 });
