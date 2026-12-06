@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-05 · latest branch: `feat/guide-name-wrap`
+Last updated: 2026-12-05 · everything merged into `master` (owner said merge)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -14,9 +14,9 @@ Last updated: 2026-12-05 · latest branch: `feat/guide-name-wrap`
   (a tester helps). The owner never pastes the account password into chat.
 
 ## Standing rules (owner's)
-1. **Stacked branches**: each change goes on a new branch on top of the latest one.
+1. **Stacked branches**: each change goes on a new branch on top of the latest one (now: branch from `master`).
 2. **Kill switches** for user-visible changes (a `localStorage` key set to `off`; list below).
-3. **No merge until the owner says "merge".**
+3. **No merge until the owner says "merge"** (the owner said it on 2026-12-05; ask again for later work).
 4. **Fixed pre-release links** (below): builds overwrite the same link.
 5. **Keep the VLC fallback.** No libVLC / FFmpeg inside the app (client licensing).
 6. **Plain explanations** that say what is unverified. Never claim something works on a device it was not tried on.
@@ -47,12 +47,12 @@ Last updated: 2026-12-05 · latest branch: `feat/guide-name-wrap`
   type-check the web app with `npx tsc -p apps/web/tsconfig.app.json --noEmit` (about 20 seconds).
 - Status on `feat/windows-lan-tv`: `portal-xtream-feature` (894 tests) and `ui-epg` (427) pass; `tsc` on the web app is clean.
 
-## Branch chain (nothing merged)
-`fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`
-→ `fix/tv-kept-scans-v2` → `feat/windows-lan-tv` → `fix/tv-resume-connection` → `feat/sports-refresh` → **`feat/guide-name-wrap`** (latest, contains everything).
-Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
+## Branches
+All branches were merged into `master` on 2026-12-05, one at a time in chain order (`fix/windows-players` ... `feat/guide-name-wrap`,
+then `fix/tv-guide-starts-at-portal-open`, already included). `master` now equals `feat/guide-name-wrap`. New work: branch from `master`.
+Note: `ci.yml` on `master` was already failing before this work (older runs fail too); the TV and Windows build workflows are the real checks.
 
-## What the latest branch contains (recent work)
+## What master contains (recent work)
 - **Guide**: kept guide scans survive leaving and re-entering (kept-first pre-pass, 3-worker scan);
   8-hour keep time with a 22-hour data horizon; 12-hour rolling window that starts at the current hour;
   "Only with EPG" starts **off**; rows without programmes say "No channel information" while loading;
