@@ -1,5 +1,6 @@
 /*
- * StreamBros Cast (phone build): adds a Cast button to the normal web app.
+ * StreamBros Cast (phone build): loaded after tv.js, adds a Cast button for streams the web player plays
+ * (the built-in player has its own Cast button in NativePlayerActivity).
  * The phone only tells the TV the stream address; the TV fetches and plays it itself.
  * Kill switch: localStorage 'tvshell.off.phone-cast' = '1'.
  */
@@ -14,20 +15,6 @@
     // The TV look itself (cursor, remote keys, focus) comes from tv.js, which the phone build does not load.
     document.documentElement.classList.add('tv-shell');
     document.documentElement.classList.add('streambros-phone');
-
-    var bridge = window.TvShell || null;
-    function native(method, arg) {
-        try { if (bridge && bridge.postMessage) bridge.postMessage(JSON.stringify(arg === undefined ? [method] : [method, arg])); } catch (e) { /* ignore */ }
-    }
-    // The app's loading watchdog waits for this (tv.js sends it on the TV build): without it the shell
-    // shows "The web app did not start in time" over a page that did load.
-    var readyTimer = setInterval(function () {
-        var root = document.querySelector('app-root');
-        if (document.getElementById('initial-splash') || (root && root.childElementCount === 0)) return;
-        clearInterval(readyTimer);
-        native('onReady', location.href);
-    }, 200);
-    var keepOn = false;
 
     var STREAM = /(\.m3u8|\.ts|\.mp4|\.mkv|\.avi|\.mov)(\?|$)|\/(live|movie|series)\/[^/]+\/[^/]+\/\d+/i;
     var lastUrl = '';
@@ -68,12 +55,6 @@
             ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
             : {}).then(function (r) { return r.json(); });
     }
-
-    setInterval(function () {
-        var v = video();
-        var playing = !!(v && !v.paused && !v.ended);
-        if (playing !== keepOn) { keepOn = playing; native('setKeepScreenOn', playing); }
-    }, 1500);
 
     var btn, panel;
     function el(tag, css, text) {

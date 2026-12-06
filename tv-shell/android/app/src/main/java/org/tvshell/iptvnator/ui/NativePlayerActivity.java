@@ -28,7 +28,10 @@ import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mkv.MatroskaExtractor;
 import androidx.media3.ui.PlayerView;
 
+import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.R;
+import org.tvshell.iptvnator.backend.UpnpCast;
+import org.tvshell.iptvnator.server.CastService;
 
 /**
  * The built-in video player: Media3 ExoPlayer with the device's own decoders only (no software
@@ -67,6 +70,61 @@ public class NativePlayerActivity extends android.app.Activity {
         intent.putExtra(EXTRA_TITLE, title == null ? "" : title);
         intent.putExtra(EXTRA_LIVE, looksLive(url));
         return intent;
+    }
+
+    /** Lists the TVs on the Wi-Fi and sends this stream to the one picked; the phone stops playing it. */
+    private void castDialog() {
+        final String url = getIntent().getStringExtra(EXTRA_URL);
+        final String title = getIntent().getStringExtra(EXTRA_TITLE);
+        if (url == null) return;
+        Toast.makeText(this, "Looking for TVs\u2026", Toast.LENGTH_SHORT).show();
+        final CastService service = CastService.get(this);
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final List<UpnpCast.Renderer> found = service.find();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (isFinishing()) return;
+                        if (found.isEmpty()) {
+                            Toast.makeText(NativePlayerActivity.this,
+                                "No TVs found. Same Wi-Fi as the phone, and the TV on?", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        String[] names = new String[found.size()];
+                        for (int i = 0; i < names.length; i++) names[i] = found.get(i).name;
+                        new android.app.AlertDialog.Builder(NativePlayerActivity.this)
+                            .setTitle("Cast to a TV")
+                            .setItems(names, new android.content.DialogInterface.OnClickListener() {
+                                @Override public void onClick(android.content.DialogInterface d, final int which) {
+                                    sendToTv(service, found.get(which), url, title);
+                                }
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                    }
+                });
+            }
+        }, "cast-find").start();
+    }
+
+    private void sendToTv(final CastService service, final UpnpCast.Renderer tv, final String url, final String title) {
+        Toast.makeText(this, "Sending to " + tv.name + "\u2026", Toast.LENGTH_SHORT).show();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String error = service.playOn(tv, url, title);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (error != null) {
+                            Toast.makeText(NativePlayerActivity.this, error, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        Toast.makeText(NativePlayerActivity.this, "Playing on " + tv.name, Toast.LENGTH_LONG).show();
+                        if (player != null) player.pause();
+                        finish();
+                    }
+                });
+            }
+        }, "cast-send").start();
     }
 
     @Override
@@ -117,9 +175,28 @@ public class NativePlayerActivity extends android.app.Activity {
             android.view.Gravity.TOP | android.view.Gravity.START);
         backParams.setMargins((int) (24 * density), (int) (24 * density), 0, 0);
         root.addView(back, backParams);
+        // Phone build only: send this stream to a TV on the Wi-Fi.
+        final android.widget.Button cast = new android.widget.Button(this);
+        if (BuildConfig.PHONE) {
+            cast.setText("Cast");
+            cast.setAllCaps(false);
+            cast.setTextColor(android.graphics.Color.WHITE);
+            cast.setTextSize(18);
+            cast.setBackground(backBg.getConstantState().newDrawable());
+            cast.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { castDialog(); }
+            });
+            android.widget.FrameLayout.LayoutParams castParams = new android.widget.FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.TOP | android.view.Gravity.END);
+            castParams.setMargins(0, (int) (24 * density), (int) (24 * density), 0);
+            root.addView(cast, castParams);
+        } else {
+            cast.setVisibility(View.GONE);
+        }
         view.setControllerVisibilityListener(new PlayerView.ControllerVisibilityListener() {
             @Override public void onVisibilityChanged(int visibility) {
                 back.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
+                if (BuildConfig.PHONE) cast.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
             }
         });
         setContentView(root);

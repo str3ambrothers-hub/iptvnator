@@ -140,11 +140,28 @@ public final class UpnpCast {
     /** Sends the stream to the TV and starts it. @return null when it worked, otherwise a short reason. */
     public static String play(Renderer tv, String streamUrl, String title) {
         String uri = escape(streamUrl);
-        String didl = escape(didl(streamUrl, title));
-        String first = soap(tv, "SetAVTransportURI",
-            "<InstanceID>0</InstanceID><CurrentURI>" + uri + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData>");
-        if (first != null) return first;
-        return soap(tv, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
+        // TVs are picky about the description of the video; try the full one, then a plain one, then none.
+        String[] descriptions = {escape(didl(streamUrl, title, true)), escape(didl(streamUrl, title, false)), ""};
+        String first = null;
+        for (String didl : descriptions) {
+            first = soap(tv, "SetAVTransportURI",
+                "<InstanceID>0</InstanceID><CurrentURI>" + uri + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData>");
+            if (first == null) break;
+        }
+        if (first != null) return first + " (sent a " + kindOf(streamUrl) + " link)";
+        String played = soap(tv, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
+        return played == null ? null : played + " (sent a " + kindOf(streamUrl) + " link)";
+    }
+
+    /** What kind of address went to the TV, for error messages (never the address itself: it holds the login). */
+    static String kindOf(String url) {
+        String path = url.toLowerCase(Locale.ROOT);
+        int q = path.indexOf('?');
+        if (q >= 0) path = path.substring(0, q);
+        int dot = path.lastIndexOf('.');
+        String ext = dot > path.lastIndexOf('/') ? path.substring(dot) : "no-extension";
+        String where = path.contains("/movie/") ? "movie" : path.contains("/series/") ? "series" : "live";
+        return where + " " + ext;
     }
 
     public static String pause(Renderer tv) {
@@ -156,8 +173,14 @@ public final class UpnpCast {
     }
 
     static String didl(String url, String title) {
+        return didl(url, title, true);
+    }
+
+    static String didl(String url, String title, boolean dlnaFlags) {
         String mime = mimeFor(url);
-        String features = "http-get:*:" + mime + ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+        String features = dlnaFlags
+            ? "http-get:*:" + mime + ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            : "http-get:*:" + mime + ":*";
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\""
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
             + "<item id=\"0\" parentID=\"0\" restricted=\"1\"><dc:title>" + escape(title == null || title.isEmpty() ? "StreamBros" : title)

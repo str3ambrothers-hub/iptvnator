@@ -109,9 +109,9 @@ public class UpnpCastTest {
         try {
             UpnpCast.Renderer renderer = UpnpCast.describe(tv.location());
             tv.answer = 500;
-            TestMain.assertEquals("reason", "Illegal MIME-type", UpnpCast.play(renderer, "http://x.test/a.ts", "A"));
+            TestMain.assertEquals("reason", "Illegal MIME-type (sent a live .ts link)", UpnpCast.play(renderer, "http://x.test/a.ts", "A"));
             synchronized (tv.actions) {
-                TestMain.assertEquals("it does not press play after a refusal", 1, tv.actions.size());
+                TestMain.assertEquals("it tries three descriptions and does not press play after a refusal", 3, tv.actions.size());
             }
         } finally {
             tv.stop();

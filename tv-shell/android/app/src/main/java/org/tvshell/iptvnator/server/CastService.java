@@ -11,13 +11,21 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Phone build only: finds DLNA/UPnP TVs on the Wi-Fi and tells one to play a stream address. */
-final class CastService {
+public final class CastService {
+
+    private static CastService instance;
+
+    public static synchronized CastService get(Context context) {
+        if (instance == null) instance = new CastService(context);
+        return instance;
+    }
+
 
     private final Context context;
     private final Map<String, UpnpCast.Renderer> known = new ConcurrentHashMap<String, UpnpCast.Renderer>();
     private volatile UpnpCast.Renderer current;
 
-    CastService(Context context) {
+    private CastService(Context context) {
         this.context = context.getApplicationContext();
     }
 
@@ -58,7 +66,25 @@ final class CastService {
         }
     }
 
-    private String devices() {
+    /** TVs on the Wi-Fi (blocks about 3 s; call off the main thread). */
+    public List<UpnpCast.Renderer> find() {
+        List<UpnpCast.Renderer> found = scan();
+        for (UpnpCast.Renderer r : found) known.put(idOf(r), r);
+        return found;
+    }
+
+    /** @return null when the TV accepted the stream, otherwise a short reason. */
+    public String playOn(UpnpCast.Renderer tv, String url, String title) {
+        String err = UpnpCast.play(tv, url, title);
+        if (err == null) current = tv;
+        return err;
+    }
+
+    private static String idOf(UpnpCast.Renderer r) {
+        return r.udn == null || r.udn.isEmpty() ? r.controlUrl : r.udn;
+    }
+
+    private List<UpnpCast.Renderer> scan() {
         WifiManager wifi = (WifiManager) context.getSystemService(Context.WIFI_SERVICE);
         WifiManager.MulticastLock lock = null;
         if (wifi != null) {
@@ -66,16 +92,18 @@ final class CastService {
             lock.setReferenceCounted(false);
             lock.acquire();
         }
-        List<UpnpCast.Renderer> found;
         try {
-            found = UpnpCast.discover(3000);
+            return UpnpCast.discover(3000);
         } finally {
             if (lock != null && lock.isHeld()) lock.release();
         }
+    }
+
+    private String devices() {
+        List<UpnpCast.Renderer> found = find();
         List<Object> list = Json.array();
         for (UpnpCast.Renderer r : found) {
-            String id = r.udn == null || r.udn.isEmpty() ? r.controlUrl : r.udn;
-            known.put(id, r);
+            String id = idOf(r);
             Map<String, Object> o = Json.object();
             o.put("id", id);
             o.put("name", r.name);

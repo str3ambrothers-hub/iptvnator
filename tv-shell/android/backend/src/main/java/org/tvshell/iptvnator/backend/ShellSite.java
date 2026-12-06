@@ -178,7 +178,9 @@ public class ShellSite {
     }
 
     public static String injectTvLayer(String html, int layoutWidth, int screenWidth, boolean phone) {
-        String script = phone ? "tvshell/phone.js" : "tvshell/tv.js";
+        // The phone build is the TV app (tv.js: built-in player, categories, sign-in) plus phone.js (Cast button).
+        String tags = "<script src=\"tvshell/tv.js\" defer></script>"
+            + (phone ? "<script src=\"tvshell/phone.js\" defer></script>" : "");
         String viewport = phone ? "width=device-width, initial-scale=1" : viewport(layoutWidth, screenWidth);
         html = html.replaceFirst("<base href=\"[^\"]*\"\\s*/?>", "<base href=\"/\">");
         html = html.replaceFirst("<meta name=\"viewport\"[^>]*>",
@@ -186,9 +188,9 @@ public class ShellSite {
         String marker = "<script src=\"assets/app-config.js\"";
         int at = html.indexOf(marker);
         if (at >= 0) {
-            html = html.substring(0, at) + "<script src=\"" + script + "\" defer></script>\n        " + html.substring(at);
+            html = html.substring(0, at) + tags + "\n        " + html.substring(at);
         } else {
-            html = html.replaceFirst("</head>", "<script src=\"" + script + "\" defer></script></head>");
+            html = html.replaceFirst("</head>", java.util.regex.Matcher.quoteReplacement(tags) + "</head>");
         }
         return html;
     }
