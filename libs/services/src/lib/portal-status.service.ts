@@ -48,6 +48,21 @@ interface CheckPortalStatusOptions {
 }
 
 const PORTAL_STATUS_CACHE_TTL_MS = 30_000;
+/**
+ * A status check that gets no answer at all (the device woke from standby with its network half-asleep, say)
+ * ends as `unavailable` after this long instead of waiting for ever: everything that asked shared that one
+ * pending request, so the dot stayed grey and the account never finished opening.
+ * Kill switch: localStorage['portal-status-timeout'] = 'off'.
+ */
+const PORTAL_STATUS_TIMEOUT_MS = 15_000;
+
+function portalStatusTimeoutEnabled(): boolean {
+    try {
+        return globalThis.localStorage?.getItem('portal-status-timeout') !== 'off';
+    } catch {
+        return true;
+    }
+}
 const XTREAM_STATUS_ACTIONS = [
     'get_account_info',
     null,
@@ -71,6 +86,17 @@ export class PortalStatusService {
      * skips redundant IPC + HTTPS round-trips.
      */
     private readonly cache = new Map<string, PortalStatusCacheEntry>();
+
+    constructor() {
+        // The Fire TV app tells the page when it comes back to the front: what was asked before it went to
+        // sleep may never be answered, and an old answer is not worth trusting, so the next check starts fresh.
+        if (typeof window !== 'undefined') {
+            window.addEventListener('tvshell-foreground', () => {
+                this.cache.clear();
+                this.inFlight.clear();
+            });
+        }
+    }
 
     /**
      * Dedup in-flight requests so two near-simultaneous callers (homepage
@@ -155,11 +181,13 @@ export class PortalStatusService {
             );
         }
 
-        const request = this.fetchPortalStatus(
-            connection.serverUrl,
-            connection.username,
-            connection.password,
-            connection.userAgent
+        const request = this.withTimeout(
+            this.fetchPortalStatus(
+                connection.serverUrl,
+                connection.username,
+                connection.password,
+                connection.userAgent
+            )
         )
             .then((details) => {
                 if (this.inFlight.get(cacheKey) === request) {
@@ -318,6 +346,29 @@ export class PortalStatusService {
         } catch {
             return null;
         }
+    }
+
+    /** The check's answer, or `unavailable` when none comes in time. */
+    private withTimeout(
+        check: Promise<PortalStatusDetails>
+    ): Promise<PortalStatusDetails> {
+        if (!portalStatusTimeoutEnabled()) return check;
+        return new Promise((resolve) => {
+            const timer = setTimeout(
+                () => resolve({ status: 'unavailable', expiresAtSeconds: null }),
+                PORTAL_STATUS_TIMEOUT_MS
+            );
+            check.then(
+                (details) => {
+                    clearTimeout(timer);
+                    resolve(details);
+                },
+                () => {
+                    clearTimeout(timer);
+                    resolve({ status: 'unavailable', expiresAtSeconds: null });
+                }
+            );
+        });
     }
 
     private async fetchPortalStatus(

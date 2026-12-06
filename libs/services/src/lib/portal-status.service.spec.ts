@@ -342,4 +342,62 @@ describe('PortalStatusService', () => {
             ).resolves.toMatchObject({ status: 'active' });
         });
     });
+
+    describe('a check that never gets an answer', () => {
+        afterEach(() => {
+            jest.useRealTimers();
+            localStorage.removeItem('portal-status-timeout');
+        });
+
+        it('ends as unavailable after 15 seconds, and the next check asks again', async () => {
+            jest.useFakeTimers();
+            dataService.sendIpcEvent.mockImplementation(
+                () => new Promise(() => undefined)
+            );
+            const first = service.checkPortalStatus('http://example.com', 'user', 'pass');
+            // Everyone who asks meanwhile shares the one waiting check.
+            const second = service.checkPortalStatus('http://example.com', 'user', 'pass');
+            await jest.advanceTimersByTimeAsync(15_000);
+            await expect(first).resolves.toBe('unavailable');
+            await expect(second).resolves.toBe('unavailable');
+
+            // Not stuck: once the answer is old enough and the network is back, the next check goes through.
+            await jest.advanceTimersByTimeAsync(31_000);
+            dataService.sendIpcEvent.mockResolvedValue({
+                payload: { user_info: { auth: 1, status: 'Active' } },
+            });
+            await expect(
+                service.checkPortalStatus('http://example.com', 'user', 'pass')
+            ).resolves.toBe('active');
+        });
+
+        it('starts fresh when the app comes back to the front', async () => {
+            jest.useFakeTimers();
+            dataService.sendIpcEvent.mockImplementation(
+                () => new Promise(() => undefined)
+            );
+            void service.checkPortalStatus('http://example.com', 'user', 'pass');
+            dataService.sendIpcEvent.mockResolvedValue({
+                payload: { user_info: { auth: 1, status: 'Active' } },
+            });
+            window.dispatchEvent(new Event('tvshell-foreground'));
+            await expect(
+                service.checkPortalStatus('http://example.com', 'user', 'pass')
+            ).resolves.toBe('active');
+        });
+
+        it('waits as before when the kill switch is off', async () => {
+            jest.useFakeTimers();
+            localStorage.setItem('portal-status-timeout', 'off');
+            dataService.sendIpcEvent.mockImplementation(
+                () => new Promise(() => undefined)
+            );
+            let settled = false;
+            void service
+                .checkPortalStatus('http://example.com', 'user', 'pass')
+                .then(() => (settled = true));
+            await jest.advanceTimersByTimeAsync(60_000);
+            expect(settled).toBe(false);
+        });
+    });
 });

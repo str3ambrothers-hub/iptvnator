@@ -1356,7 +1356,11 @@
 
     api.setForeground = function (on) {
         foreground = !!on;
-        if (foreground) return;
+        if (foreground) {
+            // Back from standby or another app: let the page drop checks that were left waiting (see portal-status.service).
+            try { window.dispatchEvent(new Event('tvshell-foreground')); } catch (e) { /* ignore */ }
+            return;
+        }
         document.querySelectorAll('video,audio').forEach(function (media) { if (media.hasAttribute('data-tv-desktop')) return; media.pause(); });
         // Unload cross-origin trailers immediately, before the dialog's closing animation.
         document.querySelectorAll('app-trailer-dialog iframe').forEach(function (frame) { frame.removeAttribute('src'); });
