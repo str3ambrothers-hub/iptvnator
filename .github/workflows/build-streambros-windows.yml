@@ -82,6 +82,7 @@ jobs:
           fi
           mkdir -p stage/app/www/tvshell-desktop
           cp tv-shell/desktop/web/desktop-player.js stage/app/www/tvshell-desktop/
+          cp tv-shell/desktop/web/tv-check.html stage/app/www/tvshell-desktop/
           cp node_modules/hls.js/dist/hls.min.js stage/app/www/tvshell-desktop/
           cp node_modules/mpegts.js/dist/mpegts.js stage/app/www/tvshell-desktop/
           cp tv-shell/android/app/src/main/assets/tvshell/THIRD-PARTY-NOTICES.txt tv-shell/android/app/src/main/assets/tvshell/APACHE-2.0.txt stage/app/tvshell/ || true
@@ -141,6 +142,7 @@ jobs:
           test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
           curl -fsS http://127.0.0.1:43329/tvshell-desktop/desktop-player.js | grep -q "__tvDesktopBridge"
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/hls.min.js
+          curl -fsS http://127.0.0.1:43329/tv-check | grep -q "StreamBros TV check"
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
           curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | grep -q installed
           test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" "http://127.0.0.1:43329/api/desktop-vlc?check=1")" = 403

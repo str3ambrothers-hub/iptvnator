@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-06 · latest branch: `fix/tv-browser-nav-player` (stacked on `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
+Last updated: 2026-12-06 · latest branch: `fix/tv-check-page` (stacked on `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -76,6 +76,7 @@ Note: `ci.yml` on `master` was already failing before this work (older runs fail
   Failed guide rows say "No channel information".
 - **Name wrap** (`feat/guide-name-wrap`): long channel names wrap to up to 3 lines in the guide (rows keep fixed height).
 - **TV browser** (`fix/tv-browser-nav-player`): movies/episodes use the web player (the "built-in player" hand-off is only for Fire TV/Windows window); arrow/OK keys switch to remote mode (focus ring, drawn pointer hidden until a real pointer move). Unverified on LG/Samsung: whether the TV browser sends arrow keys to the page at all.
+- **TV check page** (`fix/tv-check-page`): `http://<PC>:43329/tv-check` on the TV shows the browser name, which remote keys reach the page, and what video formats it can play. Samsung (2025 test): movie was an .mkv and the browser said the container is likely unsupported; arrow/OK buttons still did not work on the new build (reason unknown until the check page is read).
 - **Status dot** (`fix/tv-status-dot`): the header source dot stayed grey on a fresh start because only the Sources page ever checked the account; the switcher now checks the active account on start and on return to front.
 
 ## Kill switches (set in the browser's localStorage to `off`)
