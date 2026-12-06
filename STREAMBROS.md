@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-05 · latest branch: `feat/sports-refresh`
+Last updated: 2026-12-05 · latest branch: `feat/guide-name-wrap`
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -49,7 +49,7 @@ Last updated: 2026-12-05 · latest branch: `feat/sports-refresh`
 
 ## Branch chain (nothing merged)
 `fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`
-→ `fix/tv-kept-scans-v2` → `feat/windows-lan-tv` → `fix/tv-resume-connection` → **`feat/sports-refresh`** (latest, contains everything).
+→ `fix/tv-kept-scans-v2` → `feat/windows-lan-tv` → `fix/tv-resume-connection` → `feat/sports-refresh` → **`feat/guide-name-wrap`** (latest, contains everything).
 Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
 
 ## What the latest branch contains (recent work)
@@ -74,10 +74,11 @@ Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
   re-reads just that category's channels when opened if older than 10 min and every 10 min while open; skips if unchanged; never touches
   the playing stream. Single click on a channel name in the Windows guide now shows the corner picture (second click: full screen).
   Failed guide rows say "No channel information".
+- **Name wrap** (`feat/guide-name-wrap`): long channel names wrap to up to 3 lines in the guide (rows keep fixed height).
 
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.

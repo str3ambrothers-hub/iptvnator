@@ -328,3 +328,19 @@
         overflow: hidden;
     }
 }
+
+// TV app: a long channel name wraps onto up to three lines instead of being cut off with "..."
+// (sports channels are named after the game). Rows keep their fixed height, so scrolling and
+// remote navigation are unchanged. Switch: set localStorage `guide-name-wrap` to `off`.
+:host-context(html.tv-shell:not(.guide-namewrap-off)) .epg-guide-row__name b {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    white-space: normal;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    line-height: 1.15;
+    text-overflow: clip;
+}
