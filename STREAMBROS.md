@@ -88,16 +88,18 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Design: second APK from the same Gradle project (a `phone` flavor, own application id), reusing the web app and embedded backend.
   Phone mode must not turn on the TV look (`html.tv-shell`); a small `phone.js` adds a Cast button that finds the playing stream's address
   (as `tv.js` already does) and sends it to the chosen TV.
-- Done: `backend/.../UpnpCast.java` (finds TVs by SSDP, reads the description, SetAVTransportURI + Play/Pause/Stop, DIDL metadata) with
-  `UpnpCastTest` against a fake TV. Not done: Android multicast lock + bridge calls, the `phone` flavor and manifest, `phone.js` (button and TV picker),
-  workflow job and a fixed release link for the phone APK, Google Cast (needs Google Play services and a CORS proxy for HLS), cast
-  controls (pause/stop/position), `.changes` note.
+- Done (2026-12-06, branch `feat/phone-cast`): `UpnpCast.java` + tests; phone build switch `./gradlew -Pphone=true :app:assembleRelease`
+  (application id `org.tvshell.iptvnator.phone`, label "StreamBros Cast", `BuildConfig.PHONE`); in phone mode `ShellSite` injects `phone.js`
+  with a device-width viewport instead of `tv.js`; `CastService` + `/api/cast/{devices,play,pause,stop}` in `TvShellServer` (multicast lock);
+  `phone.js` (Cast button, TV picker, pause/stop; kill switch `phone-cast`); Playwright test `tv-shell/tests/phone-cast.mjs`; workflow builds it
+  and publishes the fixed link `.../releases/download/phone-cast-latest/streambros-cast.apk` (together with the TV APK publish).
+- Not done: Google Cast (needs Play services + CORS proxy for HLS), position/seek controls, auto-reconnect; nothing tested on a real TV yet.
 - Unknown until tried on the owner's TVs: whether a given Samsung/LG accepts the address and format (live `.ts` and MP4 are the best bets;
   `.mkv` and `.m3u8` depend on the model). The provider must allow a second device on the same login while casting.
 
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `phone-cast`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.

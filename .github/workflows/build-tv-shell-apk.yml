@@ -159,6 +159,7 @@ jobs:
           node "$SHELL_DIR/tests/tv-remote.mjs" --shots "$SHOTS/remote" || status=1
           node "$SHELL_DIR/tests/tv-longlist.mjs" --shots "$SHOTS/longlist" || status=1
           node "$SHELL_DIR/tests/tv-desktop-player.mjs" || status=1
+          node "$SHELL_DIR/tests/phone-cast.mjs" || status=1
           if [ "$status" != 0 ]; then
             echo "--- dev server log"
             cat "$LOG"
@@ -222,6 +223,35 @@ jobs:
           echo "name=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
+      # The phone-only Cast app: same code, package org.tvshell.iptvnator.phone (installs next to the
+      # TV app), phone layout, Cast button. Built second because it reuses the same output path.
+      - name: Build the phone Cast APK
+        shell: bash
+        working-directory: ${{ env.SHELL_DIR }}/android
+        env:
+          TVSHELL_KEYSTORE_B64: ${{ secrets.TVSHELL_KEYSTORE_B64 }}
+          TVSHELL_KEYSTORE_PASSWORD: ${{ secrets.TVSHELL_KEYSTORE_PASSWORD }}
+          TVSHELL_KEY_ALIAS: ${{ secrets.TVSHELL_KEY_ALIAS }}
+          TVSHELL_KEY_PASSWORD: ${{ secrets.TVSHELL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TVSHELL_VERSION_CODE=$(( $(git log -1 --format=%ct HEAD) / 60 ))
+          export TVSHELL_VERSION_CODE
+          if [ -n "${TVSHELL_KEYSTORE_B64:-}" ]; then
+            echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
+            export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
+          fi
+          ./gradlew --no-daemon -Pphone=true :app:assembleRelease
+          test -f app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk ../../dist/streambros-cast.apk
+
+      - name: Upload the phone Cast APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: streambros-cast-apk
+          path: dist/streambros-cast.apk
+          if-no-files-found: error
+
       - name: Upload the APK as a workflow artifact
         uses: actions/upload-artifact@v7
         with:
@@ -241,6 +271,12 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: ${{ needs.build.outputs.apk_name }}
+          path: dist
+
+      - name: Download the phone Cast APK
+        uses: actions/download-artifact@v7
+        with:
+          name: streambros-cast-apk
           path: dist
 
       - name: Publish a GitHub release
@@ -295,3 +331,25 @@ jobs:
             sleep 3
           done
           echo "Fixed link: https://github.com/${GITHUB_REPOSITORY}/releases/download/tv-shell-latest/streambros-tv.apk"
+
+      # Fixed link for the phone Cast app:
+      # https://github.com/<owner>/<repo>/releases/download/phone-cast-latest/streambros-cast.apk
+      - name: Refresh the fixed phone Cast link
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release delete phone-cast-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create phone-cast-latest dist/streambros-cast.apk \
+            --target "$GITHUB_SHA" \
+            --prerelease --latest=false \
+            --title "Newest StreamBros Cast (Android phones, build ${GITHUB_RUN_NUMBER})" \
+            --notes "Android phones only. Always the newest build: https://github.com/${GITHUB_REPOSITORY}/releases/download/phone-cast-latest/streambros-cast.apk"
+          for attempt in 1 2 3 4 5; do
+            if [ "$(gh release view phone-cast-latest --json isDraft -q .isDraft)" = "false" ]; then break; fi
+            gh release edit phone-cast-latest --draft=false --prerelease --latest=false || true
+            sleep 3
+          done
+          echo "Fixed link: https://github.com/${GITHUB_REPOSITORY}/releases/download/phone-cast-latest/streambros-cast.apk"

@@ -78,6 +78,12 @@ public class ShellSite {
     private volatile int layoutWidth;
     /** Screen width in CSS px at scale 1 (Android dp); 0 when unknown, then the WebView picks the scale. */
     private volatile int screenWidth;
+    /** Phone build: phone.js instead of tv.js, and a normal device-width viewport. */
+    private volatile boolean phone;
+
+    public void setPhone(boolean phone) {
+        this.phone = phone;
+    }
 
     public ShellSite(AssetSource assets, String backendUrl, int layoutWidth) {
         this.assets = assets;
@@ -116,6 +122,11 @@ public class ShellSite {
             if (js == null) return text(404, "tv.js missing");
             return new Resource(200, MIME.get("js"), js, "no-store");
         }
+        if (path.equals("/tvshell/phone.js")) {
+            byte[] js = assets.read("tvshell/phone.js");
+            if (js == null) return text(404, "phone.js missing");
+            return new Resource(200, MIME.get("js"), js, "no-store");
+        }
         if (path.equals("/tvshell/THIRD-PARTY-NOTICES.txt")) {
             byte[] notices = assets.read("tvshell/THIRD-PARTY-NOTICES.txt");
             if (notices == null) return text(404, "notices missing");
@@ -135,7 +146,7 @@ public class ShellSite {
             // SPA fallback: every unknown route is the app itself.
             byte[] index = assets.read("www/index.html");
             if (index == null) return text(503, "IPTVnator web app is missing from the APK (www/index.html)");
-            return new Resource(200, MIME.get("html"), injectTvLayer(new String(index, UTF8), layoutWidth, screenWidth).getBytes(UTF8), "no-store");
+            return new Resource(200, MIME.get("html"), injectTvLayer(new String(index, UTF8), layoutWidth, screenWidth, phone).getBytes(UTF8), "no-store");
         }
         String cache = HASHED_FILE.matcher(path).matches() ? "public, max-age=31536000, immutable" : "no-store";
         return new Resource(200, mimeFor(relative), data, cache);
@@ -163,15 +174,21 @@ public class ShellSite {
     }
 
     public static String injectTvLayer(String html, int layoutWidth, int screenWidth) {
+        return injectTvLayer(html, layoutWidth, screenWidth, false);
+    }
+
+    public static String injectTvLayer(String html, int layoutWidth, int screenWidth, boolean phone) {
+        String script = phone ? "tvshell/phone.js" : "tvshell/tv.js";
+        String viewport = phone ? "width=device-width, initial-scale=1" : viewport(layoutWidth, screenWidth);
         html = html.replaceFirst("<base href=\"[^\"]*\"\\s*/?>", "<base href=\"/\">");
         html = html.replaceFirst("<meta name=\"viewport\"[^>]*>",
-            "<meta name=\"viewport\" content=\"" + viewport(layoutWidth, screenWidth) + "\">");
+            "<meta name=\"viewport\" content=\"" + viewport + "\">");
         String marker = "<script src=\"assets/app-config.js\"";
         int at = html.indexOf(marker);
         if (at >= 0) {
-            html = html.substring(0, at) + "<script src=\"tvshell/tv.js\" defer></script>\n        " + html.substring(at);
+            html = html.substring(0, at) + "<script src=\"" + script + "\" defer></script>\n        " + html.substring(at);
         } else {
-            html = html.replaceFirst("</head>", "<script src=\"tvshell/tv.js\" defer></script></head>");
+            html = html.replaceFirst("</head>", "<script src=\"" + script + "\" defer></script></head>");
         }
         return html;
     }

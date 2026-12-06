@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.util.Log;
 
+import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.Prefs;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.DiagnosticRedactor;
@@ -39,6 +40,7 @@ public final class TvShellServer extends NanoHTTPD {
     private final ShellSite site;
     private final WebBackend backend;
     private final int port;
+    private final CastService cast;
     /** Same bound as the upstream web backend (express.json limit 16kb): only tiny JSON bodies are legitimate. */
     private static final long MAX_API_BODY_BYTES = 16 * 1024;
     private static final Charset UTF8 = Charset.forName("UTF-8");
@@ -48,6 +50,7 @@ public final class TvShellServer extends NanoHTTPD {
     public TvShellServer(Context context, Prefs prefs, int port) {
         super("127.0.0.1", port);
         this.port = port;
+        this.cast = BuildConfig.PHONE ? new CastService(context) : null;
         this.assets = context.getApplicationContext().getAssets();
         this.site = new ShellSite(new ShellSite.AssetSource() {
             @Override
@@ -55,6 +58,7 @@ public final class TvShellServer extends NanoHTTPD {
                 return readAsset(relativePath);
             }
         }, "/api", prefs.layoutWidth());
+        this.site.setPhone(BuildConfig.PHONE);
         AndroidHttpFetcher fetcher = new AndroidHttpFetcher();
         // Poster cache: the OS may clear the cache folder under storage pressure, which only costs a re-download.
         final ImageCache images = new ImageCache(new File(context.getApplicationContext().getCacheDir(), "posters"),
@@ -196,6 +200,11 @@ public final class TvShellServer extends NanoHTTPD {
                     // Not session.parseBody(): it spools any body of 1 KiB or more to a temp file and
                     // rethrows a failure there (full storage) as a bare java.lang.Error.
                     body = readBody(session.getInputStream(), (int) declared);
+                }
+                if (cast != null && sub.startsWith("/cast/")) {
+                    Response castResponse = newFixedLengthResponse(status(200), "application/json; charset=utf-8", cast.handle(sub.substring(6), body));
+                    castResponse.addHeader("Cache-Control", "no-store");
+                    return castResponse;
                 }
                 Map<String, List<String>> query = session.getParameters();
                 WebBackend.Response r = backend.handle(method.name(), sub, query, body);

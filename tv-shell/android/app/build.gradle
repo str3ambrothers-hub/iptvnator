@@ -2,12 +2,17 @@ plugins {
     id 'com.android.application'
 }
 
+// Phone variant (Cast app): ./gradlew -Pphone=true :app:assembleRelease
+def phone = project.hasProperty('phone')
+
 android {
     namespace 'org.tvshell.iptvnator'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'org.tvshell.iptvnator'
+        applicationId phone ? 'org.tvshell.iptvnator.phone' : 'org.tvshell.iptvnator'
+        buildConfigField 'boolean', 'PHONE', phone ? 'true' : 'false'
+        manifestPlaceholders = [appLabel: phone ? 'StreamBros Cast' : '@string/app_name']
         minSdk 25          // Fire OS 6 (Android 7.1) and newer
         targetSdk 35
         // CI derives this from the commit time (minutes since the epoch) so every published
@@ -49,6 +54,10 @@ android {
             shrinkResources false
             signingConfig hasReleaseKeystore ? signingConfigs.release : signingConfigs.debug
         }
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     compileOptions {
