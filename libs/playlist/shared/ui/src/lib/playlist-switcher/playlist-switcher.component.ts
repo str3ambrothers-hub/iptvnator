@@ -8,11 +8,13 @@ import {
     Component,
     computed,
     DestroyRef,
+    effect,
     ElementRef,
     inject,
     input,
     output,
     signal,
+    untracked,
     viewChild,
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
@@ -130,7 +132,36 @@ export class PlaylistSwitcherComponent {
         return active ? this.statusService.statusOf(active) : null;
     });
 
+    /** Bumped when the TV app comes back to the front, so the active account is checked again. */
+    private readonly foregroundTick = signal(0);
+
     constructor() {
+        // The dot beside the source name shows the active account's status, but only the Sources page ever
+        // checked it, so after a fresh start it stayed grey until that page was opened. Check the active
+        // account here (shared cache, so no extra request when something else just did).
+        // Kill switch: localStorage['switcher-status-check'] = 'off'.
+        const onForeground = () => this.foregroundTick.update((n) => n + 1);
+        window.addEventListener('tvshell-foreground', onForeground);
+        inject(DestroyRef).onDestroy(() =>
+            window.removeEventListener('tvshell-foreground', onForeground)
+        );
+        const activeKey = computed(() => {
+            const active = this.activePlaylist();
+            return active
+                ? `${active._id}\u0000${active.serverUrl ?? ''}\u0000${active.username ?? ''}\u0000${active.password ?? ''}`
+                : '';
+        });
+        effect((onCleanup) => {
+            this.foregroundTick();
+            if (!activeKey() || !statusCheckEnabled()) return;
+            const controller = new AbortController();
+            onCleanup(() => controller.abort());
+            untracked(() => {
+                const active = this.activePlaylist();
+                if (active)
+                    this.statusService.ensureChecked(active, controller.signal);
+            });
+        });
         const openService = inject(PlaylistSwitcherOpenService);
         const unregister = openService.register();
         const requests = openService.openRequests.subscribe(() => this.open());
@@ -183,5 +214,13 @@ export class PlaylistSwitcherComponent {
             event.preventDefault();
             this.close();
         }
+    }
+}
+
+function statusCheckEnabled(): boolean {
+    try {
+        return localStorage.getItem('switcher-status-check') !== 'off';
+    } catch {
+        return true;
     }
 }
