@@ -156,7 +156,7 @@ describe('XtreamGuideScheduleCache', () => {
         finish[1]([]);
     });
 
-    it('TV app: keeps a schedule with programmes for 30 minutes, an empty one for 5', async () => {
+    it('TV app: keeps a schedule with programmes for 8 hours, an empty one for 5 minutes', async () => {
         document.documentElement.classList.add('tv-shell');
         const clock = jest.spyOn(Date, 'now').mockReturnValue(0);
         try {
@@ -170,7 +170,10 @@ describe('XtreamGuideScheduleCache', () => {
             await cache.load('empty', () => undefined, empty);
             expect(full).toHaveBeenCalledTimes(1);
             expect(empty).toHaveBeenCalledTimes(2);
-            clock.mockReturnValue(31 * 60_000);
+            clock.mockReturnValue(7 * 3_600_000);
+            await cache.load('full', () => undefined, full);
+            expect(full).toHaveBeenCalledTimes(1);
+            clock.mockReturnValue(8 * 3_600_000 + 60_000);
             await cache.load('full', () => undefined, full);
             expect(full).toHaveBeenCalledTimes(2);
         } finally {
@@ -196,16 +199,17 @@ describe('XtreamGuideScheduleCache', () => {
         });
 
         it('starts empty for another playlist or other guide sources', () => {
+            // The kept caches live in the module, so this test starts from its own playlist name.
             const first = new XtreamGuideScheduleCache<string>(() => undefined);
-            keptScheduleCache('p1', 't', first);
+            expect(keptScheduleCache('own-p1', 't', first)).toBe(first);
             first.put('channel-a', 'programmes');
 
             const other = new XtreamGuideScheduleCache<string>(() => undefined);
-            expect(keptScheduleCache('p2', 't', other)).toBe(other);
+            expect(keptScheduleCache('own-p2', 't', other)).toBe(other);
             expect(first.peek('channel-a')).toBeUndefined();
 
             const changed = new XtreamGuideScheduleCache<string>(() => undefined);
-            expect(keptScheduleCache('p2', 'other-sources', changed)).toBe(changed);
+            expect(keptScheduleCache('own-p2', 'other-sources', changed)).toBe(changed);
         });
 
         it('is off with the kill switch', () => {

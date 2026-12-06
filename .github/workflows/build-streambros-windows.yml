@@ -129,6 +129,9 @@ jobs:
           # VLC options: allowed ones pass, anything that could run programs or write files is dropped.
           curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng --sout=file/ts:x.ts --extraintf=http --sub-file=C:/x.srt --volume=a/b" | tee vlc-args.json; echo
           grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng"\]' vlc-args.json
+          # The new defaults pass the allowlist untouched (English by 3- and 2-letter code, close when done).
+          curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng,en --video-on-top --play-and-exit" | tee vlc-defaults.json; echo
+          grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng,en","--video-on-top","--play-and-exit"\]' vlc-defaults.json
           grep -q -- '--sout=file/ts:x.ts' vlc-args.json
           grep -q -- '--extraintf=http' vlc-args.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
@@ -145,6 +148,54 @@ jobs:
           echo "server smoke test passed"
           kill "$SERVER_PID" 2>/dev/null || true
           cat smoke.log
+
+      - name: Smoke test the network switch (TV on my network)
+        run: |
+          set -euo pipefail
+          DATA="${LOCALAPPDATA:-$HOME/.local/share}/StreamBros"
+          mkdir -p "$DATA"
+          LANIP="$(powershell -NoProfile -Command "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { \$_.IPAddress -match '^(10\\.|192\\.168\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.)' } | Select-Object -First 1).IPAddress" | tr -d '\r' || true)"
+          echo "runner home-network address: ${LANIP:-none}"
+          # Off (the default): nothing listens on the network address.
+          rm -f "$DATA/lan.txt"
+          java -Dstreambros.home="$PWD/stage/app" -cp "stage/libs/*" org.tvshell.iptvnator.desktop.DesktopMain --no-window > lan-off.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:43329/api/health >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS "http://127.0.0.1:43329/api/desktop-lan?status=1" | tee lan-off.json; echo
+          grep -q '"on":false' lan-off.json
+          grep -q '"active":false' lan-off.json
+          if [ -n "$LANIP" ]; then
+            if curl -fsS -m 3 "http://$LANIP:43329/api/health" >/dev/null 2>&1; then echo "::error::the app answered on the network while the switch is off"; exit 1; fi
+          fi
+          # Switch it on from this PC; it applies at the next start.
+          curl -fsS "http://127.0.0.1:43329/api/desktop-lan?on=1" | grep -q '"on":true'
+          test "$(cat "$DATA/lan.txt")" = "on"
+          curl -fsS "http://127.0.0.1:43329/api/desktop-quit" >/dev/null || true
+          sleep 2; kill "$PID" 2>/dev/null || true
+          java -Dstreambros.home="$PWD/stage/app" -cp "stage/libs/*" org.tvshell.iptvnator.desktop.DesktopMain --no-window > lan-on.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:43329/api/health >/dev/null 2>&1 && break; sleep 1; done
+          curl -fsS "http://127.0.0.1:43329/api/desktop-lan?status=1" | tee lan-on.json; echo
+          grep -q '"active":true' lan-on.json
+          # This PC still gets the Windows app; the app's own controls refuse anything else.
+          curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
+          if [ -n "$LANIP" ]; then
+            # A TV on the network: the web app and backend, but no Windows-app flag and no PC controls.
+            curl -fsS "http://$LANIP:43329/" | grep -q "tvshell/tv.js"
+            curl -fsS "http://$LANIP:43329/api/health" >/dev/null
+            if curl -fsS "http://$LANIP:43329/assets/app-config.js" | grep -q "__STREAMBROS_DESKTOP"; then echo "::error::a TV on the network got the Windows-app flag"; exit 1; fi
+            if curl -fsS "http://$LANIP:43329/tvshell/tv.js" | head -1 | grep -q "__STREAMBROS_DESKTOP"; then echo "::error::tv.js carries the Windows-app flag on the network"; exit 1; fi
+            for p in "api/desktop-vlc?check=1" "api/desktop-lan?on=0" "api/desktop-quit"; do
+              test "$(curl -s -o /dev/null -w "%{http_code}" "http://$LANIP:43329/$p")" = 403
+            done
+            test "$(cat "$DATA/lan.txt")" = "on"
+          else
+            echo "::warning::no home-network address on this runner: only the loopback half of the network switch was checked"
+          fi
+          rm -f "$DATA/lan.txt"
+          curl -fsS "http://127.0.0.1:43329/api/desktop-quit" >/dev/null || true
+          sleep 2; kill "$PID" 2>/dev/null || true
+          echo "network switch smoke test passed"
 
       - name: Real playback test (Microsoft Edge, real streams)
         run: |

@@ -1,0 +1,100 @@
+# StreamBros project notes
+
+Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
+IPTVnator. Read this first in a new session. Update it at the end of every work session.
+
+Last updated: 2026-12-04 (late) · latest branch: `feat/windows-lan-tv`
+
+## What this is
+- **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
+  for private paying clients. Xtream Codes only. The main and backup servers are fixed inside the app
+  (never write real server addresses, logins or provider names in this repo: it is public and
+  `AGENTS.md` requires synthetic data).
+- The owner is new to GitHub, uses Windows, tests on an Android Studio TV emulator and on real Fire Sticks
+  (a tester helps). The owner never pastes the account password into chat.
+
+## Standing rules (owner's)
+1. **Stacked branches**: each change goes on a new branch on top of the latest one.
+2. **Kill switches** for user-visible changes (a `localStorage` key set to `off`; list below).
+3. **No merge until the owner says "merge".**
+4. **Fixed pre-release links** (below): builds overwrite the same link.
+5. **Keep the VLC fallback.** No libVLC / FFmpeg inside the app (client licensing).
+6. **Plain explanations** that say what is unverified. Never claim something works on a device it was not tried on.
+7. Do not run two publishing builds at the same time.
+8. Every user-visible change gets a note in `.changes/` (see `.changes/README.md`).
+
+## Download links (always the newest build)
+- Windows installer: https://github.com/str3ambrothers-hub/iptvnator/releases/download/streambros-windows-latest/streambros-windows-setup.exe
+- Windows zip: https://github.com/str3ambrothers-hub/iptvnator/releases/download/streambros-windows-latest/streambros-windows.zip
+- Fire TV APK: https://github.com/str3ambrothers-hub/iptvnator/releases/download/tv-shell-latest/streambros-tv.apk
+  (an old `iptvnator-tv.apk` is still attached to that release: remove it when convenient; nothing uses it)
+
+## How to build
+- Fire TV: `gh workflow run build-tv-shell-apk.yml --ref <branch> -f create_release=true -f prerelease=true`
+  (leave the two `-f` flags off to run the tests only, without touching the release).
+  Runs the Java tests and the Playwright checks `tv-remote.mjs`, `tv-longlist.mjs`, `tv-desktop-player.mjs`.
+- Windows: `gh workflow run build-streambros-windows.yml --ref <branch> -f publish=true`.
+  Real-Edge test, bundled VLC download + checksum, smoke tests of the packaged app and the network switch.
+- Builds take about 20-30 minutes. Batch changes into one build when possible.
+- Local tests (set up 2026-12-04): package installs work. `pnpm install --frozen-lockfile` still fails on one dependency,
+  `iptv-playlist-parser` (a GitHub tarball that this cloud box's proxy refuses: GitHub access is per repository). What worked:
+  clone it (`git clone --depth 1 --branch v0.15.2-iptvnator.2 https://github.com/4gray/iptv-playlist-parser`, after asking for
+  read access with the add-repository tool), make a scratch worktree of the branch, point that one dependency at the clone with
+  `file:` in the scratch `package.json` only, and `pnpm install --no-frozen-lockfile` there (the electron rebuild step fails; it
+  does not matter for the web and library tests). Never commit that change.
+- Run library tests with `TZ=UTC npx jest --config libs/<path>/jest.config.ts <name>` (CI runs in UTC; one `ui-epg` test is
+  time-zone dependent). `apps/web` jest needs Node 24.9+ (the cloud box has Node 22), so web specs are not runnable there yet;
+  type-check the web app with `npx tsc -p apps/web/tsconfig.app.json --noEmit` (about 20 seconds).
+- Status on `feat/windows-lan-tv`: `portal-xtream-feature` (894 tests) and `ui-epg` (427) pass; `tsc` on the web app is clean.
+
+## Branch chain (nothing merged)
+`fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`
+→ `fix/tv-kept-scans-v2` → **`feat/windows-lan-tv`** (latest, contains everything).
+Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
+
+## What the latest branch contains (recent work)
+- **Guide**: kept guide scans survive leaving and re-entering (kept-first pre-pass, 3-worker scan);
+  8-hour keep time with a 22-hour data horizon; 12-hour rolling window that starts at the current hour;
+  "Only with EPG" starts **off**; rows without programmes say "No channel information" while loading;
+  sports-style categories with mostly no guide show every channel; the toggle is reachable by remote.
+- **Fire TV stats box**: shows an "app build" line (`build.txt`), "guide on this device", "guide file".
+- **Windows VLC**: bundled VLC 3.0.21; movies/series default to VLC, live to the built-in player;
+  stale saved VLC path is forgotten; Settings > Playback has switches (full screen, subtitles, audio language,
+  stay on top, close when done...). Defaults: full screen, subtitles off, **English audio**, in front,
+  **close when the video ends**. The rest of the season is **queued** behind the picked episode
+  (current season only).
+- **TV on my network** (experiment): Settings > Playback switch (off by default, applies at next start).
+  A TV or phone on the home network can open the app in its browser at the address Settings shows.
+  Network clients get the plain TV-browser mode: no Windows-app flag, no VLC, and the app's own controls
+  (VLC, quit, the switch) answer this PC only. The app draws its own pointer arrow on LG/Samsung browsers.
+
+## Kill switches (set in the browser's localStorage to `off`)
+`native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, plus older ones listed in the `.changes` notes.
+
+## Open items waiting on the owner's testing
+- Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
+- Recently viewed on the real Stick (emulator works).
+- Kept scans on the real Stick: the loaded count should come back close to where it was after re-entry.
+- Sports categories; first-load guide timing; the right end of the guide late in the day.
+- "No channel information" wording and "Only with EPG" off default on the Stick.
+- TV browser mode on the LG (bought 2025) and Samsung (new): does it open, does the remote or pointer work,
+  do live channels and movies play? Unknown until tried. If a TV never sends arrow keys to the page,
+  true button navigation needs a native TV app (out of scope for now).
+
+## Decisions and dropped ideas
+- Dropped: phone/iPhone version and VLC-in-the-app ("out of scope for now").
+- Casting a single show from VLC was not wanted; the goal is browsing the whole app on the TV.
+- Next-episode queue is season-only and uses VLC's own titles; a "next season" jump is not built.
+- Channel guide data for some channels is short because the provider sends it short (morning shows etc.).
+
+## Known limits / risks
+- Features are CI-verified (tests, smoke checks) but real-device behaviour is only known once the owner tests.
+- A provider login usually allows a limited number of simultaneous streams.
+- The TV browser mode keeps each device's own sign-in (typed on the TV).
+
+## Working agreement (to save time)
+- The owner batches requests into one list per build (bug / wish / question) and sends blockers immediately.
+- A report gives: device, what was done, what was expected, what happened (stats box text or screenshot).
+- Each build comes with a short pass/fail checklist; the owner answers pass or fail plus what was seen.
+- Claude updates this file at the end of each session and when a decision changes.

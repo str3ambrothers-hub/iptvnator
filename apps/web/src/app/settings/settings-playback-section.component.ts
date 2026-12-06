@@ -23,6 +23,7 @@ import {
     VideoPlayer,
     reportsPlaybackFailures,
 } from '@iptvnator/shared/interfaces';
+import { SettingsNetworkTvSectionComponent } from './settings-network-tv-section.component';
 import { SettingsPlayerOption } from './settings.models';
 import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
 import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
@@ -41,6 +42,7 @@ import { merge } from 'rxjs';
         MatSlideToggleModule,
         MatTooltipModule,
         ReactiveFormsModule,
+        SettingsNetworkTvSectionComponent,
         TranslateModule,
     ],
     templateUrl: './settings-playback-section.component.html',
@@ -370,13 +372,28 @@ export interface VlcOptions {
 export const VLC_DEFAULT_OPTIONS: VlcOptions = {
     fullscreen: true,
     subtitles: 'off',
-    audio: 'default',
+    audio: 'eng',
     onTop: true,
     hideTitle: false,
     hideOsd: false,
     deinterlace: false,
     softwareDecoding: false,
-    closeWhenDone: false,
+    closeWhenDone: true,
+};
+
+/** What VLC opened with before English audio and closing when done became the defaults. */
+export const VLC_OLD_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
+
+/** VLC matches track languages by their 2 or 3 letter codes, and streams use either: send both. */
+const VLC_LANGUAGE_CODES: Record<string, string> = {
+    eng: 'eng,en',
+    fra: 'fra,fre,fr',
+    spa: 'spa,es',
+    deu: 'deu,ger,de',
+    ita: 'ita,it',
+    por: 'por,pt',
+    ara: 'ara,ar',
+    hin: 'hin,hi',
 };
 
 export const VLC_LANGUAGES: { code: string; label: string }[] = [
@@ -395,7 +412,10 @@ export function vlcOptionsToArgs(o: VlcOptions): string {
     if (o.fullscreen) args.push('--fullscreen');
     if (o.subtitles === 'off') args.push('--no-spu');
     else if (o.subtitles !== 'auto') args.push(`--sub-language=${o.subtitles}`);
-    if (o.audio !== 'default') args.push(`--audio-language=${o.audio}`);
+    if (o.audio !== 'default')
+        args.push(
+            `--audio-language=${VLC_LANGUAGE_CODES[o.audio] ?? o.audio}`
+        );
     if (o.onTop) args.push('--video-on-top');
     if (o.hideTitle) args.push('--no-video-title-show');
     if (o.hideOsd) args.push('--no-osd');
@@ -415,7 +435,7 @@ export function vlcArgsToOptions(text: string): VlcOptions {
     return {
         fullscreen: has('--fullscreen'),
         subtitles: has('--no-spu') ? 'off' : value('--sub-language') || 'auto',
-        audio: value('--audio-language') || 'default',
+        audio: value('--audio-language').split(',')[0] || 'default',
         onTop: has('--video-on-top'),
         hideTitle: has('--no-video-title-show'),
         hideOsd: has('--no-osd'),
@@ -428,9 +448,16 @@ export function vlcArgsToOptions(text: string): VlcOptions {
 function readVlcOptions(): VlcOptions {
     try {
         const saved = localStorage.getItem('desktop-vlc-args');
-        return saved === null
-            ? { ...VLC_DEFAULT_OPTIONS }
-            : vlcArgsToOptions(saved);
+        if (saved === null) return { ...VLC_DEFAULT_OPTIONS };
+        if (saved.trim() === VLC_OLD_DEFAULT_ARGS) {
+            // Never changed by hand: move to the new defaults.
+            localStorage.setItem(
+                'desktop-vlc-args',
+                vlcOptionsToArgs(VLC_DEFAULT_OPTIONS)
+            );
+            return { ...VLC_DEFAULT_OPTIONS };
+        }
+        return vlcArgsToOptions(saved);
     } catch {
         return { ...VLC_DEFAULT_OPTIONS };
     }

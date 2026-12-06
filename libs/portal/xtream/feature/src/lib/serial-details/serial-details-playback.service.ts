@@ -53,6 +53,10 @@ import {
     openEpisodeExternally,
     queueEpisodeChoice,
 } from './serial-details-external-launch';
+import {
+    episodesAfter,
+    publishEpisodeQueue,
+} from './serial-details-vlc-queue';
 import { SerialDetailsPlaybackPositionState } from './serial-details-playback-position-state';
 import {
     SerialDetailsSeasonWatchService,
@@ -256,7 +260,13 @@ export class SerialDetailsPlaybackService {
             return;
         }
 
+        // The links of the episodes after this one (for VLC in the Windows app), made first: building a
+        // link also remembers it in the store, and the picked episode's must be the one remembered.
+        const following = episodesAfter(selectedItem.episodes, episode)
+            .map((next) => this.xtreamStore.constructEpisodeStreamUrl(next))
+            .filter((link) => !!link);
         const streamUrl = this.xtreamStore.constructEpisodeStreamUrl(episode);
+        publishEpisodeQueue(streamUrl, following);
         this.recordRecentItem(streamUrl, {
             xtreamId: this.route.snapshot.params['serialId'],
             contentType: 'series',

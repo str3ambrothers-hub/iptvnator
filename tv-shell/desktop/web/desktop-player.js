@@ -376,9 +376,11 @@
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
-    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, in front of other windows.
-    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
-    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
+    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, English audio,
+    // in front of other windows, and VLC closes when the video ends. The older default (never changed by hand) moves to this one.
+    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --audio-language=eng,en --video-on-top --play-and-exit';
+    var VLC_OLD_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
+    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null || raw.trim() === VLC_OLD_DEFAULT_ARGS ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })
@@ -394,9 +396,21 @@
             .catch(function () { vlcInstalled = false; vlcWhere = ''; return false; });
     }
     /** Resolves true when VLC was started. */
+    // The series page (Windows app) publishes the episodes that follow the one just picked; VLC then plays them in
+    // turn. The picked episode's link is matched by its file name, as the page's stream can be written a little differently.
+    // Kill switch: localStorage['vlc-next-episode'] = 'off'.
+    function queueParam(url) {
+        try {
+            var q = window.__tvEpisodeQueue;
+            if (!q || !q.next || !q.next.length || readKey('vlc-next-episode') === 'off') return '';
+            var file = String(q.url).split('?')[0].split('/').pop();
+            if (!file || String(url).indexOf(file) < 0) return '';
+            return q.next.slice(0, 60).map(function (n) { return '&next=' + encodeURIComponent(n); }).join('');
+        } catch (e) { return ''; }
+    }
     function openInVlc(url, title) {
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
-        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam()), { cache: 'no-store' })
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam() + queueParam(url)), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; return !!(j && j.ok); })
             .catch(function () { lastVlcReason = 'no-answer'; return false; });

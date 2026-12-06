@@ -42,7 +42,10 @@
     var desktop = !isAndroid && !!window.__STREAMBROS_DESKTOP;
     // On some Windows PCs the system pointer is not drawn over the page, so the app draws its own arrow
     // (kill switch: localStorage['fake-pointer'] = 'off' goes back to the system pointer).
-    var fakePointer = desktop && (function () { try { return localStorage.getItem('fake-pointer') !== 'off'; } catch (e) { return true; } })();
+    // A TV's own browser (an LG or Samsung TV opening the Windows app over the home network): its
+    // remote moves a pointer that the page does not always draw, so the app draws its own arrow there too.
+    var tvBrowser = !isAndroid && !desktop && /Web0S|webOS|Tizen|SMART-?TV/i.test(navigator.userAgent || '');
+    var fakePointer = (desktop || tvBrowser) && (function () { try { return localStorage.getItem('fake-pointer') !== 'off'; } catch (e) { return true; } })();
     var api = {};
     var lastRect = null; // where focus last was, for recycled/removed elements
     var lastMediaUrl = null;
@@ -1055,7 +1058,9 @@
         }
         if (!isAndroid) {
             // Browser emulation of the remote's special keys.
-            if (event.key === 'F9') { event.preventDefault(); api.back(); }
+            // A TV's own browser (Windows app opened from an LG or Samsung TV): their remotes' Back keys
+            // (webOS 461, Tizen 10009).
+            if (event.key === 'F9' || ((event.keyCode === 461 || event.keyCode === 10009) && !desktop)) { event.preventDefault(); api.back(); }
             else if (event.key === 'F10') { event.preventDefault(); api.menu(); }
             else if (event.key === 'F8') { event.preventDefault(); api.media('playpause'); }
             else if (event.key === 'F7') { event.preventDefault(); api.openExternal(); }
@@ -2489,35 +2494,35 @@
             var active = document.activeElement;
             if ((active && active !== document.body) || focusFirst() || attempts > 60) clearInterval(timer);
         }, 250);
+        if (fakePointer) (function drawPointer() {
+            var NS = 'http://www.w3.org/2000/svg';
+            var svg = document.createElementNS(NS, 'svg');
+            svg.id = 'tv-fake-pointer';
+            svg.setAttribute('width', '22'); svg.setAttribute('height', '30'); svg.setAttribute('viewBox', '0 0 22 30');
+            svg.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))';
+            var path = document.createElementNS(NS, 'path');
+            path.setAttribute('d', 'M1.5 1.5 L1.5 22.5 L7 17.5 L10.8 26.5 L14.2 25 L10.5 16.4 L18 16.4 Z');
+            path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linejoin', 'round');
+            svg.appendChild(path);
+            function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
+            var seen = window.__tvPointer = { moves: 0, x: 0, y: 0, downs: 0, drawn: false };
+            function move(e) {
+                seen.moves += 1; seen.x = e.clientX; seen.y = e.clientY; if (e.type === 'mousedown') seen.downs += 1;
+                mount();
+                svg.style.display = 'block'; seen.drawn = svg.isConnected;
+                svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+            }
+            document.addEventListener('mousemove', move, true);
+            document.addEventListener('mousedown', move, true);
+            document.addEventListener('mouseleave', function () { svg.style.display = 'none'; }, true);
+            window.addEventListener('blur', function () { svg.style.display = 'none'; });
+        })();
         // Windows app: tell the app's backend the window is open (it closes with the window).
         if (window.__STREAMBROS_DESKTOP) {
             (function loadDesktopPlayer() {
                 var el = document.createElement('script');
                 el.src = new URL('tvshell-desktop/desktop-player.js', document.baseURI).toString();
                 document.head.appendChild(el);
-            })();
-            if (fakePointer) (function drawPointer() {
-                var NS = 'http://www.w3.org/2000/svg';
-                var svg = document.createElementNS(NS, 'svg');
-                svg.id = 'tv-fake-pointer';
-                svg.setAttribute('width', '22'); svg.setAttribute('height', '30'); svg.setAttribute('viewBox', '0 0 22 30');
-                svg.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;display:none;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))';
-                var path = document.createElementNS(NS, 'path');
-                path.setAttribute('d', 'M1.5 1.5 L1.5 22.5 L7 17.5 L10.8 26.5 L14.2 25 L10.5 16.4 L18 16.4 Z');
-                path.setAttribute('fill', '#fff'); path.setAttribute('stroke', '#000'); path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linejoin', 'round');
-                svg.appendChild(path);
-                function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
-                var seen = window.__tvPointer = { moves: 0, x: 0, y: 0, downs: 0, drawn: false };
-                function move(e) {
-                    seen.moves += 1; seen.x = e.clientX; seen.y = e.clientY; if (e.type === 'mousedown') seen.downs += 1;
-                    mount();
-                    svg.style.display = 'block'; seen.drawn = svg.isConnected;
-                    svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
-                }
-                document.addEventListener('mousemove', move, true);
-                document.addEventListener('mousedown', move, true);
-                document.addEventListener('mouseleave', function () { svg.style.display = 'none'; }, true);
-                window.addEventListener('blur', function () { svg.style.display = 'none'; });
             })();
             (function desktopWindow() {
                 var base = ((window.__IPTVNATOR_CONFIG__ || {}).BACKEND_URL || '/api').replace(/\/+$/, '');
