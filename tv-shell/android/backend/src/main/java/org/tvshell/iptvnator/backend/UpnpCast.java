@@ -1,0 +1,246 @@
+package org.tvshell.iptvnator.backend;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.MulticastSocket;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Casting to DLNA / UPnP "media renderers" (most Samsung and LG TVs, and many other TVs and boxes).
+ * The TV fetches and decodes the stream itself; this class only finds TVs on the home network and
+ * tells one of them where the stream is (UPnP AVTransport: SetAVTransportURI, Play, Pause, Stop).
+ * Pure Java, no libraries: the Android app adds the multicast lock and the screens.
+ */
+public final class UpnpCast {
+
+    public static final String SEARCH_TARGET = "urn:schemas-upnp-org:device:MediaRenderer:1";
+    private static final String AV_TRANSPORT = "urn:schemas-upnp-org:service:AVTransport:1";
+    private static final int HTTP_TIMEOUT_MS = 4000;
+    private static final int MAX_BODY = 512 * 1024;
+
+    private UpnpCast() {
+    }
+
+    /** A TV (or other renderer) that can be cast to. */
+    public static final class Renderer {
+        public final String name;
+        public final String udn;
+        /** Absolute URL that receives the AVTransport SOAP calls. */
+        public final String controlUrl;
+        public final String serviceType;
+
+        Renderer(String name, String udn, String controlUrl, String serviceType) {
+            this.name = name;
+            this.udn = udn;
+            this.controlUrl = controlUrl;
+            this.serviceType = serviceType;
+        }
+    }
+
+    // ---- discovery ----------------------------------------------------------------------------
+
+    static String searchRequest() {
+        return "M-SEARCH * HTTP/1.1\r\n"
+            + "HOST: 239.255.255.250:1900\r\n"
+            + "MAN: \"ssdp:discover\"\r\n"
+            + "MX: 2\r\n"
+            + "ST: " + SEARCH_TARGET + "\r\n\r\n";
+    }
+
+    /** The LOCATION header of an SSDP answer, or null when this is not an answer about a media renderer. */
+    static String locationOf(String datagram) {
+        if (datagram == null || !datagram.toUpperCase(Locale.ROOT).startsWith("HTTP/1.1 200")) return null;
+        String st = header(datagram, "ST");
+        if (st == null || !st.toLowerCase(Locale.ROOT).contains("mediarenderer")) return null;
+        String location = header(datagram, "LOCATION");
+        if (location == null || !location.toLowerCase(Locale.ROOT).startsWith("http://")) return null;
+        return location;
+    }
+
+    private static String header(String text, String name) {
+        Matcher m = Pattern.compile("(?im)^" + name + ":[ \\t]*(.+?)[ \\t]*$").matcher(text);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Looks for TVs for {@code listenMs} milliseconds. Needs the Android multicast lock held by the caller.
+     * Never throws: a network that does not allow multicast simply finds nothing.
+     */
+    public static List<Renderer> discover(int listenMs) {
+        Map<String, String> locations = new LinkedHashMap<String, String>();
+        try (MulticastSocket socket = new MulticastSocket()) {
+            socket.setSoTimeout(500);
+            socket.setTimeToLive(4);
+            byte[] ask = searchRequest().getBytes(StandardCharsets.US_ASCII);
+            InetAddress group = InetAddress.getByName("239.255.255.250");
+            for (int i = 0; i < 2; i++) socket.send(new DatagramPacket(ask, ask.length, group, 1900));
+            long until = System.currentTimeMillis() + listenMs;
+            byte[] buffer = new byte[4096];
+            while (System.currentTimeMillis() < until) {
+                try {
+                    DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+                    socket.receive(packet);
+                    String location = locationOf(new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8));
+                    if (location != null) locations.put(location, location);
+                } catch (SocketTimeoutException waiting) {
+                    // keep listening until the time is up
+                }
+            }
+        } catch (IOException e) {
+            // no multicast on this network: nothing found
+        }
+        List<Renderer> found = new ArrayList<Renderer>();
+        Map<String, Boolean> seen = new LinkedHashMap<String, Boolean>();
+        for (String location : locations.keySet()) {
+            Renderer renderer = describe(location);
+            if (renderer != null && seen.put(renderer.udn, Boolean.TRUE) == null) found.add(renderer);
+        }
+        return found;
+    }
+
+    /** Reads a device description and returns its AVTransport control point, or null. */
+    public static Renderer describe(String locationUrl) {
+        try {
+            String xml = httpGet(locationUrl);
+            String udn = firstTag(xml, "UDN");
+            String name = firstTag(xml, "friendlyName");
+            Matcher services = Pattern.compile("(?s)<service>(.*?)</service>").matcher(xml);
+            while (services.find()) {
+                String service = services.group(1);
+                String type = firstTag(service, "serviceType");
+                if (type == null || !type.contains("AVTransport")) continue;
+                String control = firstTag(service, "controlURL");
+                if (control == null) continue;
+                String base = firstTag(xml, "URLBase");
+                String absolute = new URL(new URL(base != null ? base : locationUrl), control).toString();
+                return new Renderer(name != null ? unescape(name) : "TV", udn != null ? udn : absolute, absolute, type);
+            }
+        } catch (IOException e) {
+            // unreachable or malformed: not usable
+        }
+        return null;
+    }
+
+    // ---- control ------------------------------------------------------------------------------
+
+    /** Sends the stream to the TV and starts it. @return null when it worked, otherwise a short reason. */
+    public static String play(Renderer tv, String streamUrl, String title) {
+        String uri = escape(streamUrl);
+        String didl = escape(didl(streamUrl, title));
+        String first = soap(tv, "SetAVTransportURI",
+            "<InstanceID>0</InstanceID><CurrentURI>" + uri + "</CurrentURI><CurrentURIMetaData>" + didl + "</CurrentURIMetaData>");
+        if (first != null) return first;
+        return soap(tv, "Play", "<InstanceID>0</InstanceID><Speed>1</Speed>");
+    }
+
+    public static String pause(Renderer tv) {
+        return soap(tv, "Pause", "<InstanceID>0</InstanceID>");
+    }
+
+    public static String stop(Renderer tv) {
+        return soap(tv, "Stop", "<InstanceID>0</InstanceID>");
+    }
+
+    static String didl(String url, String title) {
+        String mime = mimeFor(url);
+        String features = "http-get:*:" + mime + ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+        return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\""
+            + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
+            + "<item id=\"0\" parentID=\"0\" restricted=\"1\"><dc:title>" + escape(title == null || title.isEmpty() ? "StreamBros" : title)
+            + "</dc:title><upnp:class>object.item.videoItem</upnp:class>"
+            + "<res protocolInfo=\"" + escape(features) + "\">" + escape(url) + "</res></item></DIDL-Lite>";
+    }
+
+    static String mimeFor(String url) {
+        String path = url.toLowerCase(Locale.ROOT);
+        int q = path.indexOf('?');
+        if (q >= 0) path = path.substring(0, q);
+        if (path.endsWith(".mkv")) return "video/x-matroska";
+        if (path.endsWith(".mp4") || path.endsWith(".m4v")) return "video/mp4";
+        if (path.endsWith(".avi")) return "video/x-msvideo";
+        if (path.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
+        return "video/mpeg"; // live .ts streams and anything unknown
+    }
+
+    private static String soap(Renderer tv, String action, String arguments) {
+        String body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            + "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
+            + "<s:Body><u:" + action + " xmlns:u=\"" + tv.serviceType + "\">" + arguments + "</u:" + action + "></s:Body></s:Envelope>";
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(tv.controlUrl).openConnection();
+            c.setConnectTimeout(HTTP_TIMEOUT_MS);
+            c.setReadTimeout(HTTP_TIMEOUT_MS);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
+            c.setRequestProperty("SOAPACTION", "\"" + tv.serviceType + "#" + action + "\"");
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            int code = c.getResponseCode();
+            if (code >= 200 && code < 300) return null;
+            String fault = firstTag(readAll(c.getErrorStream()), "errorDescription");
+            return fault != null ? fault : "The TV answered " + code;
+        } catch (IOException e) {
+            return "Could not reach the TV";
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    // ---- small helpers ------------------------------------------------------------------------
+
+    static String httpGet(String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        try {
+            c.setConnectTimeout(HTTP_TIMEOUT_MS);
+            c.setReadTimeout(HTTP_TIMEOUT_MS);
+            if (c.getResponseCode() != 200) throw new IOException("status " + c.getResponseCode());
+            return readAll(c.getInputStream());
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        if (in == null) return "";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+            if (out.size() > MAX_BODY) break;
+        }
+        in.close();
+        return out.toString("UTF-8");
+    }
+
+    static String firstTag(String xml, String tag) {
+        if (xml == null) return null;
+        Matcher m = Pattern.compile("(?s)<" + tag + "(?:\\s[^>]*)?>(.*?)</" + tag + ">").matcher(xml);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    static String escape(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;");
+    }
+
+    static String unescape(String s) {
+        return s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&");
+    }
+}

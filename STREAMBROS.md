@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-06 · latest branch: `fix/tv-check-page` (stacked on `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
+Last updated: 2026-12-06 · latest branch: `feat/phone-cast` (stacked on `fix/tv-check-page` ← `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`; none of these four are in master yet)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -78,6 +78,22 @@ Note: `ci.yml` on `master` was already failing before this work (older runs fail
 - **TV browser** (`fix/tv-browser-nav-player`): movies/episodes use the web player (the "built-in player" hand-off is only for Fire TV/Windows window); arrow/OK keys switch to remote mode (focus ring, drawn pointer hidden until a real pointer move). Unverified on LG/Samsung: whether the TV browser sends arrow keys to the page at all.
 - **TV check page** (`fix/tv-check-page`): `http://<PC>:43329/tv-check` on the TV shows the browser name, which remote keys reach the page, and what video formats it can play. Samsung (2025 test): movie was an .mkv and the browser said the container is likely unsupported; arrow/OK buttons still did not work on the new build (reason unknown until the check page is read).
 - **Status dot** (`fix/tv-status-dot`): the header source dot stayed grey on a fresh start because only the Sources page ever checked the account; the switcher now checks the active account on start and on return to front.
+
+## Phone app with casting (planned, started 2026-12-06)
+Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cast a stream to a TV, so the TV fetches and decodes it itself.
+- Why: a Samsung TV's browser cannot play MKV and does not pass the remote's arrows to the page (checked with the `/tv-check` page);
+  casting hands the stream to the TV's own player. Mirroring (phone decodes and re-encodes) is NOT what we want.
+- Assumed (owner did not choose): target TVs are Samsung and LG first, so **DLNA/UPnP** first; Google Cast (Chromecast, Google TV) second.
+  Samsung and LG TVs do not accept Google Cast. Fire TV sticks cannot be cast to by this app.
+- Design: second APK from the same Gradle project (a `phone` flavor, own application id), reusing the web app and embedded backend.
+  Phone mode must not turn on the TV look (`html.tv-shell`); a small `phone.js` adds a Cast button that finds the playing stream's address
+  (as `tv.js` already does) and sends it to the chosen TV.
+- Done: `backend/.../UpnpCast.java` (finds TVs by SSDP, reads the description, SetAVTransportURI + Play/Pause/Stop, DIDL metadata) with
+  `UpnpCastTest` against a fake TV. Not done: Android multicast lock + bridge calls, the `phone` flavor and manifest, `phone.js` (button and TV picker),
+  workflow job and a fixed release link for the phone APK, Google Cast (needs Google Play services and a CORS proxy for HLS), cast
+  controls (pause/stop/position), `.changes` note.
+- Unknown until tried on the owner's TVs: whether a given Samsung/LG accepts the address and format (live `.ts` and MP4 are the best bets;
+  `.mkv` and `.m3u8` depend on the model). The provider must allow a second device on the same login while casting.
 
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
