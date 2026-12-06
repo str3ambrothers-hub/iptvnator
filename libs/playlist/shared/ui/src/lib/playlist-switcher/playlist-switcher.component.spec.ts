@@ -38,6 +38,7 @@ const URL_NAMED = {
 describe('PlaylistSwitcherComponent', () => {
     let fixture: ComponentFixture<PlaylistSwitcherComponent>;
     let active: ReturnType<typeof signal<PlaylistMeta | null>>;
+    let ensureChecked: jest.Mock;
 
     const trigger = () =>
         (fixture.nativeElement as HTMLElement).querySelector(
@@ -47,6 +48,7 @@ describe('PlaylistSwitcherComponent', () => {
 
     beforeEach(() => {
         active = signal<PlaylistMeta | null>(URL_NAMED);
+        ensureChecked = jest.fn();
         TestBed.configureTestingModule({
             imports: [
                 PlaylistSwitcherComponent,
@@ -63,7 +65,10 @@ describe('PlaylistSwitcherComponent', () => {
                 },
                 {
                     provide: SourceStatusService,
-                    useValue: { statusOf: () => ({ reachability: 'ok' }) },
+                    useValue: {
+                        statusOf: () => ({ reachability: 'ok' }),
+                        ensureChecked,
+                    },
                 },
             ],
         });
@@ -91,6 +96,15 @@ describe('PlaylistSwitcherComponent', () => {
         expect(trigger().getAttribute('aria-keyshortcuts')).toBe(
             'Meta+P Control+P'
         );
+    });
+
+    it('checks the active source so its dot is not left grey', () => {
+        expect(ensureChecked).toHaveBeenCalledTimes(1);
+        expect(ensureChecked.mock.calls[0][0]).toBe(URL_NAMED);
+        window.dispatchEvent(new Event('tvshell-foreground'));
+        fixture.detectChanges();
+        TestBed.tick();
+        expect(ensureChecked).toHaveBeenCalledTimes(2);
     });
 
     it('shows the source count when no source is active', () => {
