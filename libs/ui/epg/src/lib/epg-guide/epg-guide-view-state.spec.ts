@@ -7,7 +7,8 @@ import {
     EPG_GUIDE_ZOOM_KEY,
 } from './epg-guide-preferences';
 import { EpgGuideChannel } from './epg-guide-source';
-import { EpgGuideViewState } from './epg-guide-view-state';
+import { buildGuideDayAxis } from './epg-guide-layout.util';
+import { EpgGuideViewState, tvTodayAxis } from './epg-guide-view-state';
 
 const MINUTE_MS = 60_000;
 
@@ -133,5 +134,41 @@ describe('EpgGuideViewState', () => {
         } finally {
             jest.useRealTimers();
         }
+    });
+});
+
+describe('tvTodayAxis', () => {
+    afterEach(() => {
+        document.documentElement.classList.remove('tv-shell');
+        localStorage.removeItem('guide-axis');
+    });
+
+    it('is the whole day outside the TV and Windows apps', () => {
+        const day = buildGuideDayAxis(getTodayEpgDateKey());
+        expect(tvTodayAxis(day, day.startMs + 10 * 3_600_000)).toBe(day);
+    });
+
+    it('starts at the current hour and stops 12 hours on', () => {
+        document.documentElement.classList.add('tv-shell');
+        const day = buildGuideDayAxis(getTodayEpgDateKey());
+        const now = day.startMs + 3 * 3_600_000 + 17 * 60_000;
+        const axis = tvTodayAxis(day, now);
+        expect(axis.startMs).toBe(day.startMs + 3 * 3_600_000);
+        expect(axis.endMs).toBe(axis.startMs + 12 * 3_600_000);
+    });
+
+    it('keeps the end of the day late in the evening, and honours the kill switch', () => {
+        document.documentElement.classList.add('tv-shell');
+        const day = buildGuideDayAxis(getTodayEpgDateKey());
+        const late = tvTodayAxis(day, day.endMs - 30 * 60_000);
+        expect(late.endMs).toBe(day.endMs);
+        localStorage.setItem('guide-axis', 'off');
+        expect(tvTodayAxis(day, day.startMs + 5 * 3_600_000)).toBe(day);
+    });
+
+    it('does not move other days', () => {
+        document.documentElement.classList.add('tv-shell');
+        const tomorrow = buildGuideDayAxis('2999-01-01');
+        expect(tvTodayAxis(tomorrow, Date.now())).toBe(tomorrow);
     });
 });
