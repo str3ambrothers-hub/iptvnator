@@ -90,7 +90,14 @@ public final class CastService {
     }
 
     private synchronized String relayUrl(String url) {
-        if (relay == null) relay = new CastRelay();
+        if (relay == null) {
+            relay = new CastRelay();
+            relay.setListener(new CastRelay.Listener() {
+                @Override public void onEvent(String line) {
+                    CastKeepAliveService.status(context, line);
+                }
+            });
+        }
         return relay.urlFor(url);
     }
 

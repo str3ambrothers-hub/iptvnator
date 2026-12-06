@@ -36,8 +36,25 @@ final class CastRelay extends NanoHTTPD {
         }
     });
 
+    /** Told about what the relay sees (stream opened, provider dropped, reconnected), for the notification. */
+    interface Listener { void onEvent(String line); }
+
+    private volatile Listener listener;
+    private volatile int reconnects;
+    private volatile int tvOpens;
+
     CastRelay() {
         super(0);
+    }
+
+    void setListener(Listener l) {
+        listener = l;
+    }
+
+    private void note(String line) {
+        String stamp = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
+        Listener l = listener;
+        if (l != null) l.onEvent(stamp + " " + line);
     }
 
     /** @return the address the TV should open for {@code originUrl}, or null when the phone has no Wi-Fi address. */
@@ -126,13 +143,22 @@ final class CastRelay extends NanoHTTPD {
                 c.disconnect();
                 return newFixedLengthResponse(status(200), "application/vnd.apple.mpegurl", absolutize(text, new URL(c.getURL().toString())));
             }
-            final HttpURLConnection conn = c;
-            InputStream body = new java.io.FilterInputStream(c.getInputStream()) {
-                @Override public void close() throws IOException {
-                    try { super.close(); } finally { conn.disconnect(); }
-                }
-            };
             long length = c.getContentLengthLong();
+            InputStream body;
+            if (length < 0 && range == null) {
+                // A live stream: when the provider cuts the connection, reconnect here and keep feeding the TV
+                // the same connection, so the TV never sees the stream end and jumps back.
+                tvOpens++;
+                note("TV opened the stream (#" + tvOpens + ")");
+                body = new LiveStream(origin, c);
+            } else {
+                final HttpURLConnection conn = c;
+                body = new java.io.FilterInputStream(c.getInputStream()) {
+                    @Override public void close() throws IOException {
+                        try { super.close(); } finally { conn.disconnect(); }
+                    }
+                };
+            }
             String mime = type != null ? type : mimeFromExtension(origin);
             Response r = length >= 0
                 ? newFixedLengthResponse(status(code), mime, body, length)
@@ -145,6 +171,91 @@ final class CastRelay extends NanoHTTPD {
         } catch (IOException e) {
             if (c != null) c.disconnect();
             return plain(502, "could not reach the provider");
+        }
+    }
+
+    /** The provider's live stream that quietly reopens itself when the provider ends or breaks the connection. */
+    private final class LiveStream extends InputStream {
+        private final String origin;
+        private HttpURLConnection conn;
+        private InputStream in;
+        private boolean closed;
+        private long startedAt = System.currentTimeMillis();
+        private int failedInARow;
+
+        LiveStream(String origin, HttpURLConnection first) throws IOException {
+            this.origin = origin;
+            this.conn = first;
+            this.in = first.getInputStream();
+        }
+
+        private boolean reopen(String why) {
+            long played = (System.currentTimeMillis() - startedAt) / 1000;
+            while (!closed && failedInARow < 4) {
+                dropCurrent();
+                try {
+                    Thread.sleep(failedInARow == 0 ? 200 : 1000);
+                    HttpURLConnection c = (HttpURLConnection) new URL(origin).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(30000);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", AGENT);
+                    if (c.getResponseCode() >= 400) {
+                        c.disconnect();
+                        failedInARow++;
+                        continue;
+                    }
+                    conn = c;
+                    in = c.getInputStream();
+                    startedAt = System.currentTimeMillis();
+                    failedInARow = 0;
+                    reconnects++;
+                    note("Provider " + why + " after " + played + " s; reconnected (" + reconnects + " so far)");
+                    return true;
+                } catch (IOException e) {
+                    failedInARow++;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            if (!closed) note("Provider " + why + " after " + played + " s; could not reconnect");
+            return false;
+        }
+
+        private void dropCurrent() {
+            try { if (in != null) in.close(); } catch (IOException ignored) { }
+            if (conn != null) conn.disconnect();
+        }
+
+        @Override public int read() throws IOException {
+            byte[] one = new byte[1];
+            int n = read(one, 0, 1);
+            return n < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override public int read(byte[] buf, int off, int len) throws IOException {
+            while (!closed) {
+                int n;
+                String why;
+                try {
+                    n = in.read(buf, off, len);
+                    if (n > 0) return n;
+                    why = "ended the stream";
+                } catch (IOException e) {
+                    if (closed) return -1;
+                    why = "dropped the connection";
+                }
+                if (!reopen(why)) return -1;
+            }
+            return -1;
+        }
+
+        @Override public void close() {
+            if (closed) return;
+            closed = true;
+            note("TV closed the stream");
+            dropCurrent();
         }
     }
 

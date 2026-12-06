@@ -56,6 +56,35 @@ public final class CastKeepAliveService extends Service {
         }
     }
 
+    private static volatile boolean running;
+
+    /** Shows the relay's latest event (for example a provider reconnect) in the casting notification. */
+    static void status(Context context, String line) {
+        if (!running) return; // never bring the notification back after casting ended
+        try {
+            NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.notify(NOTIFICATION_ID, build(context, line));
+        } catch (RuntimeException ignored) {
+            // The notification is only a convenience.
+        }
+    }
+
+    private static Notification build(Context context, String detail) {
+        Intent stop = new Intent(context, CastKeepAliveService.class).setAction(ACTION_STOP);
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent stopPi = PendingIntent.getService(context, 0, stop, piFlags);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : new Notification.Builder(context);
+        String text = detail == null || detail.isEmpty() ? "Keep this on to keep the stream going. Tap Stop to end it." : detail;
+        b.setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Casting to your TV")
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(null, "Stop casting", stopPi).build());
+        return b.build();
+    }
+
     static void stop(Context context) {
         context.stopService(new Intent(context, CastKeepAliveService.class));
     }
@@ -71,16 +100,8 @@ public final class CastKeepAliveService extends Service {
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Casting", NotificationManager.IMPORTANCE_LOW));
         }
-        Intent stop = new Intent(this, CastKeepAliveService.class).setAction(ACTION_STOP);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent stopPi = PendingIntent.getService(this, 0, stop, piFlags);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        b.setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Casting to your TV")
-            .setContentText("Keep this on to keep the stream going. Tap Stop to end it.")
-            .setOngoing(true)
-            .addAction(new Notification.Action.Builder(null, "Stop casting", stopPi).build());
-        Notification n = b.build();
+        running = true;
+        Notification n = build(this, "");
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(NOTIFICATION_ID, n);
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -102,6 +123,7 @@ public final class CastKeepAliveService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         handler.removeCallbacks(limit);
         if (cpu != null && cpu.isHeld()) cpu.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
