@@ -277,6 +277,17 @@ export interface IXtreamDataSource {
     ): Promise<boolean>;
 
     /**
+     * Web/TV app only: re-read one live category from the provider and put it into the saved
+     * channel list. Resolves to the whole updated live list, or `null` when nothing changed (or
+     * this data source cannot do it).
+     */
+    refreshLiveCategory?(
+        playlistId: string,
+        credentials: XtreamCredentials,
+        categoryId: string
+    ): Promise<XtreamLiveStream[] | null>;
+
+    /**
      * Get content/streams for a playlist and type
      * @param onProgress - Optional callback for import progress (count)
      * @param onTotal - Optional callback for total items to import

@@ -53,6 +53,11 @@ import {
 import { EpgGuideToolbarComponent } from './epg-guide-toolbar.component';
 import { EpgGuideViewState } from './epg-guide-view-state';
 import { EpgGuideViewportController } from './epg-guide-viewport.controller';
+import {
+    LIVE_REFRESH_MS,
+    createLiveRefresh,
+    liveRefreshEnabled,
+} from './epg-guide-live-refresh';
 
 /**
  * Multi-channel programme guide. Reads everything from `EPG_GUIDE_SOURCE`;
@@ -231,7 +236,32 @@ export class EpgGuideComponent implements OnDestroy {
         }
     );
 
+    private readonly liveRefresh = createLiveRefresh({
+        refresh: (scopeId) =>
+            this.source.refreshChannels?.(scopeId) ?? Promise.resolve(),
+    });
+
     constructor() {
+        // Channel names of a "no guide" category (sports) change all day: re-read just that one.
+        if (this.source.refreshChannels && liveRefreshEnabled()) {
+            const check = () =>
+                this.liveRefresh.maybeRefresh(
+                    this.source.scopeId(),
+                    this.source.channels(),
+                    (id) => this.programsService.statusFor(id)
+                );
+            effect(() => {
+                this.source.scopeId();
+                this.source.channels();
+                this.programsService.statusFor('');
+                this.rows().forEach((row) =>
+                    this.programsService.statusFor(row.id)
+                );
+                untracked(check);
+            });
+            const timer = window.setInterval(check, LIVE_REFRESH_MS);
+            this.destroyRef.onDestroy(() => window.clearInterval(timer));
+        }
         // "Only with EPG" needs to know which channels have a guide, so the scan starts whenever the
         // toggle is on, including when it is on by default (the TV app); not only after a click.
         effect(() => {

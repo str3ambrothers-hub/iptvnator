@@ -324,6 +324,13 @@ export class XtreamEpgGuideSourceService implements EpgGuideSource {
         this.scopeId.set(ALL);
     }
 
+    /** The guide found this category has no guide: re-read its channel names. */
+    refreshChannels(scopeId: string): Promise<boolean> {
+        return scopeId === ALL
+            ? Promise.resolve(false)
+            : this.store.refreshLiveCategory(scopeId);
+    }
+
     setScope(id: string): void {
         if (this.scopes().some((scope) => scope.id === id))
             this.scopeId.set(id);
