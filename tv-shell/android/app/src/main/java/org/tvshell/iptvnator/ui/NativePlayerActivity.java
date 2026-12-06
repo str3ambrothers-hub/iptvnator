@@ -77,6 +77,11 @@ public class NativePlayerActivity extends android.app.Activity {
         final String url = getIntent().getStringExtra(EXTRA_URL);
         final String title = getIntent().getStringExtra(EXTRA_TITLE);
         if (url == null) return;
+        // Android 13+: the "casting" notification (with its Stop button) needs this permission; asked once.
+        if (android.os.Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 77);
+        }
         Toast.makeText(this, "Looking for TVs\u2026", Toast.LENGTH_SHORT).show();
         final CastService service = CastService.get(this);
         new Thread(new Runnable() {

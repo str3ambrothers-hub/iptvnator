@@ -54,11 +54,7 @@ public final class CastService {
             UpnpCast.Renderer tv = current;
             if (tv == null) return result("Nothing is being cast.");
             if (action.equals("pause")) return result(UpnpCast.pause(tv));
-            if (action.equals("stop")) {
-                String err = UpnpCast.stop(tv);
-                current = null;
-                return result(err);
-            }
+            if (action.equals("stop")) return result(stopCasting());
             return result("Unknown cast action");
         } catch (RuntimeException e) {
             return result("Cast failed: " + e);
@@ -87,6 +83,7 @@ public final class CastService {
         String err2 = UpnpCast.play(tv, viaPhone, title);
         if (err2 == null) {
             current = tv;
+            CastKeepAliveService.start(context); // the phone is carrying the stream: keep it alive with the screen off
             return null;
         }
         return "Direct: " + err + " | Via phone: " + err2;
@@ -95,6 +92,14 @@ public final class CastService {
     private synchronized String relayUrl(String url) {
         if (relay == null) relay = new CastRelay();
         return relay.urlFor(url);
+    }
+
+    /** Ends the cast on the TV and the keep-alive service; @return null or a reason. */
+    public String stopCasting() {
+        UpnpCast.Renderer tv = current;
+        current = null;
+        CastKeepAliveService.stop(context);
+        return tv == null ? null : UpnpCast.stop(tv);
     }
 
     private static String idOf(UpnpCast.Renderer r) {
