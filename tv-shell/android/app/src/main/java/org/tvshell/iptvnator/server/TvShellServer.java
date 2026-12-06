@@ -50,7 +50,7 @@ public final class TvShellServer extends NanoHTTPD {
     public TvShellServer(Context context, Prefs prefs, int port) {
         super("127.0.0.1", port);
         this.port = port;
-        this.cast = BuildConfig.PHONE ? new CastService(context) : null;
+        this.cast = BuildConfig.PHONE ? CastService.get(context) : null;
         this.assets = context.getApplicationContext().getAssets();
         this.site = new ShellSite(new ShellSite.AssetSource() {
             @Override
