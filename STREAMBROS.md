@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-05 · latest branch: `fix/tv-remove-debug-text` (stacked on `fix/tv-status-dot`)
+Last updated: 2026-12-06 · latest branch: `fix/tv-browser-nav-player` (stacked on `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -75,11 +75,12 @@ Note: `ci.yml` on `master` was already failing before this work (older runs fail
   the playing stream. Single click on a channel name in the Windows guide now shows the corner picture (second click: full screen).
   Failed guide rows say "No channel information".
 - **Name wrap** (`feat/guide-name-wrap`): long channel names wrap to up to 3 lines in the guide (rows keep fixed height).
+- **TV browser** (`fix/tv-browser-nav-player`): movies/episodes use the web player (the "built-in player" hand-off is only for Fire TV/Windows window); arrow/OK keys switch to remote mode (focus ring, drawn pointer hidden until a real pointer move). Unverified on LG/Samsung: whether the TV browser sends arrow keys to the page at all.
 - **Status dot** (`fix/tv-status-dot`): the header source dot stayed grey on a fresh start because only the Sources page ever checked the account; the switcher now checks the active account on start and on return to front.
 
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.

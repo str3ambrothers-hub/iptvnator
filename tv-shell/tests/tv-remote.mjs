@@ -2029,4 +2029,46 @@ console.log('18. a movie played in the built-in player appears under Recently vi
     }
 }
 
+console.log('19. A TV\'s own browser: the remote drives the app and movies stay in the web player');
+{
+    const ua = 'Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 Chrome/79 Safari/537.36 WebAppManager';
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, userAgent: ua });
+    const p = await ctx.newPage();
+    await p.goto(URL_ + '/');
+    await p.waitForFunction(() => document.documentElement.classList.contains('tv-shell'), null, { timeout: 15000 });
+    await p.waitForTimeout(800);
+    await p.mouse.move(300, 200);
+    await p.mouse.move(340, 240);
+    const shown = await p.evaluate(() => document.getElementById('tv-fake-pointer')?.style.display);
+    await p.keyboard.press('ArrowDown');
+    await p.waitForTimeout(200);
+    const afterKey = await p.evaluate(() => ({
+        pointer: document.getElementById('tv-fake-pointer')?.style.display,
+        mode: document.documentElement.classList.contains('tv-remote-mode'),
+    }));
+    await p.mouse.move(341, 241); // a shake of the hand: stays in remote mode
+    const afterShake = await p.evaluate(() => document.getElementById('tv-fake-pointer')?.style.display);
+    await p.mouse.move(700, 400); // really moved: the pointer is back
+    await p.waitForTimeout(200);
+    const afterMove = await p.evaluate(() => ({
+        pointer: document.getElementById('tv-fake-pointer')?.style.display,
+        mode: document.documentElement.classList.contains('tv-remote-mode'),
+    }));
+    check(shown === 'block', 'TV browser: the app draws its pointer arrow while the pointer is used: ' + shown);
+    check(afterKey.pointer === 'none' && afterKey.mode, 'an arrow key switches to remote mode and hides the arrow: ' + JSON.stringify(afterKey));
+    check(afterShake === 'none', 'a tiny pointer movement does not bring the arrow back: ' + afterShake);
+    check(afterMove.pointer === 'block' && !afterMove.mode, 'moving the pointer for real brings it back: ' + JSON.stringify(afterMove));
+    // A movie starting in the page must not be handed to a built-in player that does not exist here.
+    const cover = await p.evaluate(async () => {
+        const v = document.createElement('video');
+        v.setAttribute('src', 'http://provider.test/movie/user/pass/101.mp4');
+        document.body.appendChild(v);
+        v.dispatchEvent(new Event('play'));
+        await new Promise((r) => setTimeout(r, 400));
+        return { cover: !!document.querySelector('[data-tvshell-cover]'), src: v.getAttribute('src') };
+    });
+    check(!cover.cover && !!cover.src, 'a movie is not covered by "Opening player" and keeps its stream: ' + JSON.stringify(cover));
+    await ctx.close();
+}
+
 await browser.close();
