@@ -843,17 +843,13 @@
     @if (showDesktopPlayer) {
         <section class="settings-section">
             <div class="settings-section__header">
-                <h3>Video player</h3>
+                <h3>Video players</h3>
             </div>
             <div class="settings-card">
-                <div class="setting-item" data-setting-id="desktop-player">
+                <div class="setting-item" data-setting-id="desktop-player-live">
                     <div class="setting-item__meta">
-                        <h4 id="desktop-player-label">Play streams with</h4>
-                        <p>
-                            If videos do not play in StreamBros on this
-                            computer, use VLC (free from videolan.org). Choose
-                            VLC and each movie, episode or channel opens in it.
-                        </p>
+                        <h4 id="desktop-player-live-label">Live TV plays with</h4>
+                        <p>Channels, and the small preview next to the channel list.</p>
                     </div>
                     <div class="setting-item__control">
                         <mat-form-field
@@ -862,10 +858,10 @@
                             subscriptSizing="dynamic"
                         >
                             <mat-select
-                                [value]="desktopPlayer()"
-                                (selectionChange)="setDesktopPlayer($event.value)"
-                                aria-labelledby="desktop-player-label"
-                                data-test-id="select-desktop-player"
+                                [value]="desktopPlayerLive()"
+                                (selectionChange)="setDesktopPlayerLive($event.value)"
+                                aria-labelledby="desktop-player-live-label"
+                                data-test-id="select-desktop-player-live"
                             >
                                 <mat-option value="auto"
                                     >Automatic (VLC if installed)</mat-option
@@ -875,6 +871,66 @@
                                     >Built-in player</mat-option
                                 >
                             </mat-select>
+                        </mat-form-field>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="desktop-player-vod">
+                    <div class="setting-item__meta">
+                        <h4 id="desktop-player-vod-label">Movies and series play with</h4>
+                        <p>Movies and episodes. This can be a different player from Live TV.</p>
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field
+                            class="settings-select"
+                            appearance="outline"
+                            subscriptSizing="dynamic"
+                        >
+                            <mat-select
+                                [value]="desktopPlayerVod()"
+                                (selectionChange)="setDesktopPlayerVod($event.value)"
+                                aria-labelledby="desktop-player-vod-label"
+                                data-test-id="select-desktop-player-vod"
+                            >
+                                <mat-option value="auto"
+                                    >Automatic (VLC if installed)</mat-option
+                                >
+                                <mat-option value="vlc">VLC</mat-option>
+                                <mat-option value="builtin"
+                                    >Built-in player</mat-option
+                                >
+                            </mat-select>
+                        </mat-form-field>
+                    </div>
+                </div>
+                <div class="setting-item" data-setting-id="desktop-vlc-path">
+                    <div class="setting-item__meta">
+                        <h4 id="desktop-vlc-path-label">Where VLC is installed</h4>
+                        <p>
+                            Only needed if VLC is not in its usual place. Type
+                            the folder (for example D:\Apps\VLC) or the full
+                            path to vlc.exe. Leave it empty to look in the
+                            usual places.
+                        </p>
+                        @if (vlcStatus()) {
+                            <p data-test-id="vlc-status">{{ vlcStatus() }}</p>
+                        }
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field
+                            class="settings-select"
+                            appearance="outline"
+                            subscriptSizing="dynamic"
+                        >
+                            <input
+                                matInput
+                                type="text"
+                                spellcheck="false"
+                                placeholder="C:\Program Files\VideoLAN\VLC"
+                                aria-labelledby="desktop-vlc-path-label"
+                                data-test-id="input-desktop-vlc-path"
+                                [value]="vlcPath()"
+                                (change)="setVlcPath($any($event.target).value)"
+                            />
                         </mat-form-field>
                     </div>
                 </div>

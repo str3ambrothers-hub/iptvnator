@@ -38,11 +38,12 @@ window.__tvNativeClosed = function (z) { window.calls.closed.push(z); };
 window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 </script>
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
-const vlc = { installed: false, opened: [] };
+const vlc = { installed: false, opened: [], paths: [] };
 const web = createServer((req, res) => {
     if (req.url.startsWith('/api/desktop-vlc')) {
         const u = new URL(req.url, 'http://x');
         res.writeHead(200, { 'content-type': 'application/json' });
+        vlc.paths.push(u.searchParams.get('vlcPath'));
         if (u.searchParams.has('check')) { res.end(JSON.stringify({ installed: vlc.installed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
         vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
@@ -154,6 +155,33 @@ await send('onSilentPlayback', `${aOrigin}/movie/u/p/6.mp4`, 'Auto');
 await page.waitForFunction(() => document.querySelector('#tv-desktop-player video'), null, { timeout: 3000 }).catch(() => {});
 check(await page.locator('#tv-desktop-player video').count() === 1, 'automatic without VLC falls back to the built-in player');
 await page.keyboard.press('Escape');
+
+console.log('8. Live TV and Movies/Series have their own player, and VLC can be pointed at a folder');
+await page.evaluate(() => { localStorage.removeItem('desktop-player'); localStorage.setItem('desktop-player-live', 'builtin'); localStorage.setItem('desktop-player-vod', 'vlc'); });
+vlc.installed = true; vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/live/u/p/7.m3u8`, 'Live');
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 0, 'live TV uses the built-in player');
+await page.keyboard.press('Escape');
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/7.mp4`, 'Movie');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 1 && await page.locator('#tv-desktop-player').count() === 0, 'movies use VLC at the same time');
+await send('onSilentPlayback', `${aOrigin}/series/u/p/8.mkv`, 'Episode');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 2, 'series use the movies setting');
+await send('previewStart', `${aOrigin}/live/u/p/9.m3u8`, 0, 0, 100, 100, 1280);
+check(await page.locator('#tv-desktop-preview').count() === 1, 'the live preview shows when live is built-in');
+await send('previewStop');
+await page.evaluate(() => { localStorage.setItem('desktop-player-live', 'vlc'); localStorage.setItem('desktop-player-vod', 'builtin'); });
+await send('onSilentPlayback', `${aOrigin}/live/u/p/7.m3u8`, 'Live');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 3, 'live TV can go to VLC while movies stay built-in');
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/8.mp4`, 'Movie');
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 3, 'movies stay built-in');
+await page.keyboard.press('Escape');
+await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'D:\\Apps\\VLC'));
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+check(vlc.paths[vlc.paths.length - 1] === 'D:\\Apps\\VLC', 'the typed VLC location is sent to the backend: ' + vlc.paths[vlc.paths.length - 1]);
+await page.evaluate(() => { localStorage.removeItem('desktop-vlc-path'); localStorage.removeItem('desktop-player-live'); localStorage.removeItem('desktop-player-vod'); });
 
 await browser.close();
 A.close(); B.close(); web.close();

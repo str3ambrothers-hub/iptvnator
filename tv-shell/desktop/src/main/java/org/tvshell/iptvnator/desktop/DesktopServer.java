@@ -180,8 +180,12 @@ final class DesktopServer extends NanoHTTPD {
         }
         Map<String, List<String>> q = session.getParameters();
         try {
+            String custom = first(q, "vlcPath");
             if (q.containsKey("check")) {
-                return json("{\"installed\":" + (VlcLauncher.find() != null) + "}");
+                java.io.File found = VlcLauncher.find(custom);
+                boolean typed = custom != null && !custom.trim().isEmpty();
+                return json("{\"installed\":" + (found != null) + ",\"typed\":" + typed + ",\"path\":"
+                    + (found == null ? "\"\"" : "\"" + found.getAbsolutePath().replace("\\", "\\\\").replace("\"", "") + "\"") + "}");
             }
             String url = first(q, "url");
             String title = first(q, "title");
@@ -192,8 +196,8 @@ final class DesktopServer extends NanoHTTPD {
             } catch (NumberFormatException ignored) {
                 // keep the default
             }
-            if (VlcLauncher.find() == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
-            boolean ok = VlcLauncher.open(url, title, cache);
+            if (VlcLauncher.find(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
+            boolean ok = VlcLauncher.open(url, title, cache, custom);
             return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
         } catch (IOException e) {
             DesktopMain.log("VLC could not be started: " + DiagnosticRedactor.redact(e.toString()));

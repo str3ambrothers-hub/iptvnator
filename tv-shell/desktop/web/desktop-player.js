@@ -188,6 +188,7 @@
         root.id = 'tv-desktop-player';
         root.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#000;color:#fff;font:500 16px/1.3 sans-serif;user-select:none';
         var video = document.createElement('video');
+        video.setAttribute('data-tv-desktop', '');
         video.style.cssText = 'width:100%;height:100%;background:#000;object-fit:contain';
         video.autoplay = true;
         video.playsInline = true;
@@ -330,6 +331,7 @@
     function openPreview(url, left, top, width, height) {
         closePreview();
         var video = document.createElement('video');
+        video.setAttribute('data-tv-desktop', '');
         video.id = 'tv-desktop-preview';
         video.autoplay = true;
         video.playsInline = true;
@@ -355,20 +357,26 @@
     // Windows' own video playback often cannot open IPTV streams, so VLC (if installed) can play them.
     // Settings > Playback > "Video player": automatic (VLC when installed), VLC, or built-in.
     var vlcInstalled = null; // null until asked
+    var vlcWhere = '';
     var lastVlc = { url: '', at: 0 };
-    function playerMode() {
-        try { var m = localStorage.getItem('desktop-player'); return m === 'vlc' || m === 'builtin' ? m : 'auto'; } catch (e) { return 'auto'; }
+    function readKey(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function clean(m) { return m === 'vlc' || m === 'builtin' || m === 'auto' ? m : null; }
+    /** Live TV and Movies/Series each have their own choice; the older single setting is the fallback. */
+    function playerMode(live) {
+        return clean(readKey(live ? 'desktop-player-live' : 'desktop-player-vod')) || clean(readKey('desktop-player')) || 'auto';
     }
+    function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
+    function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
     function checkVlc() {
-        return fetch(api('desktop-vlc?check=1'), { cache: 'no-store' }).then(function (r) { return r.json(); })
-            .then(function (j) { vlcInstalled = !!j.installed; return vlcInstalled; })
-            .catch(function () { vlcInstalled = false; return false; });
+        return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })
+            .then(function (j) { vlcInstalled = !!j.installed; vlcWhere = j.path || ''; return vlcInstalled; })
+            .catch(function () { vlcInstalled = false; vlcWhere = ''; return false; });
     }
     /** Resolves true when VLC was started. */
     function openInVlc(url, title) {
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
-        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url)), { cache: 'no-store' })
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam()), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
             .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; return !!(j && j.ok); })
             .catch(function () { return false; });
@@ -376,11 +384,11 @@
     /** The page's own video must not keep downloading behind VLC. */
     function pausePage() {
         try { if (window.__tvShell && window.__tvShell.setForeground) { window.__tvShell.setForeground(false); window.__tvShell.setForeground(true); } } catch (e) { /* ignore */ }
-        document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview') { try { m.pause(); } catch (e) { /* ignore */ } } });
+        document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview' && !m.hasAttribute('data-tv-desktop')) { try { m.pause(); } catch (e) { /* ignore */ } } });
     }
-    function wantsVlc() { var m = playerMode(); return m === 'vlc' || (m === 'auto' && vlcInstalled === true); }
+    function wantsVlc(live) { var m = playerMode(live); return m === 'vlc' || (m === 'auto' && vlcInstalled === true); }
     function playStream(url, title) {
-        var mode = playerMode();
+        var mode = playerMode(looksLive(url));
         if (mode === 'builtin' || (mode === 'auto' && vlcInstalled === false)) { openFull(url, title); return; }
         var now = Date.now();
         if (lastVlc.url === url && now - lastVlc.at < 4000) { pausePage(); return; } // the page repeats itself
@@ -393,13 +401,15 @@
         });
     }
     checkVlc();
-    window.addEventListener('focus', checkVlc); // VLC may have just been installed
+    window.addEventListener('focus', checkVlc);
+    window.addEventListener('storage', function (e) { if (e.key === 'desktop-vlc-path') checkVlc(); });
+    window.__tvDesktopRecheckVlc = checkVlc; // Settings calls this after the path is typed // VLC may have just been installed
 
     // ------------------------------------------------------------------ the bridge tv.js talks to
     function handle(command, args) {
         switch (command) {
             case 'onSilentPlayback': if (args[0]) playStream(String(args[0]), String(args[1] || '')); break;
-            case 'previewStart': if (args[0] && !wantsVlc()) openPreview(String(args[0]), +args[1] || 0, +args[2] || 0, +args[3] || 0, +args[4] || 0); break;
+            case 'previewStart': if (args[0] && !wantsVlc(true)) openPreview(String(args[0]), +args[1] || 0, +args[2] || 0, +args[3] || 0, +args[4] || 0); break;
             case 'previewStop': closePreview(); break;
             case 'setServers': servers = { active: String(args[0] || ''), other: String(args[1] || '') }; break;
             case 'setBuffer': level = (args[0] === 'large' || args[0] === 'xlarge') ? args[0] : 'normal'; break;
@@ -423,7 +433,7 @@
             try { var m = JSON.parse(json); handle(m[0], m.slice(1)); } catch (e) { /* ignore */ }
         },
         // For tests.
-        state: function () { return { full: !!full, preview: !!preview, servers: servers, level: level, vlc: vlcInstalled }; },
+        state: function () { return { full: !!full, preview: !!preview, servers: servers, level: level, vlc: vlcInstalled, vlcWhere: vlcWhere }; },
     };
     // Anything tv.js sent before this file was loaded.
     var queued = window.__tvDesktopQueue || [];

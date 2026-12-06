@@ -4,6 +4,7 @@ import {
     effect,
     inject,
     Injectable,
+    Injector,
     Provider,
     untracked,
 } from '@angular/core';
@@ -12,9 +13,11 @@ import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { PlaylistContextFacade } from '@iptvnator/playlist/shared/util';
 import { PortalRailSection } from '@iptvnator/portal/shared/util';
 import {
+    XtreamApiService,
     XtreamCachedContentScope,
     PortalStatusType,
     XtreamStore,
+    type XtreamPlaylistData,
 } from '@iptvnator/portal/xtream/data-access';
 import { SourceActivityService } from '@iptvnator/services';
 import {
@@ -122,6 +125,8 @@ export class XtreamWorkspaceRouteSession {
     private readonly router = inject(Router);
     private readonly xtreamStore = inject(XtreamStore);
     private readonly activity = inject(SourceActivityService);
+    private readonly injector = inject(Injector);
+    private guideWarmedFor: string | null = null;
     /** Sources this sync loop holds busy, released when the loop settles. */
     private readonly heldSources = new Map<string, () => void>();
 
@@ -159,6 +164,41 @@ export class XtreamWorkspaceRouteSession {
             });
 
         this.scheduleSyncRouteContext();
+    }
+
+    /**
+     * TV and Windows apps: the provider's guide file starts loading when the account opens, not when the
+     * guide screen does, so it is ready (or well on its way) by the time a category is chosen.
+     * Kill switch: localStorage['guide-early-start'] = 'off' (and 'guide-bulk' = 'off' turns the guide file off).
+     */
+    private warmGuide(playlist: XtreamPlaylistData | null): void {
+        if (!playlist || this.guideWarmedFor === playlist.id) return;
+        try {
+            if (
+                !document.documentElement.classList.contains('tv-shell') ||
+                localStorage.getItem('guide-early-start') === 'off' ||
+                localStorage.getItem('guide-bulk') === 'off'
+            ) {
+                return;
+            }
+        } catch {
+            return;
+        }
+        this.guideWarmedFor = playlist.id;
+        void this.injector
+            .get(XtreamApiService)
+            .xmltvGuide(
+                {
+                    serverUrl: playlist.serverUrl,
+                    username: playlist.username,
+                    password: playlist.password,
+                    ...(playlist.userAgent
+                        ? { userAgent: playlist.userAgent }
+                        : {}),
+                },
+                'xmltv_guide_start'
+            )
+            .catch(() => undefined);
     }
 
     private prepareTargetPlaylistLoading(url: string): void {
@@ -270,6 +310,7 @@ export class XtreamWorkspaceRouteSession {
             didBootstrapPlaylist = true;
 
             this.xtreamStore.setCurrentPlaylist(routePlaylist);
+            this.warmGuide(routePlaylist);
             this.xtreamStore.reconcilePendingRestoreBlock();
             section = this.syncRouteState(routeSection);
             if (isImportDrivenSection(section)) {

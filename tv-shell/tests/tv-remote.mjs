@@ -1771,6 +1771,19 @@ console.log('14b. "Loading content" stays past 45 seconds while the guide file i
         await slowPage.close();
     }
 }
+console.log('14c. The guide file starts when the account opens (not only when the guide screen does)');
+{
+    const portal = page.url().match(/\/workspace\/xtreams\/[^/?#]+/);
+    if (portal) {
+        const warmPage = await context.newPage();
+        const asked = [];
+        warmPage.on('request', (r) => { if (/xmltv_guide_start/.test(r.url()) || /xmltv_guide_start/.test(r.postData() || '')) asked.push(r.url().replace(/(username|password)=[^&]*/g, '$1=…')); });
+        await warmPage.goto(URL_ + portal[0] + '/vod', { waitUntil: 'domcontentloaded' });
+        await warmPage.waitForTimeout(9000);
+        check(asked.length > 0, 'the guide start was asked for while on the Movies page: ' + asked.length + ' request(s)');
+        await warmPage.close();
+    }
+}
 console.log('15. side menu: a text under every icon');
 {
     const railPage = await context.newPage();

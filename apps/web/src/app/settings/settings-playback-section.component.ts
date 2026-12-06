@@ -103,25 +103,87 @@ export class SettingsPlaybackSectionComponent {
             return false;
         }
     })();
-    readonly desktopPlayer = signal<string>(
-        (() => {
-            try {
-                const value = localStorage.getItem('desktop-player');
-                return value === 'vlc' || value === 'builtin' ? value : 'auto';
-            } catch {
-                return 'auto';
-            }
-        })()
-    );
-    setDesktopPlayer(value: string): void {
-        this.desktopPlayer.set(value);
+    private readDesktopMode(key: string): string {
         try {
-            localStorage.setItem('desktop-player', value);
+            const value =
+                localStorage.getItem(key) ??
+                localStorage.getItem('desktop-player');
+            return value === 'vlc' || value === 'builtin' ? value : 'auto';
+        } catch {
+            return 'auto';
+        }
+    }
+    /** Live TV and Movies/Series each have their own player. */
+    readonly desktopPlayerLive = signal<string>(
+        this.readDesktopMode('desktop-player-live')
+    );
+    readonly desktopPlayerVod = signal<string>(
+        this.readDesktopMode('desktop-player-vod')
+    );
+    setDesktopPlayerLive(value: string): void {
+        this.desktopPlayerLive.set(value);
+        this.saveDesktop('desktop-player-live', value);
+    }
+    setDesktopPlayerVod(value: string): void {
+        this.desktopPlayerVod.set(value);
+        this.saveDesktop('desktop-player-vod', value);
+    }
+    private saveDesktop(key: string, value: string): void {
+        try {
+            localStorage.setItem(key, value);
         } catch {
             /* not saved */
         }
     }
 
+    /** Where vlc.exe is, when it is not in a usual place. Empty means look in the usual places. */
+    readonly vlcPath = signal<string>(
+        (() => {
+            try {
+                return localStorage.getItem('desktop-vlc-path') ?? '';
+            } catch {
+                return '';
+            }
+        })()
+    );
+    readonly vlcStatus = signal<string>('');
+    setVlcPath(value: string): void {
+        const trimmed = value.trim();
+        this.vlcPath.set(trimmed);
+        try {
+            if (trimmed) localStorage.setItem('desktop-vlc-path', trimmed);
+            else localStorage.removeItem('desktop-vlc-path');
+        } catch {
+            /* not saved */
+        }
+        void this.checkVlcPath();
+    }
+    async checkVlcPath(): Promise<void> {
+        if (!this.showDesktopPlayer) return;
+        const typed = this.vlcPath();
+        try {
+            const response = await fetch(
+                `${location.origin}/api/desktop-vlc?check=1` +
+                    (typed ? `&vlcPath=${encodeURIComponent(typed)}` : ''),
+                { cache: 'no-store' }
+            );
+            const result = await response.json();
+            if (result.installed) {
+                this.vlcStatus.set(`VLC found: ${result.path}`);
+            } else {
+                this.vlcStatus.set(
+                    typed
+                        ? 'VLC was not found there. Type the folder VLC is installed in, or the full path to vlc.exe.'
+                        : 'VLC was not found in the usual places. Install it, or type where it is installed.'
+                );
+            }
+            (
+                window as unknown as { __tvDesktopRecheckVlc?: () => void }
+            ).__tvDesktopRecheckVlc?.();
+        } catch {
+            this.vlcStatus.set('');
+        }
+    }
     readonly players = input.required<SettingsPlayerOption[]>();
     readonly streamFormatEnum = input.required<typeof StreamFormat>();
     readonly isDesktop = input(false);
@@ -153,6 +215,7 @@ export class SettingsPlaybackSectionComponent {
     private availabilityRequest = 0;
 
     constructor() {
+        void this.checkVlcPath();
         markSectionForCheckOnFormEvents(this.form);
         effect((onCleanup) => {
             const form = this.form();
