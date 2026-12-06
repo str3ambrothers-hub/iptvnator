@@ -16,6 +16,26 @@
     document.documentElement.classList.add('tv-shell');
     document.documentElement.classList.add('streambros-phone');
 
+    // Phone layout. The guide's keyboard-hint bar is no use on a touch screen. Turned sideways, the screen is only
+    // ~400 px tall, so the guide gets what the header, the info strip and the toolbar leave over: compact those.
+    // Kill switch: localStorage 'tvshell.off.phone-layout' = '1'.
+    try {
+        if (localStorage.getItem('tvshell.off.phone-layout') !== '1') {
+            var st = document.createElement('style');
+            st.setAttribute('data-phone-layout', '');
+            st.textContent =
+                'html.streambros-phone .epg-guide__keys{display:none!important}' +
+                // tv.js draws a remote-control focus ring on whatever it focuses first; on a touch screen that is just noise.
+                'html.streambros-phone .tv-focus{outline:none!important;box-shadow:none!important}' +
+                '@media (orientation:landscape) and (max-height:520px){' +
+                'html.streambros-phone .guide-toolbar{min-height:40px!important;padding:2px 12px!important}' +
+                'html.streambros-phone .content-container.is-guide > .video-player{max-height:56px!important;overflow:hidden!important}' +
+                'html.streambros-phone .epg-guide__preview{width:224px!important;height:126px!important}' +
+                '}';
+            (document.head || document.documentElement).appendChild(st);
+        }
+    } catch (e) { /* ignore */ }
+
     var STREAM = /(\.m3u8|\.ts|\.mp4|\.mkv|\.avi|\.mov)(\?|$)|\/(live|movie|series)\/[^/]+\/[^/]+\/\d+/i;
     var lastUrl = '';
     function note(u) {
