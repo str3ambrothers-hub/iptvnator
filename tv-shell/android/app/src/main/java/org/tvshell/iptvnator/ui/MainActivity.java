@@ -39,6 +39,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.tvshell.iptvnator.Prefs;
+import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.R;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.DiagnosticRedactor;
@@ -658,12 +659,22 @@ public class MainActivity extends Activity {
         top *= scale;
         width *= scale;
         height *= scale;
-        if (preview == null) preview = new PreviewPlayer(this, root);
+        if (preview == null) preview = new PreviewPlayer(this, root, BuildConfig.PHONE ? new Runnable() {
+            @Override public void run() { closePreviewFromButton(); }
+        } : null);
         preview.start(url, (int) Math.round(left), (int) Math.round(top), (int) Math.round(width), (int) Math.round(height));
     }
 
     void previewStop() {
         if (preview != null) preview.stop();
+    }
+
+    /** The close button on the corner picture (phone build): stop it here and let the page know. */
+    private void closePreviewFromButton() {
+        previewStop();
+        if (webView != null) {
+            webView.evaluateJavascript("window.__tvShell&&window.__tvShell.previewStop&&window.__tvShell.previewStop()", null);
+        }
     }
 
     void offerForSilence(final String url, final String title) {
