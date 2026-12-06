@@ -1678,9 +1678,57 @@ console.log('12. Live TV opens as a programme guide (TV guide mode)');
         return box ? [Math.round(box.width), Math.round(box.height)] : null;
     });
     const epgOn = await page.evaluate(() => !!document.querySelector('.guide-toolbar__toggle input')?.checked);
-    check(epgOn, 'the "Only with EPG" toggle starts on in the TV app');
+    check(!epgOn, 'the "Only with EPG" toggle starts off in the TV app, so every channel is listed');
     check(toggle && toggle[0] > 10 && toggle[1] > 10, 'the "Only with EPG" toggle is big enough for the remote to focus: ' + JSON.stringify(toggle));
     check(guide.rows > 0, 'the guide lists channel rows: ' + guide.rows);
+    {
+        // What the scan found must survive leaving Live TV and coming back (the guide screen is built again).
+        await page.waitForTimeout(6000);
+        const before = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
+        await page.evaluate(() => window.__tvShell.back()); // the remote's Back leaves the guide
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => document.querySelector('button.category-item')?.click());
+        await page.waitForTimeout(3500);
+        const after = await page.evaluate(() => ({ c: window.__tvGuideCache?.(), s: window.__tvGuideStats?.() }));
+        console.log('  [reentry] before ' + JSON.stringify(before) + ' after ' + JSON.stringify(after));
+        check(before.c && after.c && before.c.cached > 0 && after.c.cached >= before.c.cached,
+            'the programmes found for channels are still cached when Live TV is entered again: ' + (before.c && before.c.cached) + ' -> ' + (after.c && after.c.cached));
+        // What the viewer sees: the loaded count must come back at once, not start again from the rows on screen.
+        const loadedB = before.s && before.s.loaded, loadedA = after.s && after.s.loaded;
+        console.log('  [reentry] loaded ' + loadedB + ' -> ' + loadedA);
+        check(typeof loadedB === 'number' && typeof loadedA === 'number' && loadedA >= Math.min(loadedB, 1) && loadedA >= loadedB - 1,
+            'the loaded-channel count is back after entering Live TV again: ' + loadedB + ' -> ' + loadedA);
+    }
+    // The "Only with EPG" switch must be reachable and usable with the remote's arrow keys and OK.
+    {
+        await page.evaluate(() => document.querySelector('.epg-guide-row__channel')?.focus());
+        const onToggle = () => page.evaluate(() => !!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.guide-toolbar__toggle')));
+        const trail = [];
+        let reached = false;
+        await page.keyboard.press('ArrowUp');
+        await page.waitForTimeout(250);
+        trail.push('up:' + await page.evaluate(() => { const a = document.activeElement; return a ? (a.tagName + '.' + String(a.className).slice(0, 40) + '|' + (a.getAttribute('aria-label') || '')) : 'none'; }));
+        for (let i = 0; i < 6 && !reached; i++) {
+            await page.keyboard.press('ArrowLeft');
+            await page.waitForTimeout(250);
+            reached = await onToggle();
+            trail.push(await page.evaluate(() => { const a = document.activeElement; return a ? (a.tagName + '.' + String(a.className).slice(0, 40)) : 'none'; }));
+        }
+        console.log('  [toggle] focus trail going up: ' + JSON.stringify(trail));
+        check(reached, 'the remote can reach the "Only with EPG" switch (Up from the guide, then Left)');
+        if (reached) {
+            const before = await page.evaluate(() => document.querySelector('.guide-toolbar__toggle input').checked);
+            await page.keyboard.press('Enter');
+            await page.waitForTimeout(600);
+            const after = await page.evaluate(() => document.querySelector('.guide-toolbar__toggle input').checked);
+            check(before !== after, 'OK on the "Only with EPG" switch flips it: ' + before + ' -> ' + after);
+            await page.keyboard.press('Enter');
+            await page.waitForTimeout(600);
+        }
+        const dis = await page.evaluate(() => document.querySelector('.guide-toolbar__toggle input')?.disabled);
+        check(dis === false, 'the "Only with EPG" switch is not disabled while the scan runs: ' + dis);
+        await page.evaluate(() => document.querySelector('.epg-guide-row__channel')?.focus());
+    }
     const widths = await page.evaluate(() => {
         const names = document.querySelectorAll('.epg-guide-row__name b');
         if (names[0]) names[0].textContent = 'USA A Very Long Channel Name That Goes On And On And On Forever';

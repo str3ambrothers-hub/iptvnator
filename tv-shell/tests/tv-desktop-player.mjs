@@ -38,13 +38,13 @@ window.__tvNativeClosed = function (z) { window.calls.closed.push(z); };
 window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 </script>
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
-const vlc = { installed: false, opened: [], paths: [] };
+const vlc = { installed: false, opened: [], paths: [], goodPath: null, args: [] };
 const web = createServer((req, res) => {
     if (req.url.startsWith('/api/desktop-vlc')) {
         const u = new URL(req.url, 'http://x');
         res.writeHead(200, { 'content-type': 'application/json' });
-        vlc.paths.push(u.searchParams.get('vlcPath'));
-        if (u.searchParams.has('check')) { res.end(JSON.stringify({ installed: vlc.installed })); return; }
+        vlc.paths.push(u.searchParams.get('vlcPath')); vlc.args.push(u.searchParams.get('vlcArgs'));
+        if (u.searchParams.has('check')) { const typed = u.searchParams.get('vlcPath'); res.end(JSON.stringify({ installed: vlc.installed && (!typed || typed === vlc.goodPath), typed: !!typed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
         vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache') });
         res.end(JSON.stringify({ ok: true })); return;
@@ -182,6 +182,57 @@ await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'D:\\Apps\\VL
 await page.evaluate(() => window.__tvDesktopRecheckVlc());
 check(vlc.paths[vlc.paths.length - 1] === 'D:\\Apps\\VLC', 'the typed VLC location is sent to the backend: ' + vlc.paths[vlc.paths.length - 1]);
 await page.evaluate(() => { localStorage.removeItem('desktop-vlc-path'); localStorage.removeItem('desktop-player-live'); localStorage.removeItem('desktop-player-vod'); });
+
+console.log('9. with nothing chosen, Movies and Series start on VLC');
+vlc.installed = true; vlc.opened.length = 0;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/21.mp4`, 'Default movie');
+await page.waitForTimeout(400);
+check(vlc.opened.length === 1 && await page.locator('#tv-desktop-player').count() === 0, 'a movie goes to VLC by default');
+await send('onSilentPlayback', `${aOrigin}/live/u/p/23.m3u8`, 'Default live');
+await page.waitForFunction(() => document.querySelector('#tv-desktop-player video'), null, { timeout: 3000 }).catch(() => {});
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 1, 'live TV uses the built-in player by default, even with VLC present');
+await page.keyboard.press('Escape');
+vlc.installed = false;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/22.mp4`, 'No VLC movie');
+await page.waitForFunction(() => document.querySelector('#tv-desktop-player video'), null, { timeout: 3000 }).catch(() => {});
+check(await page.locator('#tv-desktop-player video').count() === 1 && vlc.opened.length === 1, 'without VLC the default falls back to the built-in player, with no error');
+await page.keyboard.press('Escape');
+vlc.installed = true;
+await page.evaluate(() => window.__tvDesktopRecheckVlc());
+
+console.log('10. a saved VLC location that no longer holds VLC is forgotten when the app starts');
+vlc.installed = true;
+await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'C:\\Old\\VLC'));
+await page.reload();
+await page.waitForFunction(() => !localStorage.getItem('desktop-vlc-path'), null, { timeout: 5000 }).catch(() => {});
+check(await page.evaluate(() => localStorage.getItem('desktop-vlc-path')) === null, 'the stale saved location is removed');
+vlc.goodPath = 'C:\\Real\\VLC';
+await page.evaluate(() => localStorage.setItem('desktop-vlc-path', 'C:\\Real\\VLC'));
+await page.reload();
+await page.waitForTimeout(1200);
+check(await page.evaluate(() => localStorage.getItem('desktop-vlc-path')) === 'C:\\Real\\VLC', 'a saved location that still holds VLC is kept');
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-path'));
+
+console.log('11. VLC options typed in Settings reach VLC');
+await page.evaluate(() => { localStorage.setItem('desktop-vlc-args', '--fullscreen --audio-language=eng'); localStorage.removeItem('desktop-player-vod'); });
+vlc.installed = true; vlc.opened.length = 0; vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/31.mp4`, 'With options');
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.args[vlc.args.length - 1] === '--fullscreen --audio-language=eng', 'the options are sent with the movie: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
+vlc.opened.length = 0; vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/32.mp4`, 'Defaults');
+await page.waitForTimeout(500);
+check(vlc.args[vlc.args.length - 1] === '--fullscreen --no-spu --video-on-top', 'with nothing saved, VLC opens full screen, subtitles off, in front: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.setItem('desktop-vlc-args', ''));
+vlc.args.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/33.mp4`, 'No options');
+await page.waitForTimeout(500);
+check(vlc.args[vlc.args.length - 1] === null, 'every option switched off sends no options: ' + JSON.stringify(vlc.args));
+await page.evaluate(() => localStorage.removeItem('desktop-vlc-args'));
 
 await browser.close();
 A.close(); B.close(); web.close();

@@ -359,27 +359,47 @@
     var vlcInstalled = null; // null until asked
     var vlcWhere = '';
     var lastVlc = { url: '', at: 0 };
+    var lastVlcReason = '';
     function readKey(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
     function clean(m) { return m === 'vlc' || m === 'builtin' || m === 'auto' ? m : null; }
     /** Live TV and Movies/Series each have their own choice; the older single setting is the fallback. */
+    function chosenMode(live) {
+        return clean(readKey(live ? 'desktop-player-live' : 'desktop-player-vod')) || clean(readKey('desktop-player'));
+    }
     function playerMode(live) {
-        return clean(readKey(live ? 'desktop-player-live' : 'desktop-player-vod')) || clean(readKey('desktop-player')) || 'auto';
+        var chosen = chosenMode(live);
+        if (chosen) return chosen;
+        // Nothing chosen yet: Live TV uses the built-in player; Movies and Series start on VLC (the package
+        // carries one), unless it is missing.
+        if (live) return 'builtin';
+        return vlcInstalled !== false ? 'vlc' : 'auto';
     }
     function vlcPath() { return (readKey('desktop-vlc-path') || '').trim(); }
     function api(path) { return location.origin + '/api/' + path; }
+    // How VLC opens (Settings > Playback). Until something is changed there: full screen, subtitles off, in front of other windows.
+    var VLC_DEFAULT_ARGS = '--fullscreen --no-spu --video-on-top';
+    function argsParam() { var raw = readKey('desktop-vlc-args'); var a = (raw === null ? VLC_DEFAULT_ARGS : raw).trim(); return a ? '&vlcArgs=' + encodeURIComponent(a) : ''; }
     function pathParam() { var p = vlcPath(); return p ? '&vlcPath=' + encodeURIComponent(p) : ''; }
-    function checkVlc() {
+    function checkVlc(dropIfMissing) {
         return fetch(api('desktop-vlc?check=1' + pathParam()), { cache: 'no-store' }).then(function (r) { return r.json(); })
-            .then(function (j) { vlcInstalled = !!j.installed; vlcWhere = j.path || ''; return vlcInstalled; })
+            .then(function (j) {
+                // A saved location that no longer holds VLC (moved, or reinstalled elsewhere) is forgotten
+                // when the app starts, so the VLC that is really there gets used.
+                if (dropIfMissing === true && !j.installed && vlcPath()) {
+                    try { localStorage.removeItem('desktop-vlc-path'); } catch (e) { /* ignore */ }
+                    return checkVlc(false);
+                }
+                vlcInstalled = !!j.installed; vlcWhere = j.path || ''; return vlcInstalled;
+            })
             .catch(function () { vlcInstalled = false; vlcWhere = ''; return false; });
     }
     /** Resolves true when VLC was started. */
     function openInVlc(url, title) {
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
-        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam()), { cache: 'no-store' })
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam()), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
-            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; return !!(j && j.ok); })
-            .catch(function () { return false; });
+            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; return !!(j && j.ok); })
+            .catch(function () { lastVlcReason = 'no-answer'; return false; });
     }
     /** The page's own video must not keep downloading behind VLC. */
     function pausePage() {
@@ -396,13 +416,14 @@
         pausePage();
         openInVlc(url, title).then(function (ok) {
             if (ok) { toast('Opened in VLC'); return; }
-            if (mode === 'auto') { openFull(url, title); return; }
-            toast('VLC was not found. Install VLC (videolan.org) or choose the built-in player in Settings > Playback.', 8000);
+            if (mode === 'auto' || !chosenMode(looksLive(url))) { openFull(url, title); return; }
+            if (lastVlcReason === 'start-failed') toast('VLC was found but would not start. Choose the built-in player in Settings > Playback, and tell support (see the log in %LOCALAPPDATA%\\StreamBros).', 10000);
+            else toast('VLC was not found (' + (lastVlcReason || 'no reason') + '). Choose the built-in player in Settings > Playback.', 8000);
         });
     }
-    checkVlc();
-    window.addEventListener('focus', checkVlc);
-    window.addEventListener('storage', function (e) { if (e.key === 'desktop-vlc-path') checkVlc(); });
+    checkVlc(true);
+    window.addEventListener('focus', function () { checkVlc(false); });
+    window.addEventListener('storage', function (e) { if (e.key === 'desktop-vlc-path') checkVlc(false); });
     window.__tvDesktopRecheckVlc = checkVlc; // Settings calls this after the path is typed // VLC may have just been installed
 
     // ------------------------------------------------------------------ the bridge tv.js talks to

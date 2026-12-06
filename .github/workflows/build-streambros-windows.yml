@@ -39,7 +39,8 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          # No saved package cache: a restored one left modules unresolvable on 2026-12-02 (TS6231 / drizzle-orm not found).
+          package-manager-cache: false
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -84,6 +85,29 @@ jobs:
           cp node_modules/hls.js/dist/hls.min.js stage/app/www/tvshell-desktop/
           cp node_modules/mpegts.js/dist/mpegts.js stage/app/www/tvshell-desktop/
           cp tv-shell/android/app/src/main/assets/tvshell/THIRD-PARTY-NOTICES.txt tv-shell/android/app/src/main/assets/tvshell/APACHE-2.0.txt stage/app/tvshell/ || true
+          # VLC, unmodified and as its own program (never linked into StreamBros), so Movies and Series play
+          # with no separate install. The download is checked against the checksum VideoLAN publishes beside it.
+          VLC_VERSION=3.0.21
+          VLC_BASE="https://get.videolan.org/vlc/${VLC_VERSION}/win64"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/vlc.zip.sha256" "$VLC_BASE/vlc-${VLC_VERSION}-win64.zip.sha256"
+          EXPECTED="$(awk '{print tolower($1)}' "$RUNNER_TEMP/vlc.zip.sha256" | head -1)"
+          ACTUAL="$(sha256sum < "$RUNNER_TEMP/vlc.zip" | awk '{print tolower($1)}')"
+          echo "vlc sha256: $ACTUAL (published: $EXPECTED)"
+          if [ "$EXPECTED" != "$ACTUAL" ]; then echo "::error::the VLC download does not match its published checksum"; exit 1; fi
+          rm -rf "$RUNNER_TEMP/vlc-x" && mkdir -p "$RUNNER_TEMP/vlc-x"
+          7z x -y "-o$RUNNER_TEMP/vlc-x" "$RUNNER_TEMP/vlc.zip" > /dev/null
+          mkdir -p stage/app/vlc
+          cp -R "$RUNNER_TEMP/vlc-x/vlc-${VLC_VERSION}/." stage/app/vlc/
+          test -f stage/app/vlc/vlc.exe
+          {
+            echo ""
+            echo "VLC media player ${VLC_VERSION} (folder vlc)"
+            echo "  Copyright (c) VideoLAN and the VLC authors. Licensed under the GNU General Public License v2 or later"
+            echo "  (see vlc/COPYING.txt in this folder). It is included unmodified and runs as a separate program that"
+            echo "  StreamBros starts to play movies and series. Source code: https://www.videolan.org/vlc/download-sources.html"
+          } >> stage/app/tvshell/THIRD-PARTY-NOTICES.txt
+          du -sh stage/app/vlc
           cp tv-shell/desktop/build/libs-all/*.jar stage/libs/
           ls -la stage/libs
           test -f stage/app/www/index.html
@@ -98,6 +122,15 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:43329/api/health; echo
+          # The bundled VLC must be found by the app itself (this runner has no other VLC).
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee vlc-check.json; echo
+          grep -q '"installed":true' vlc-check.json
+          grep -qi 'app.*vlc.*vlc.exe' vlc-check.json
+          # VLC options: allowed ones pass, anything that could run programs or write files is dropped.
+          curl -fsS -G "http://127.0.0.1:43329/api/desktop-vlc" --data-urlencode "check=1" --data-urlencode "vlcArgs=--fullscreen --no-spu --audio-language=eng --sout=file/ts:x.ts --extraintf=http --sub-file=C:/x.srt --volume=a/b" | tee vlc-args.json; echo
+          grep -q '"args":\["--fullscreen","--no-spu","--audio-language=eng"\]' vlc-args.json
+          grep -q -- '--sout=file/ts:x.ts' vlc-args.json
+          grep -q -- '--extraintf=http' vlc-args.json
           curl -fsS http://127.0.0.1:43329/ | grep -q "tvshell/tv.js"
           curl -fsS http://127.0.0.1:43329/assets/app-config.js | grep -q "__STREAMBROS_DESKTOP = true"
           curl -fsS http://127.0.0.1:43329/tvshell/tv.js | grep -q "desktopWindow"
@@ -177,6 +210,9 @@ jobs:
           curl -fsS http://127.0.0.1:43329/ | head -c 300 || true
           # A newer build must be able to stop this one: version is reported, quit works, wrong Host is refused.
           test -n "$(curl -fsS http://127.0.0.1:43329/api/desktop-version)"
+          # The packaged app (not the staging folder) must find the VLC that ships with it.
+          curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | tee pkg-vlc.json; echo
+          grep -q '"installed":true' pkg-vlc.json || { echo "::error::the packaged app cannot find its bundled VLC"; ls -la dist-installer/StreamBros dist-installer/StreamBros/app | head -40; exit 1; }
           test "$(curl -fsS http://127.0.0.1:43329/tvshell/tv.js | head -1)" = "window.__STREAMBROS_DESKTOP = true;"
           test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" http://127.0.0.1:43329/api/desktop-quit)" = 403
           curl -fsS http://127.0.0.1:43329/api/desktop-quit >/dev/null

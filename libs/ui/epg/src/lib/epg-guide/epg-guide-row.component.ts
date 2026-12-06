@@ -98,6 +98,13 @@ export class EpgGuideRowComponent {
             (this.status() === 'loaded' && this.blocks().length === 0)
     );
     readonly isLoading = computed(() => this.status() === 'loading');
+    /** TV app: a row whose programmes have not arrived yet says so in words instead of showing grey bars. */
+    readonly waiting = computed(
+        () =>
+            this.tvShell &&
+            this.status() === 'idle' &&
+            this.blocks().length === 0
+    );
 
     /** This row holds the roving `tabindex="0"` while it is focused or picked. */
     private readonly roving = computed(
@@ -111,7 +118,7 @@ export class EpgGuideRowComponent {
         return this.roving() && this.focusedBlock() === index ? 0 : -1;
     }
 
-    private readonly tvShell =
+    readonly tvShell =
         typeof document !== 'undefined' &&
         document.documentElement.classList.contains('tv-shell');
 

@@ -18,7 +18,9 @@ import java.util.Map;
  */
 public final class XmltvGuideStore {
 
-    static final long FRESH_MS = 25L * 60_000L;
+    static final long FRESH_MS = 8L * 3_600_000L;
+    /** How far ahead the kept programmes reach. The guide shows 12 hours, and a build is used for up to FRESH_MS, so 12 + 8 + a margin. */
+    static final long AHEAD_MS = 22L * 3_600_000L;
     static final long RETRY_AFTER_FAILURE_MS = 60_000L;
     private static final int TIMEOUT_MS = 60_000;
     /** The decoded file may be this big; the kept part has its own, smaller cap. */
@@ -34,7 +36,7 @@ public final class XmltvGuideStore {
     private long failedAtMs;
     private File cacheDir;
     /** A saved copy older than this is not used at all. */
-    private static final long SAVED_MAX_AGE_MS = 2L * 3_600_000L;
+    private static final long SAVED_MAX_AGE_MS = 8L * 3_600_000L;
 
     public XmltvGuideStore(HttpFetcher fetcher) {
         this(fetcher, Math.min(40L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 6));
@@ -56,7 +58,7 @@ public final class XmltvGuideStore {
         if (cacheDir == null) return null;
         try {
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(guideKey.getBytes("UTF-8"));
-            StringBuilder name = new StringBuilder("guide-");
+            StringBuilder name = new StringBuilder("guide2-");
             for (int i = 0; i < 12; i++) name.append(String.format("%02x", digest[i] & 0xff));
             return new File(cacheDir, name.append(".bin").toString());
         } catch (Exception e) {
@@ -140,7 +142,7 @@ public final class XmltvGuideStore {
             fetcher.stream(url, headers, TIMEOUT_MS, MAX_FILE_BYTES, new HttpFetcher.StreamConsumer() {
                 @Override
                 public void consume(InputStream in) throws IOException {
-                    holder[0] = XmltvGuide.parse(in, now - 3_600_000L, now + 12L * 3_600_000L, keptCapBytes);
+                    holder[0] = XmltvGuide.parse(in, now - 3_600_000L, now + AHEAD_MS, keptCapBytes);
                 }
             });
             built = holder[0];

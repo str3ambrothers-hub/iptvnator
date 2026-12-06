@@ -329,13 +329,13 @@ async function xmltvGuide(query, base, action, userAgent, res, allowedOrigins) {
     const username = query.get('username') || '';
     const key = `${base}|${username}`;
     if (guide.key !== key) guide = { key, snapshot: null, building: null, builtAt: 0 };
-    if (!guide.building && (!guide.snapshot || Date.now() - guide.snapshot.builtAt > 25 * 60000)) {
+    if (!guide.building && (!guide.snapshot || Date.now() - guide.snapshot.builtAt > 8 * 3600000)) {
         const url = new URL(`${base.replace(/\/+$/, '')}/xmltv.php`);
         url.searchParams.set('username', username);
         url.searchParams.set('password', query.get('password') || '');
         const now = Date.now();
         guide.building = fetchText(url.href, allowedOrigins, { headers: userAgent ? { 'User-Agent': userAgent } : {}, timeoutMs: 60000 })
-            .then((text) => { guide.snapshot = parseXmltv(text, now - 3600000, now + 12 * 3600000); })
+            .then((text) => { guide.snapshot = parseXmltv(text, now - 3600000, now + 22 * 3600000); })
             .catch((e) => { guide.error = String(e?.message || e); })
             .finally(() => { guide.building = null; });
         // Like a real file, the answer is not instant: the first reply says "building".

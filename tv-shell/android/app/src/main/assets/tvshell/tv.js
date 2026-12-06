@@ -203,7 +203,7 @@
             return el.closest('.player-controls__timeline-bar');
         }
         if (!/^(checkbox|radio)$/.test(el.type)) return null;
-        return el.closest('mat-checkbox,mat-radio-button');
+        return el.closest('mat-checkbox,mat-radio-button,.guide-toolbar__toggle');
     }
 
     /** The ancestor walk and the computed style: asked only of the few elements that matter. */
@@ -1730,7 +1730,7 @@
             var g = typeof window.__tvGuideStats === 'function' ? window.__tvGuideStats() : null;
             var c = typeof window.__tvGuideCache === 'function' ? window.__tvGuideCache() : null;
             var lines = ['page memory ' + (m ? Math.round(m.usedJSHeapSize / 1048576) + ' / ' + Math.round(m.jsHeapSizeLimit / 1048576) + ' MB' : 'n/a')];
-            if (g) lines.push('channels ' + g.channels + ' | loaded ' + g.loaded + ' | on screen ' + g.visible + ' | waiting to save ' + g.queued, 'scan ' + (g.scanning ? 'running' : 'idle') + ' | scanned ' + g.scanned + ' | row requests ' + g.requests);
+            if (g) lines.push('channels ' + g.channels + ' | loaded ' + g.loaded + (g.empty ? ' (+' + g.empty + ' with no guide)' : '') + ' | on screen ' + g.visible + ' | waiting to save ' + g.queued, 'scan ' + (g.scanning ? 'running' : 'idle') + ' | scanned ' + g.scanned + ' | row requests ' + g.requests);
             if (c) lines.push('cache ' + c.cached + ' schedules | requests running ' + c.running + ' waiting ' + c.waiting);
             if (!backendGuide) lines.push('guide on this device: no answer yet from the app\'s own server');
             var b = typeof window.__tvGuideBulk === 'function' ? window.__tvGuideBulk() : null;
@@ -1739,9 +1739,9 @@
             if (srv) lines.push('server: ' + srv.role + ' (' + String(srv.active).replace(/^https?:\/\//, '') + ')');
             if (backendGuide && backendGuide.state) lines.push('guide on this device: ' + backendGuide.state + (backendGuide.channelCount ? ' (' + backendGuide.channelCount + ' channels, ' + Math.round((backendGuide.ageMs || 0) / 60000) + ' min old)' : '') + (backendGuide.error ? ' - ' + backendGuide.error : '') + '   [the line below is what the guide screen has asked for so far]');
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
+            if (webBuild === null) { webBuild = ''; fetch('/build.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { webBuild = String(t).trim().slice(0, 60); }).catch(function () { /* none */ }); }
+            lines.push('app build: ' + (webBuild || 'unknown'));
             if (desktop) {
-                if (webBuild === null) { webBuild = ''; fetch('/build.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { webBuild = String(t).trim().slice(0, 60); }).catch(function () { /* none */ }); }
-                lines.push('app build: ' + (webBuild || 'unknown'));
                 var pt = window.__tvPointer;
                 lines.push('pointer: ' + (fakePointer ? 'app arrow' : 'system') + (pt ? ' | mouse moves seen ' + pt.moves + ' | clicks ' + pt.downs + ' | at ' + pt.x + ',' + pt.y + ' | arrow in page ' + (pt.drawn ? 'yes' : 'no') : ' | not started'));
             }

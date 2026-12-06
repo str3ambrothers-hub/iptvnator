@@ -181,7 +181,13 @@ final class DesktopServer extends NanoHTTPD {
         Map<String, List<String>> q = session.getParameters();
         try {
             String custom = first(q, "vlcPath");
+            String options = first(q, "vlcArgs");
             if (q.containsKey("check")) {
+                if (q.containsKey("vlcArgs")) {
+                    java.util.List<String> ignored = new java.util.ArrayList<String>();
+                    java.util.List<String> accepted = VlcLauncher.parseOptions(options, ignored);
+                    return json("{\"args\":" + jsonList(accepted) + ",\"ignored\":" + jsonList(ignored) + "}");
+                }
                 java.io.File found = VlcLauncher.find(custom);
                 boolean typed = custom != null && !custom.trim().isEmpty();
                 return json("{\"installed\":" + (found != null) + ",\"typed\":" + typed + ",\"path\":"
@@ -196,13 +202,22 @@ final class DesktopServer extends NanoHTTPD {
             } catch (NumberFormatException ignored) {
                 // keep the default
             }
-            if (VlcLauncher.find(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
-            boolean ok = VlcLauncher.open(url, title, cache, custom);
+            if (VlcLauncher.findForPlayback(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
+            boolean ok = VlcLauncher.open(url, title, cache, custom, options);
             return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
         } catch (IOException e) {
             DesktopMain.log("VLC could not be started: " + DiagnosticRedactor.redact(e.toString()));
             return json("{\"ok\":false,\"reason\":\"start-failed\"}");
         }
+    }
+
+    private static String jsonList(java.util.List<String> items) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) out.append(',');
+            out.append('"').append(items.get(i).replace("\\", "").replace("\"", "")).append('"');
+        }
+        return out.append(']').toString();
     }
 
     private static String first(Map<String, List<String>> q, String key) {

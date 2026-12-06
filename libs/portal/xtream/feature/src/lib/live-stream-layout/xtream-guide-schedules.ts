@@ -34,7 +34,8 @@ function trimmedWindow<T extends { fromMs: number; toMs: number }>(window: T): T
             return window;
         const now = Date.now();
         const fromMs = Math.max(window.fromMs, now - 3_600_000);
-        const toMs = Math.min(window.toMs, now + 12 * 3_600_000);
+        // 22 hours ahead: the guide shows 12, and what is kept is used for up to 8 hours.
+        const toMs = Math.min(window.toMs, now + 22 * 3_600_000);
         return fromMs < toMs ? { ...window, fromMs, toMs } : window;
     } catch {
         return window;
@@ -190,8 +191,10 @@ export function injectXtreamGuideSchedules(
                 : '';
             let token = '';
             try {
-                const extra = current as unknown as { sources?: unknown; preferUploaded?: unknown };
-                token = JSON.stringify([extra.sources ?? null, extra.preferUploaded ?? null]);
+                // Not `sources`: that counter goes up whenever the guide sources are re-read (on every
+                // entry to Live TV), which would throw the kept answers away each time.
+                const extra = current as unknown as { preferUploaded?: unknown };
+                token = JSON.stringify([extra.preferUploaded ?? null]);
             } catch {
                 token = String(Math.random()); // unknown shape: never reuse
             }
@@ -308,15 +311,32 @@ export function injectXtreamGuideSchedules(
             ) => void
         ): Promise<Set<string>> {
             const { read, checkCurrent } = reader(window.signal, true);
+            const rows = scopedRows();
+            const covered = new Set<string>();
+            const order = scanOrder(window);
+            // TV app: what is already kept is reported first, all at once. The scan below goes one
+            // channel at a time and waits on every request the provider answers slowly, so kept
+            // channels further down the list would otherwise wait behind them.
+            const reported = new Set<string>();
+            if (keepGuideScans()) {
+                for (const id of window.channels.map((channel) => channel.id)) {
+                    const row = rows.get(id);
+                    const kept = row ? cache.peek(scheduleKey(row)) : undefined;
+                    if (!kept) continue;
+                    const matches = kept.programs.filter((item) =>
+                        programmeOverlapsGuideWindow(item, trimmedWindow(window))
+                    );
+                    reported.add(id);
+                    if (matches.length) covered.add(id);
+                    reportPrograms?.(id, matches);
+                }
+            }
             // Wait for the whole-guide file (when there is one): judging channels by the slow
             // per-channel answers first would hide channels that the file does cover.
             const playlist = revision().playlist;
             if (playlist) await bulk.settled(playlist, window.signal).catch(() => undefined);
-            const rows = scopedRows();
-            const covered = new Set<string>();
             // TV app: scan outwards from where the viewer is, not always from the top.
-            const order = scanOrder(window);
-            for (const id of order) {
+            const scanOne = async (id: string) => {
                 const programs = await read(rows.get(id)).catch(() => {
                     checkCurrent();
                     return null;
@@ -326,7 +346,25 @@ export function injectXtreamGuideSchedules(
                 );
                 if (!matches || matches.length) covered.add(id);
                 reportPrograms?.(id, matches ?? null);
+            };
+            // TV app: three channels at a time (the cache's own limit for background requests), where
+            // one at a time left two of the three request slots idle. Kill switch:
+            // localStorage['guide-scan-parallel'] = 'off'.
+            let workers = 1;
+            try {
+                if (keepGuideScans() && localStorage.getItem('guide-scan-parallel') !== 'off') workers = 3;
+            } catch {
+                workers = 1;
             }
+            const pending = order[Symbol.iterator]();
+            await Promise.all(
+                Array.from({ length: workers }, async () => {
+                    for (let next = pending.next(); !next.done; next = pending.next()) {
+                        if (reported.has(next.value)) continue;
+                        await scanOne(next.value);
+                    }
+                })
+            );
             return covered;
         },
         clear: () => cache.clear(),
