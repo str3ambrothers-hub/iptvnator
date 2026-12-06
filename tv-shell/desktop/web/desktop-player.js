@@ -37,6 +37,10 @@
     function isTs(url) { return /\.ts(\?|#|$)/i.test(url); }
     function origin(url) { try { return new URL(url).origin; } catch (e) { return ''; } }
 
+    /** Troubleshooting messages stay off unless localStorage['debug-text'] = 'on'. */
+    function debugTextOn() {
+        try { return localStorage.getItem('debug-text') === 'on'; } catch (e) { return false; }
+    }
     function toast(text, ms) {
         var el = document.getElementById('tv-desktop-toast');
         if (!el) {
@@ -341,7 +345,7 @@
         document.body.appendChild(video);
         var playback = playWithRetries(video, url, true, {
             status: function () {}, playing: function () {},
-            gaveUp: function (reason) { toast('Preview would not play (' + reason + ')'); },
+            gaveUp: function (reason) { if (debugTextOn()) toast('Preview would not play (' + reason + ')'); },
         });
         // Follow the picture box if the window changes size or the page scrolls.
         var watch = setInterval(function () {
@@ -429,7 +433,7 @@
         lastVlc = { url: url, at: now };
         pausePage();
         openInVlc(url, title).then(function (ok) {
-            if (ok) { toast('Opened in VLC'); return; }
+            if (ok) { if (debugTextOn()) toast('Opened in VLC'); return; }
             if (mode === 'auto' || !chosenMode(looksLive(url))) { openFull(url, title); return; }
             if (lastVlcReason === 'start-failed') toast('VLC was found but would not start. Choose the built-in player in Settings > Playback, and tell support (see the log in %LOCALAPPDATA%\\StreamBros).', 10000);
             else toast('VLC was not found (' + (lastVlcReason || 'no reason') + '). Choose the built-in player in Settings > Playback.', 8000);
