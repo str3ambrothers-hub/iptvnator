@@ -1968,6 +1968,9 @@
          * dialog; everything else keeps the "open in another player?" prompt.
          */
         function nativeMoviesOn() {
+            // A TV's own browser (Windows app opened over the home network) has no built-in player to hand over
+            // to: the page's web player plays movies and episodes there.
+            if (!isAndroid && !desktop) return false;
             try { return localStorage.getItem('native-movies') !== 'off'; } catch (err) { return true; }
         }
         function isVodUrl(url) {
@@ -2033,13 +2036,14 @@
             var v = e.target;
             if (!v || v.tagName !== 'VIDEO' || !foreground) return;
             if (v.hasAttribute && v.hasAttribute('data-tv-desktop')) return;
-            try { if (localStorage.getItem('native-movies') === 'off') return; } catch (err) { /* default on */ }
+            if (!nativeMoviesOn()) return;
             if (!isFinite(v.duration) || v.duration < 120) return;
             var url = api.currentStreamUrl();
             if (!url || !isVodUrl(url) || !claimNative(url)) return;
             handOff(v, url);
         }, true);
         function watchForSilence(v) {
+            if (!isAndroid && !desktop) return; // nothing to hand a silent stream to in a TV's browser
             try { if (localStorage.getItem('silent-check') === 'off') return; } catch (e) { /* default on */ }
             if (v.__tvSilenceWatch) return;
             v.__tvSilenceWatch = true;
@@ -2515,12 +2519,39 @@
             svg.appendChild(path);
             function mount() { if (!svg.isConnected) (document.body || document.documentElement).appendChild(svg); }
             var seen = window.__tvPointer = { moves: 0, x: 0, y: 0, downs: 0, drawn: false };
-            function move(e) {
+            var move = function (e) {
                 seen.moves += 1; seen.x = e.clientX; seen.y = e.clientY; if (e.type === 'mousedown') seen.downs += 1;
                 mount();
                 svg.style.display = 'block'; seen.drawn = svg.isConnected;
                 svg.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+            };
+            // A TV's browser: the remote's arrow keys / OK drive the app like on a Fire TV (focus ring); the drawn
+            // pointer steps aside until the pointer is really moved again. Kill switch: localStorage['tv-browser-remote'] = 'off'.
+            var remoteMode = false, lastX = -1, lastY = -1;
+            var remoteOn = tvBrowser && !killSwitchOff('tv-browser-remote');
+            function enterRemote() {
+                if (remoteMode) return;
+                remoteMode = true; svg.style.display = 'none'; seen.remote = true;
+                document.documentElement.classList.add('tv-remote-mode');
             }
+            function leaveRemote() {
+                if (!remoteMode) return;
+                remoteMode = false; seen.remote = false;
+                document.documentElement.classList.remove('tv-remote-mode');
+            }
+            if (remoteOn) {
+                document.addEventListener('keydown', function (e) { if (DIR[e.key] || e.key === 'Enter') enterRemote(); }, true);
+            }
+            var rawMove = move;
+            move = function (e) {
+                if (remoteOn && remoteMode) {
+                    // Hand shake and the pointer being redrawn are not a wish to point: wait for a real movement.
+                    if (e.type !== 'mousedown' && Math.abs(e.clientX - lastX) + Math.abs(e.clientY - lastY) < 24) return;
+                    leaveRemote();
+                }
+                lastX = e.clientX; lastY = e.clientY;
+                rawMove(e);
+            };
             document.addEventListener('mousemove', move, true);
             document.addEventListener('mousedown', move, true);
             document.addEventListener('mouseleave', function () { svg.style.display = 'none'; }, true);
