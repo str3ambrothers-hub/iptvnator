@@ -1207,6 +1207,10 @@
      * Live channels play in the built-in player too (the web player struggled on a Fire Stick).
      * Kill switch: localStorage['native-live'] = 'off' brings the page's own player back.
      */
+    /** Troubleshooting messages (e.g. the "Preview: ..." notes) stay off unless localStorage['debug-text'] = 'on'. */
+    function debugTextOn() {
+        try { return localStorage.getItem('debug-text') === 'on'; } catch (err) { return false; }
+    }
     function nativeLiveOn() {
         if (!isAndroid && !desktop) return false;
         try { return localStorage.getItem('native-live') !== 'off' && localStorage.getItem('native-movies') !== 'off'; } catch (err) { return true; }
@@ -1708,7 +1712,7 @@
             if (v) { try { v.pause(); } catch (err) { /* ignore */ } releasePageStream(v); }
             previewWanted = 0;
             previewActive = { url: url, title: document.title || '' };
-            native('toast', 'Preview: ' + (String(url).split('?')[0].split('.').pop() || '?').slice(0, 5));
+            if (debugTextOn()) native('toast', 'Preview: ' + (String(url).split('?')[0].split('.').pop() || '?').slice(0, 5));
             native('previewStart', url, r.left, r.top, r.width, r.height, window.innerWidth);
             clearInterval(previewWatch);
             // The corner picture goes when the guide does.
@@ -1785,8 +1789,8 @@
                     if (!previewWanted || Date.now() - previewWanted > 4000) return;
                     var v = currentVideo || document.querySelector('video');
                     var url = (v && (realMediaUrl(v.currentSrc) || realMediaUrl(v.getAttribute('src')))) || api.currentStreamUrl();
-                    if (url && document.querySelector('.epg-guide-row.is-active')) { if (!startPreview(v, url)) native('toast', 'Preview: no picture box'); }
-                    else native('toast', 'Preview: no stream found yet');
+                    if (url && document.querySelector('.epg-guide-row.is-active')) { if (!startPreview(v, url) && debugTextOn()) native('toast', 'Preview: no picture box'); }
+                    else if (debugTextOn()) native('toast', 'Preview: no stream found yet');
                 }, 1500);
                 return;
             }
