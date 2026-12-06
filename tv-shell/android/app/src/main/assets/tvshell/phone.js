@@ -9,6 +9,20 @@
         if (localStorage.getItem('tvshell.off.phone-cast') === '1') return;
     } catch (e) { /* ignore */ }
 
+    var bridge = window.TvShell || null;
+    function native(method, arg) {
+        try { if (bridge && bridge.postMessage) bridge.postMessage(JSON.stringify(arg === undefined ? [method] : [method, arg])); } catch (e) { /* ignore */ }
+    }
+    // The app's loading watchdog waits for this (tv.js sends it on the TV build): without it the shell
+    // shows "The web app did not start in time" over a page that did load.
+    var readyTimer = setInterval(function () {
+        var root = document.querySelector('app-root');
+        if (document.getElementById('initial-splash') || (root && root.childElementCount === 0)) return;
+        clearInterval(readyTimer);
+        native('onReady', location.href);
+    }, 200);
+    var keepOn = false;
+
     var STREAM = /(\.m3u8|\.ts|\.mp4|\.mkv|\.avi|\.mov)(\?|$)|\/(live|movie|series)\/[^/]+\/[^/]+\/\d+/i;
     var lastUrl = '';
     function note(u) {
@@ -48,6 +62,12 @@
             ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
             : {}).then(function (r) { return r.json(); });
     }
+
+    setInterval(function () {
+        var v = video();
+        var playing = !!(v && !v.paused && !v.ended);
+        if (playing !== keepOn) { keepOn = playing; native('setKeepScreenOn', playing); }
+    }, 1500);
 
     var btn, panel;
     function el(tag, css, text) {
