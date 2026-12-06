@@ -1632,6 +1632,41 @@ export function withContent() {
                 },
 
                 /**
+                 * Web/TV app: re-read one live category and swap it into the channel list. Does
+                 * nothing when the data source cannot, when nothing changed, or when the
+                 * playlist changed while the provider answered.
+                 */
+                async refreshLiveCategory(categoryId: string): Promise<boolean> {
+                    const ctx = getCredentialsFromStore();
+                    if (
+                        !ctx ||
+                        !dataSource.refreshLiveCategory ||
+                        store.contentLoadStateByType().live !== 'ready'
+                    )
+                        return false;
+                    try {
+                        const live = await dataSource.refreshLiveCategory(
+                            ctx.playlistId,
+                            ctx.credentials,
+                            categoryId
+                        );
+                        if (
+                            !live ||
+                            getCredentialsFromStore()?.playlistId !==
+                                ctx.playlistId
+                        )
+                            return false;
+                        patchState(store, {
+                            liveStreams: live as XtreamLiveStream[],
+                        });
+                        return true;
+                    } catch (error) {
+                        logger.error('Error refreshing live category', error);
+                        return false;
+                    }
+                },
+
+                /**
                  * Re-reads the already imported streams from the data source
                  * cache without touching the import bookkeeping. Used when
                  * the parental lock flips: the SQLite worker (Electron) and

@@ -166,11 +166,16 @@ export class XtreamApiService {
      */
     async getLiveStreams(
         credentials: XtreamCredentials,
-        options?: XtreamRequestOptions
+        options?: XtreamVodCatalogRequestOptions
     ): Promise<XtreamLiveStream[]> {
         return this.catalogArray<XtreamLiveStream>(
             credentials,
-            { action: XtreamCodeActions.GetLiveStreams },
+            {
+                action: XtreamCodeActions.GetLiveStreams,
+                ...(options?.categoryId !== undefined
+                    ? { category_id: options.categoryId }
+                    : {}),
+            },
             options
         );
     }

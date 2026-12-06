@@ -90,6 +90,15 @@ export function createEpgGuideRowActivation(
                 if (tune.confirmed) close();
                 return;
             }
+            // TV and Windows app: a click on the channel name is a select too. The first one
+            // shows the corner picture, the next one on the same channel goes full screen.
+            const select = decideEpgGuideSelect(channel.id);
+            if (select === 'preview') {
+                pointerTune = undefined;
+                activate(channel, undefined, false);
+                return;
+            }
+            if (select === 'commit') return; // the shell opens the full-screen player itself
             if (!source.closeOnPlaybackConfirmation) {
                 activate(channel);
                 return;

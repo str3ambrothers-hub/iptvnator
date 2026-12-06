@@ -117,6 +117,11 @@ export interface EpgGuideSource {
     canRetuneActive?(watchLive?: boolean): boolean;
     /** Keep a committed row open until the host confirms playback. */
     readonly closeOnPlaybackConfirmation?: boolean;
+    /**
+     * TV/desktop app: re-read the channel names of one category (sports channels are named after
+     * the current game). The guide asks only for a category it judges to have no guide.
+     */
+    refreshChannels?(scopeId: string): Promise<unknown>;
     /** Switch playback; the guide stays open. */
     activate(
         channelId: string,

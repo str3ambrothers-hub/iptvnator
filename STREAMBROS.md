@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-04 (late) · latest branch: `feat/windows-lan-tv`
+Last updated: 2026-12-05 · latest branch: `feat/sports-refresh`
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -49,7 +49,7 @@ Last updated: 2026-12-04 (late) · latest branch: `feat/windows-lan-tv`
 
 ## Branch chain (nothing merged)
 `fix/windows-players` → `fix/tv-recent-history` → `fix/tv-keep-guide-schedules` → `fix/tv-guide-starts-at-hour`
-→ `fix/tv-kept-scans-v2` → **`feat/windows-lan-tv`** (latest, contains everything).
+→ `fix/tv-kept-scans-v2` → `feat/windows-lan-tv` → `fix/tv-resume-connection` → **`feat/sports-refresh`** (latest, contains everything).
 Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
 
 ## What the latest branch contains (recent work)
@@ -68,9 +68,16 @@ Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
   Network clients get the plain TV-browser mode: no Windows-app flag, no VLC, and the app's own controls
   (VLC, quit, the switch) answer this PC only. The app draws its own pointer arrow on LG/Samsung browsers.
 
+- **Connection fix** (`fix/tv-resume-connection`): the account check gives up after 15 s and restarts when the app returns to the front
+  (cured the grey dot / nothing selectable after idle on the Stick).
+- **Sports refresh** (`feat/sports-refresh`): a category the guide judges to have no guide (half or more of the answered rows have none/failed)
+  re-reads just that category's channels when opened if older than 10 min and every 10 min while open; skips if unchanged; never touches
+  the playing stream. Single click on a channel name in the Windows guide now shows the corner picture (second click: full screen).
+  Failed guide rows say "No channel information".
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
@@ -78,6 +85,8 @@ Also unmerged and waiting for "merge": `fix/tv-guide-starts-at-portal-open`.
 - Kept scans on the real Stick: the loaded count should come back close to where it was after re-entry.
 - Sports categories; first-load guide timing; the right end of the guide late in the day.
 - "No channel information" wording and "Only with EPG" off default on the Stick.
+- Sports refresh: do NHL/NFL channel names update on their own? Single click on a channel name in the Windows guide: corner picture first?
+- NHL stream `manifestLoadError`: unknown cause (offered to show the HTTP status in the error text; not built).
 - TV browser mode on the LG (bought 2025) and Samsung (new): does it open, does the remote or pointer work,
   do live channels and movies play? Unknown until tried. If a TV never sends arrow keys to the page,
   true button navigation needs a native TV app (out of scope for now).

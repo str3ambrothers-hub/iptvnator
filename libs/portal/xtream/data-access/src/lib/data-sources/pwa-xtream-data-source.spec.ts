@@ -14,6 +14,7 @@ describe('PwaXtreamDataSource', () => {
     let apiService: {
         getStreams: jest.Mock;
         getCategories: jest.Mock;
+        getLiveStreams: jest.Mock;
     };
     let playlistsService: {
         getPlaylistById: jest.Mock;
@@ -37,6 +38,7 @@ describe('PwaXtreamDataSource', () => {
         apiService = {
             getStreams: jest.fn(),
             getCategories: jest.fn(),
+            getLiveStreams: jest.fn(),
         };
         playlistsService = {
             getPlaylistById: jest.fn(() => of(undefined)),
@@ -70,6 +72,63 @@ describe('PwaXtreamDataSource', () => {
 
     afterEach(() => {
         localStorage.clear();
+    });
+
+    describe('refreshLiveCategory', () => {
+        const live = (id: number, name: string, category: string) => ({
+            stream_id: id,
+            name,
+            category_id: category,
+        });
+        beforeEach(async () => {
+            apiService.getStreams.mockResolvedValue([
+                live(1, 'News', '1'),
+                live(2, 'Game A', '9'),
+                live(3, 'Game B', '9'),
+                live(4, 'Movies', '2'),
+            ]);
+            await dataSource.getContent('src', credentials, 'live');
+        });
+
+        it('asks only for that category and swaps its channels in place', async () => {
+            apiService.getLiveStreams.mockResolvedValue([
+                live(2, 'Game C', '9'),
+                live(5, 'Game D', '9'),
+            ]);
+            const updated = await dataSource.refreshLiveCategory(
+                'src',
+                credentials,
+                '9'
+            );
+            expect(apiService.getLiveStreams).toHaveBeenCalledWith(
+                credentials,
+                { categoryId: '9' }
+            );
+            expect(updated?.map((c) => c.name)).toEqual([
+                'News',
+                'Game C',
+                'Game D',
+                'Movies',
+            ]);
+            const again = await dataSource.getContent('src', credentials, 'live');
+            expect(again.map((c) => c.name)).toEqual(
+                updated?.map((c) => c.name)
+            );
+        });
+
+        it('returns null when nothing changed or the answer is empty', async () => {
+            apiService.getLiveStreams.mockResolvedValue([
+                live(2, 'Game A', '9'),
+                live(3, 'Game B', '9'),
+            ]);
+            expect(
+                await dataSource.refreshLiveCategory('src', credentials, '9')
+            ).toBeNull();
+            apiService.getLiveStreams.mockResolvedValue([]);
+            expect(
+                await dataSource.refreshLiveCategory('src', credentials, '9')
+            ).toBeNull();
+        });
     });
 
     it('filters locked duplicate identities for history without changing PIN lookups', async () => {

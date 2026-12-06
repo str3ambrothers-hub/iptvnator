@@ -663,6 +663,54 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
         return this.withoutLockedContent(playlistId, type, content);
     }
 
+    async refreshLiveCategory(
+        playlistId: string,
+        credentials: XtreamCredentials,
+        categoryId: string
+    ): Promise<XtreamLiveStream[] | null> {
+        const cacheKey = `${playlistId}-live-content`;
+        const current = this.contentCache.get(cacheKey);
+        if (!current) return null;
+        const fresh = (await this.normalizeContentItems(
+            await this.apiService.getLiveStreams(credentials, { categoryId }),
+            'live'
+        )) as XtreamCachedContentItem[];
+        // The saved list may have been replaced while the provider answered.
+        if (this.contentCache.get(cacheKey) !== current) return null;
+        const key = String(categoryId);
+        const inCategory = (item: XtreamCachedContentItem) =>
+            String(item.category_id ?? '') === key;
+        const fingerprint = (items: readonly XtreamCachedContentItem[]) =>
+            JSON.stringify(
+                items.map((item) => [
+                    item.xtream_id ?? item.stream_id,
+                    item.name,
+                    item.stream_icon,
+                ])
+            );
+        const old = current.filter(inCategory);
+        if (fresh.length === 0 && old.length > 0) return null; // an empty answer is not trusted
+        if (fingerprint(old) === fingerprint(fresh)) return null;
+        // Keep the category where it was in the list.
+        const next: XtreamCachedContentItem[] = [];
+        let placed = false;
+        for (const item of current) {
+            if (!inCategory(item)) next.push(item);
+            else if (!placed) {
+                next.push(...fresh);
+                placed = true;
+            }
+        }
+        if (!placed) next.push(...fresh);
+        this.contentCache.set(cacheKey, next);
+        this.catalogueStore.saveLater(cacheKey, next);
+        return this.withoutLockedContent(
+            playlistId,
+            'live',
+            next
+        ) as XtreamLiveStream[];
+    }
+
     async getCachedContent(
         playlistId: string,
         type: StreamType
