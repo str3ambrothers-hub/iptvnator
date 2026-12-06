@@ -24,6 +24,7 @@ public final class CastService {
     private final Context context;
     private final Map<String, UpnpCast.Renderer> known = new ConcurrentHashMap<String, UpnpCast.Renderer>();
     private volatile UpnpCast.Renderer current;
+    private CastRelay relay;
 
     private CastService(Context context) {
         this.context = context.getApplicationContext();
@@ -48,9 +49,7 @@ public final class CastService {
                 String url = String.valueOf(in.get("url"));
                 if (!url.matches("(?i)^https?://.+")) return result("No stream address to send yet.");
                 String title = in.get("title") == null ? "StreamBros" : String.valueOf(in.get("title"));
-                String err = UpnpCast.play(tv, url, title);
-                if (err == null) current = tv;
-                return result(err);
+                return result(playOn(tv, url, title));
             }
             UpnpCast.Renderer tv = current;
             if (tv == null) return result("Nothing is being cast.");
@@ -73,11 +72,29 @@ public final class CastService {
         return found;
     }
 
-    /** @return null when the TV accepted the stream, otherwise a short reason. */
+    /**
+     * Sends the stream: first the provider's own address; when the TV refuses it, once more through the phone
+     * (the TV then only talks to the phone). @return null when the TV accepted it, otherwise a short reason.
+     */
     public String playOn(UpnpCast.Renderer tv, String url, String title) {
         String err = UpnpCast.play(tv, url, title);
-        if (err == null) current = tv;
-        return err;
+        if (err == null) {
+            current = tv;
+            return null;
+        }
+        String viaPhone = relayUrl(url);
+        if (viaPhone == null) return err + " [no Wi-Fi address for the phone route]";
+        String err2 = UpnpCast.play(tv, viaPhone, title);
+        if (err2 == null) {
+            current = tv;
+            return null;
+        }
+        return "Direct: " + err + " | Via phone: " + err2;
+    }
+
+    private synchronized String relayUrl(String url) {
+        if (relay == null) relay = new CastRelay();
+        return relay.urlFor(url);
     }
 
     private static String idOf(UpnpCast.Renderer r) {
