@@ -1850,7 +1850,15 @@
             return false;
         }
         /** The built-in player closed: drop the cover; close the page's player if it is still there. */
+        var nativePlaying = null;
+        function announceNativePlaying() {
+            var n = nativePlaying;
+            if (!n || Date.now() - n.at < 3000 || killSwitchOff('native-history')) return;
+            nativePlaying = null;
+            try { document.dispatchEvent(new CustomEvent('tvshell:native-playing', { detail: { url: n.url } })); } catch (err) { /* ignore */ }
+        }
         window.__tvNativeClosed = function (zap) {
+            announceNativePlaying();
             if (previewActive) previewEnded(); // the app dropped the corner picture when it paused
             // Channel up/down in the built-in player: play the next channel of the guide.
             if (zap) setTimeout(function () { zapChannel(zap > 0 ? 1 : -1); }, 150);
@@ -1907,10 +1915,11 @@
             // The page never sees this stream advance (the built-in player has it), so tell the page once
             // the built-in player has stayed open a few seconds: that is when "recently viewed" is saved.
             // Kill switch: localStorage['native-history'] = 'off'.
-            setTimeout(function () {
-                if (!nativeOpen || killSwitchOff('native-history')) return;
-                try { document.dispatchEvent(new CustomEvent('tvshell:native-playing', { detail: { url: url } })); } catch (err) { /* ignore */ }
-            }, 3500);
+            // The Android app pauses the page's timers while its own player is in front, so the timer below
+            // may only fire after the viewer is back: the same announcement is made when the built-in
+            // player closes (it goes by the clock, not by the timer).
+            nativePlaying = { url: url, at: Date.now() };
+            setTimeout(function () { if (nativeOpen) announceNativePlaying(); }, 3500);
             // Behind the cover: close the page's player. Without a close button, at least drop its stream.
             if (!closePagePlayer()) {
                 releasePageStream(v);

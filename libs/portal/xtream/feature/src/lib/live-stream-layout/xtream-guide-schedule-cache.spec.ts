@@ -1,5 +1,5 @@
 import { EpgProgram } from '@iptvnator/shared/interfaces';
-import { XtreamGuideScheduleCache } from './xtream-guide-schedule-cache';
+import { keptScheduleCache, XtreamGuideScheduleCache } from './xtream-guide-schedule-cache';
 
 function deferredSchedules() {
     const finish: Array<(programs: EpgProgram[]) => void> = [];
@@ -177,5 +177,47 @@ describe('XtreamGuideScheduleCache', () => {
             clock.mockRestore();
             document.documentElement.classList.remove('tv-shell');
         }
+    });
+
+    describe('a screen built again for the same playlist (TV app)', () => {
+        beforeEach(() => document.documentElement.classList.add('tv-shell'));
+        afterEach(() => document.documentElement.classList.remove('tv-shell'));
+
+        it('gets the cache the first screen filled', () => {
+            const first = new XtreamGuideScheduleCache<string>(() => undefined);
+            expect(keptScheduleCache('p1', 't', first)).toBe(first);
+            first.put('channel-a', 'programmes');
+
+            const second = new XtreamGuideScheduleCache<string>(() => undefined);
+            const used = keptScheduleCache('p1', 't', second);
+
+            expect(used).toBe(first);
+            expect(used.peek('channel-a')).toBe('programmes');
+        });
+
+        it('starts empty for another playlist or other guide sources', () => {
+            const first = new XtreamGuideScheduleCache<string>(() => undefined);
+            keptScheduleCache('p1', 't', first);
+            first.put('channel-a', 'programmes');
+
+            const other = new XtreamGuideScheduleCache<string>(() => undefined);
+            expect(keptScheduleCache('p2', 't', other)).toBe(other);
+            expect(first.peek('channel-a')).toBeUndefined();
+
+            const changed = new XtreamGuideScheduleCache<string>(() => undefined);
+            expect(keptScheduleCache('p2', 'other-sources', changed)).toBe(changed);
+        });
+
+        it('is off with the kill switch', () => {
+            localStorage.setItem('guide-keep-scans', 'off');
+            try {
+                const first = new XtreamGuideScheduleCache<string>(() => undefined);
+                keptScheduleCache('p3', 't', first);
+                const second = new XtreamGuideScheduleCache<string>(() => undefined);
+                expect(keptScheduleCache('p3', 't', second)).toBe(second);
+            } finally {
+                localStorage.removeItem('guide-keep-scans');
+            }
+        });
     });
 });
