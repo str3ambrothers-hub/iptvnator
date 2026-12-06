@@ -93,6 +93,7 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
   with a device-width viewport instead of `tv.js`; `CastService` + `/api/cast/{devices,play,pause,stop}` in `TvShellServer` (multicast lock);
   `phone.js` (Cast button, TV picker, pause/stop; kill switch `phone-cast`); Playwright test `tv-shell/tests/phone-cast.mjs`; workflow builds it
   and publishes the fixed link `.../releases/download/phone-cast-latest/streambros-cast.apk` (together with the TV APK publish).
+- Phone mode sets `html.tv-shell` (and `streambros-phone`) from `phone.js`: that class switches on the StreamBros sign-in (username/password, built-in servers, Xtream only), server backup and the other app-side changes; the TV look/remote code in `tv.js` is not loaded. Corner preview stays off (needs `__tvShell`).
 - Not done: Google Cast (needs Play services + CORS proxy for HLS), position/seek controls, auto-reconnect; nothing tested on a real TV yet.
 - Unknown until tried on the owner's TVs: whether a given Samsung/LG accepts the address and format (live `.ts` and MP4 are the best bets;
   `.mkv` and `.m3u8` depend on the model). The provider must allow a second device on the same login while casting.

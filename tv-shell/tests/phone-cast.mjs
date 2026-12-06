@@ -33,6 +33,7 @@ const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
 await page.addInitScript(() => { window.__msgs = []; window.TvShell = { postMessage: (m) => window.__msgs.push(m) }; });
 await page.goto(base);
 await page.waitForTimeout(1500);
+check(await page.evaluate(() => document.documentElement.classList.contains('tv-shell')), 'StreamBros mode class is on (login, servers)');
 check((await page.evaluate(() => window.__msgs)).some((m) => m.includes('onReady')), 'tells the shell the web app is ready (else it shows a load error)');
 check((await page.locator('#sb-cast-btn').count()) === 0, 'no Cast button before anything plays');
 await page.evaluate(() => { fetch('http://provider.invalid/live/user/pass/123.m3u8').catch(() => {}); });

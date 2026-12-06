@@ -9,6 +9,12 @@
         if (localStorage.getItem('tvshell.off.phone-cast') === '1') return;
     } catch (e) { /* ignore */ }
 
+    // The StreamBros behaviours in the web app (username/password sign-in on the built-in servers, server
+    // backup, big-catalogue handling, guide changes) are all switched on by this class, as in the TV app.
+    // The TV look itself (cursor, remote keys, focus) comes from tv.js, which the phone build does not load.
+    document.documentElement.classList.add('tv-shell');
+    document.documentElement.classList.add('streambros-phone');
+
     var bridge = window.TvShell || null;
     function native(method, arg) {
         try { if (bridge && bridge.postMessage) bridge.postMessage(JSON.stringify(arg === undefined ? [method] : [method, arg])); } catch (e) { /* ignore */ }
