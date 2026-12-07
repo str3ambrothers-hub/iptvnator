@@ -845,7 +845,7 @@ public class NativeLiveActivity extends Activity {
             infoBar.setProgress(0);
             return;
         }
-        infoName.setText((c.id.equals(previewId) ? "▶  " : "") + c.number + "  " + c.name);
+        infoName.setText(c.number + "  " + c.name);
         long now = System.currentTimeMillis() / 1000;
         if (p != null) {
             infoNow.setText(p.title);
