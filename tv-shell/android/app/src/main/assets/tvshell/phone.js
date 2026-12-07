@@ -34,6 +34,12 @@
                 'html.streambros-phone .workspace-body{grid-row:2!important}' +
                 'html.streambros-phone app-workspace-shell-rail{grid-row:3!important}' +
                 'html.streambros-phone app-workspace-shell-rail .app-rail{border-bottom:none!important;border-top:1px solid var(--mat-sys-outline-variant)}' +
+                // The TV app writes the name under every icon; the phone bar does too (it scrolls sideways when
+                // they do not all fit). Settings is no longer pinned over the end of the bar: it covered Advanced search.
+                'html.streambros-phone:not(.rail-labels-off) app-workspace-shell-rail .app-rail{height:auto!important;min-height:58px!important;align-items:stretch!important}' +
+                'html.streambros-phone:not(.rail-labels-off) app-workspace-shell-rail-links .portal-rail-link,html.streambros-phone:not(.rail-labels-off) .rail-footer .rail-shortcut{width:62px!important;height:auto!important;min-height:48px!important;padding:5px 2px!important;flex-direction:column!important;gap:2px!important;box-sizing:border-box!important;flex:0 0 auto!important}' +
+                'html.streambros-phone:not(.rail-labels-off) .rail-label{display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:100%;font-size:10px;line-height:1.1;font-weight:500;text-align:center;word-break:break-word}' +
+                'html.streambros-phone .rail-footer{position:static!important;margin-left:0!important;padding-left:0!important;background:none!important}' +
                 '}' +
                 // The guide's corner picture box stays out of sight until a channel is selected into it.
                 'html.streambros-phone:not(.sb-preview) .epg-guide__preview{visibility:hidden!important}' +
@@ -44,6 +50,9 @@
                 'html.streambros-phone.sb-preview .epg-guide-host.has-preview .epg-guide__head{padding-top:160px!important}' +
                 '@media (orientation:landscape) and (max-height:520px){' +
                 'html.streambros-phone .guide-toolbar{min-height:40px!important;padding:2px 12px!important}' +
+                // The side menu is taller than a landscape phone: tighter items so more of it (Advanced search) shows; it scrolls for the rest.
+                'html.streambros-phone:not(.rail-labels-off) app-workspace-shell-rail-links .portal-rail-link,html.streambros-phone:not(.rail-labels-off) .rail-footer .rail-shortcut{min-height:42px!important;padding:3px 3px!important;gap:1px!important}' +
+                'html.streambros-phone:not(.rail-labels-off) .rail-label{font-size:10px!important}' +
                 // Landscape: the picture sits beside the toolbar instead.
                 'html.streambros-phone .epg-guide__preview{width:224px!important;height:126px!important}' +
                 'html.streambros-phone.sb-preview .epg-guide-host.has-preview .epg-guide__head{padding-top:0!important;padding-right:240px!important;min-height:140px!important}' +
