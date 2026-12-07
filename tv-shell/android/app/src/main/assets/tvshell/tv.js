@@ -2731,7 +2731,7 @@
         }, 1000);
     })();
 
-    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", off until switched on): picking Live TV in the menu
+    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", on unless switched off): picking Live TV in the menu
     // asks the app to open its own screen. The app answers by opening it, or (switch off, no login known yet, "Full guide")
     // by calling liveWeb() below, which makes the click the page would have handled. Kill switch: localStorage['native-live-tv'] = 'off'.
     (function () {
