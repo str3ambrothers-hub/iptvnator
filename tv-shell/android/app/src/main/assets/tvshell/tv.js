@@ -2740,7 +2740,7 @@
         var bypass = false, lastLink = null;
         function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
         document.addEventListener('click', function (e) {
-            if (bypass || document.documentElement.classList.contains('streambros-phone')) return;
+            if (bypass) return;
             var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
             if (!a || !liveHref(a)) return;
             lastLink = a;

@@ -155,7 +155,7 @@ public class NativeLiveActivity extends Activity {
         };
         buildScreen();
         setContentView(root);
-        preview = new PreviewPlayer(this, root, null);
+        preview = new PreviewPlayer(this, root);
         load();
     }
 

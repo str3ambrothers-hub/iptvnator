@@ -752,7 +752,7 @@ public class MainActivity extends Activity {
      * login is known, otherwise the page's own Live TV (the page opens it when told to).
      */
     void openNativeLive() {
-        if (!BuildConfig.PHONE && prefs.nativeLive() && org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
+        if (prefs.nativeLive() && org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
             startActivity(new Intent(this, NativeLiveActivity.class));
             return;
         }
