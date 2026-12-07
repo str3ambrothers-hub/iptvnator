@@ -110,6 +110,11 @@ public final class TvShellServer extends NanoHTTPD {
         return "http://127.0.0.1:" + port + "/";
     }
 
+    /** The embedded web backend (the native Live TV screen reads the guide file through it). */
+    public WebBackend backend() {
+        return backend;
+    }
+
     public int port() {
         return port;
     }

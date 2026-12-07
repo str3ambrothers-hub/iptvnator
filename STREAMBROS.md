@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-06 · latest branch: `fix/tv-check-page` (stacked on `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
+Last updated: 2026-12-07 · latest branch: `feat/fire-native-live-tv` (Fire TV line only; stacked on `fix/tv-check-page` ← `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`, not yet in master)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -22,6 +22,7 @@ Last updated: 2026-12-06 · latest branch: `fix/tv-check-page` (stacked on `fix/
 6. **Plain explanations** that say what is unverified. Never claim something works on a device it was not tried on.
 7. Do not run two publishing builds at the same time.
 8. Every user-visible change gets a note in `.changes/` (see `.changes/README.md`).
+9. **Fire TV and phone work stay on separate branches at all times** (owner, 2026-12-07). The phone app lives on `feat/phone-cast` (and branches stacked on it); Fire TV work branches from the Fire TV line (`fix/tv-check-page` and what is stacked on it) and never includes phone commits. A phone change that the Fire TV app also wants is re-applied on the Fire TV line by hand, not merged across. Before dispatching a build, check `git log` of the branch for commits of the other app.
 
 ## Download links (always the newest build)
 - Windows installer: https://github.com/str3ambrothers-hub/iptvnator/releases/download/streambros-windows-latest/streambros-windows-setup.exe
@@ -79,9 +80,18 @@ Note: `ci.yml` on `master` was already failing before this work (older runs fail
 - **TV check page** (`fix/tv-check-page`): `http://<PC>:43329/tv-check` on the TV shows the browser name, which remote keys reach the page, and what video formats it can play. Samsung (2025 test): movie was an .mkv and the browser said the container is likely unsupported; arrow/OK buttons still did not work on the new build (reason unknown until the check page is read).
 - **Status dot** (`fix/tv-status-dot`): the header source dot stayed grey on a fresh start because only the Sources page ever checked the account; the switcher now checks the active account on start and on return to front.
 
+## Native Live TV (Fire TV app only; `feat/fire-native-live-tv`, started 2026-12-07)
+Owner's request: compete with TiviMate, whose Live TV feels smoother than our web Live TV on a Stick. Reason (reasoned, not measured): a web page redraws every row on every key press; a native list recycles a few rows. Owner chose: first version = categories + channel list with now/next + live picture; the time-grid guide stays web ("Full guide (web)" row); Fire TV app only; a Settings switch (off by default) so the web Live TV stays as the fallback. (It was first built on top of `feat/phone-cast` by mistake and then moved here; the old branch `feat/native-live-tv` is obsolete.)
+- Flow: `tv.js` captures a click on the rail's Live TV link (`/xtreams/<id>/live`) and posts `openNativeLive`; `MainActivity.openNativeLive()` opens `NativeLiveActivity` when `Prefs.nativeLive()` (Settings checkbox, "Native Live TV (beta)") is on and a login is known, otherwise calls `__tvShell.liveWeb()`, which makes the click the page would have handled. "Full guide (web)" sets `NativeLiveActivity.wantWeb`; `MainActivity.onResume` then calls `liveWeb()`. Kill switch `native-live-tv`.
+- Login: nothing new. `WebBackend.xtream()` calls `LiveTv.remember(...)` on every Xtream `get_*` request, so the native screen reuses the page's server, username and password (`Account.toString` never prints the password). Servers: the account's server first, then `ServerPair` (main/backup the page sent); `LiveClient` tries each.
+- Data (in `backend`, unit-tested by `LiveTvTest`): `LiveTv` (parse categories and streams, stream URL `.../live/user/pass/id.m3u8`, search, now/next from the guide-file answer by epg id or by name), `LiveClient` (fetch with failover), `WebBackend.liveGuide` (starts and reads the same guide-file store the web guide uses).
+- Screen (`NativeLiveActivity`, views built in code, plain `ListView`s, no new libraries): categories | channels (logo through the app's `/api/image` route, now title, progress bar) | picture and details. The picture is the existing `PreviewPlayer`, started 0.7 s after the selection rests. OK = full screen in `NativePlayerActivity`; channel up/down there comes back and moves on (`takeZap`). Menu = search. Now/next refreshes every minute, and every 6 s while the guide file is still loading.
+- NOT in version 1 (still in the web Live TV): time-grid guide, "Only with EPG", sports refresh, favorites and hidden categories, kept guide scans. NOT verified on any device: the screen could only be compiled by the CI build; the data layer (`LiveTvTest`) and the page hook (`tests/native-live-switch.mjs`) are tested.
+- Next ideas: favorites (they live in the web database, need a bridge), polish after the owner's first look, a native guide grid if the list is not enough.
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.

@@ -2731,6 +2731,35 @@
         }, 1000);
     })();
 
+    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", off until switched on): picking Live TV in the menu
+    // asks the app to open its own screen. The app answers by opening it, or (switch off, no login known yet, "Full guide")
+    // by calling liveWeb() below, which makes the click the page would have handled. Kill switch: localStorage['native-live-tv'] = 'off'.
+    (function () {
+        if (!isAndroid || killSwitchOff('native-live-tv')) return;
+        var LIVE = /\/xtreams\/[^/]+\/live\/?$/;
+        var bypass = false, lastLink = null;
+        function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
+        document.addEventListener('click', function (e) {
+            if (bypass || document.documentElement.classList.contains('streambros-phone')) return;
+            var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
+            if (!a || !liveHref(a)) return;
+            lastLink = a;
+            e.preventDefault();
+            e.stopPropagation();
+            try { post(JSON.stringify(['openNativeLive'])); } catch (err) { bypass = true; try { a.click(); } finally { bypass = false; } }
+        }, true);
+        api.liveWeb = function () {
+            var a = lastLink && document.contains(lastLink) ? lastLink : null;
+            if (!a) {
+                var links = document.querySelectorAll('.app-rail a');
+                for (var i = 0; i < links.length; i++) if (liveHref(links[i])) { a = links[i]; break; }
+            }
+            if (!a) return;
+            bypass = true;
+            try { a.click(); } finally { bypass = false; }
+        };
+    })();
+
     window.__tvShell = api;
     if (document.body) init();
     else document.addEventListener('DOMContentLoaded', init);

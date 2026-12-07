@@ -99,6 +99,20 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // Native Live TV (Fire TV app only)
+        CheckBox nativeLive = findViewById(R.id.native_live);
+        if (org.tvshell.iptvnator.BuildConfig.PHONE) {
+            nativeLive.setVisibility(View.GONE);
+        } else {
+            nativeLive.setChecked(prefs.nativeLive());
+            nativeLive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    prefs.setNativeLive(isChecked);
+                }
+            });
+        }
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());

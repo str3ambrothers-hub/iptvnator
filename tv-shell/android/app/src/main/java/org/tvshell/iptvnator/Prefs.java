@@ -12,6 +12,7 @@ public class Prefs {
     public static final String KEY_EXTERNAL_PLAYER = "externalPlayerPackage";
     public static final String KEY_SERVER_PORT = "serverPort";
     public static final String KEY_DEBUG = "webDebug";
+    public static final String KEY_NATIVE_LIVE = "nativeLive";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -69,5 +70,14 @@ public class Prefs {
 
     public void setWebDebug(boolean value) {
         prefs.edit().putBoolean(KEY_DEBUG, value).apply();
+    }
+
+    /** Native Live TV screen instead of the web one (Fire TV app; off until switched on in Settings). */
+    public boolean nativeLive() {
+        return prefs.getBoolean(KEY_NATIVE_LIVE, false);
+    }
+
+    public void setNativeLive(boolean value) {
+        prefs.edit().putBoolean(KEY_NATIVE_LIVE, value).apply();
     }
 }
