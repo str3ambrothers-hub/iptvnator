@@ -116,6 +116,10 @@ public class NativeLiveActivity extends Activity {
     /** True: the time grid (satellite-guide style); false: the simple channel list (Settings switch). */
     private boolean gridMode;
     private boolean onlyEpg;
+    /** True: OK starts the corner picture, OK again on the same channel goes full screen; false: the picture starts by itself. */
+    private boolean previewOnOk;
+    /** The channel the corner picture is showing ("" when none). */
+    private String previewId = "";
     private GuideGridView grid;
     /** The channels the picked entry offers (before "Only with EPG"); {@code shown} is what the screen lists. */
     private List<LiveTv.Channel> scope = new ArrayList<LiveTv.Channel>();
@@ -169,6 +173,7 @@ public class NativeLiveActivity extends Activity {
         prefs = new Prefs(this);
         gridMode = prefs.nativeLiveGrid();
         onlyEpg = prefs.liveOnlyEpg();
+        previewOnOk = prefs.livePreviewOnOk();
         account = LiveTv.lastAccount();
         if (account == null) {
             // Nothing has asked the provider yet (the page has not been used): the web screen does it.
@@ -213,6 +218,7 @@ public class NativeLiveActivity extends Activity {
         handler.removeCallbacks(previewRun);
         handler.removeCallbacks(guideRun);
         if (preview != null) preview.stop();
+        previewId = "";
         super.onPause();
     }
 
@@ -316,7 +322,7 @@ public class NativeLiveActivity extends Activity {
             });
             channelList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
                 @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                    openFullScreen(position);
+                    onOk(position);
                 }
             });
         }
@@ -361,7 +367,7 @@ public class NativeLiveActivity extends Activity {
         right.addView(infoDesc);
         TextView hint = text(12, DIM, false);
         hint.setPadding(0, dp(12), 0, 0);
-        hint.setText("OK: full screen   •   Menu: search   •   Back: close");
+        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Menu: search   •   Back: close" : "OK: full screen   •   Menu: search   •   Back: close");
         right.addView(hint);
         content.addView(right, new LinearLayout.LayoutParams(dp(380), ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -403,7 +409,7 @@ public class NativeLiveActivity extends Activity {
         info.addView(infoNext);
         TextView hint = text(11, DIM, false);
         hint.setPadding(0, dp(4), 0, 0);
-        hint.setText("OK: full screen   •   Menu: search   •   Back: categories");
+        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Menu: search   •   Back: categories" : "OK: full screen   •   Menu: search   •   Back: categories");
         info.addView(hint);
         top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         slot = new FrameLayout(this);
@@ -649,6 +655,8 @@ public class NativeLiveActivity extends Activity {
 
     private void schedulePreview() {
         handler.removeCallbacks(previewRun);
+        // Picture on OK: moving around starts nothing (a picture that is already playing stays until OK is pressed on another channel).
+        if (previewOnOk) return;
         if (channelAt(selectedIndex()) == null) {
             if (preview != null) preview.stop();
             return;
@@ -657,12 +665,28 @@ public class NativeLiveActivity extends Activity {
     }
 
     private void startPreview() {
+        startPreviewFor(channelAt(selectedIndex()));
+    }
+
+    private void startPreviewFor(LiveTv.Channel c) {
         if (destroyed || preview == null) return;
-        LiveTv.Channel c = channelAt(selectedIndex());
         if (c == null || slot.getWidth() < 16) return;
         int[] at = new int[2];
         slot.getLocationInWindow(at);
+        previewId = c.id;
         preview.start(streamFor(c), at[0], at[1], slot.getWidth(), slot.getHeight());
+        if (gridMode && grid != null) gridSelected(selectedIndex(), grid.selectedProgramme());
+    }
+
+    /** OK on a channel: the first OK shows it in the corner, OK again on that channel opens it full screen. */
+    private void onOk(int position) {
+        LiveTv.Channel c = channelAt(position);
+        if (c == null) return;
+        if (!previewOnOk || c.id.equals(previewId)) {
+            openFullScreen(position);
+            return;
+        }
+        startPreviewFor(c);
     }
 
     private void openFullScreen(int position) {
@@ -670,6 +694,7 @@ public class NativeLiveActivity extends Activity {
         if (c == null) return;
         handler.removeCallbacks(previewRun);
         if (preview != null) preview.stop();
+        previewId = "";
         fullScreenIndex = position;
         startActivity(NativePlayerActivity.intent(this, streamFor(c), c.name));
     }
@@ -805,7 +830,7 @@ public class NativeLiveActivity extends Activity {
         @Override public List<LiveTv.Programme> programmes(LiveTv.Channel channel) { return schedules.get(channel.id); }
         @Override public Bitmap logo(LiveTv.Channel channel) { return gridLogo(channel.icon); }
         @Override public void onSelected(int row, LiveTv.Programme programme) { gridSelected(row, programme); }
-        @Override public void onOpen(int row) { openFullScreen(row); }
+        @Override public void onOpen(int row) { onOk(row); }
         @Override public void onRowsShown(int first, int last) { loadRows(first, last); }
     };
 
@@ -820,7 +845,7 @@ public class NativeLiveActivity extends Activity {
             infoBar.setProgress(0);
             return;
         }
-        infoName.setText(c.number + "  " + c.name);
+        infoName.setText((c.id.equals(previewId) ? "▶  " : "") + c.number + "  " + c.name);
         long now = System.currentTimeMillis() / 1000;
         if (p != null) {
             infoNow.setText(p.title);

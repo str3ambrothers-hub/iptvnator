@@ -15,6 +15,7 @@ public class Prefs {
     public static final String KEY_NATIVE_LIVE = "nativeLive";
     public static final String KEY_NATIVE_LIVE_GRID = "nativeLiveGrid";
     public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
+    public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -90,6 +91,15 @@ public class Prefs {
 
     public void setNativeLiveGrid(boolean value) {
         prefs.edit().putBoolean(KEY_NATIVE_LIVE_GRID, value).apply();
+    }
+
+    /** Native Live TV: the corner picture starts on the first OK and the second OK goes full screen (off: it starts by itself). */
+    public boolean livePreviewOnOk() {
+        return prefs.getBoolean(KEY_LIVE_PREVIEW_ON_OK, true);
+    }
+
+    public void setLivePreviewOnOk(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_PREVIEW_ON_OK, value).apply();
     }
 
     /** "Only with EPG" in the native Live TV screen (off by default: every channel is listed). */

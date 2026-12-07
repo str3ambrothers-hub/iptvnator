@@ -118,6 +118,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox previewOk = findViewById(R.id.native_live_preview_ok);
+        previewOk.setChecked(prefs.livePreviewOnOk());
+        previewOk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLivePreviewOnOk(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());
