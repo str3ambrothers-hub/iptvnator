@@ -27,6 +27,10 @@
                 'html.streambros-phone .epg-guide__keys{display:none!important}' +
                 // tv.js draws a remote-control focus ring on whatever it focuses first; on a touch screen that is just noise.
                 'html.streambros-phone .tv-focus{outline:none!important;box-shadow:none!important}' +
+                // Touch pop-up tooltips sit on top of the menu bar and catch the next swipe; the names are written under the icons anyway.
+                'html.streambros-phone .mat-mdc-tooltip-surface,html.streambros-phone mat-tooltip-component,html.streambros-phone .mat-mdc-tooltip-panel{display:none!important;pointer-events:none!important}' +
+                // Menu links are draggable by default; a swipe that starts on one must scroll the menu instead.
+                'html.streambros-phone .app-rail a,html.streambros-phone .app-rail button{-webkit-user-drag:none!important;-webkit-touch-callout:none!important;-webkit-user-select:none!important;user-select:none!important}' +
                 // Portrait: the section bar (Live TV, Movies, ...) goes to the bottom, where the thumb is.
                 '@media (max-width:640px){' +
                 'html.streambros-phone .workspace-shell{grid-template-rows:56px minmax(0,1fr) auto auto!important}' +
