@@ -66,6 +66,69 @@
         }
     } catch (e) { /* ignore */ }
 
+    // Menu bar scrolling: the browser's own swipe handling only worked on the bar's thin edge on real phones
+    // (items under the finger swallowed it), so the bar scrolls by our own drag handling instead, from anywhere on it.
+    // Bottom bar in portrait scrolls sideways, side menu in landscape scrolls up and down; a tap still opens the item.
+    // Kill switch: localStorage 'tvshell.off.phone-layout' = '1' (also turns off the layout above).
+    try {
+        if (localStorage.getItem('tvshell.off.phone-layout') !== '1') {
+            var ts = document.createElement('style');
+            ts.setAttribute('data-phone-rail-touch', '');
+            ts.textContent = 'html.streambros-phone .app-rail,html.streambros-phone .app-rail *{touch-action:none!important}';
+            (document.head || document.documentElement).appendChild(ts);
+            var drag = null, lastDragAt = 0, fling = 0;
+            var railAxis = function (rail) {
+                // A wide, short bar (portrait, at the bottom) scrolls sideways; a tall, narrow one (landscape, at the side) up and down.
+                if (rail.clientWidth > rail.clientHeight) return rail.scrollWidth > rail.clientWidth + 2 ? 'x' : null;
+                return rail.scrollHeight > rail.clientHeight + 2 ? 'y' : null;
+            };
+            document.addEventListener('touchstart', function (e) {
+                if (fling) { cancelAnimationFrame(fling); fling = 0; }
+                var rail = e.target && e.target.closest ? e.target.closest('.app-rail') : null;
+                if (!rail || e.touches.length !== 1) { drag = null; return; }
+                var axis = railAxis(rail);
+                if (!axis) { drag = null; return; }
+                var t = e.touches[0];
+                drag = { rail: rail, axis: axis, x: t.clientX, y: t.clientY, start: axis === 'x' ? rail.scrollLeft : rail.scrollTop, moved: false, v: 0, lastPos: axis === 'x' ? t.clientX : t.clientY, lastT: Date.now() };
+            }, { capture: true, passive: true });
+            document.addEventListener('touchmove', function (e) {
+                if (!drag) return;
+                var t = e.touches[0];
+                var pos = drag.axis === 'x' ? t.clientX : t.clientY;
+                var delta = pos - (drag.axis === 'x' ? drag.x : drag.y);
+                if (!drag.moved && Math.abs(delta) < 8) return;
+                drag.moved = true;
+                if (drag.axis === 'x') drag.rail.scrollLeft = drag.start - delta; else drag.rail.scrollTop = drag.start - delta;
+                var now = Date.now();
+                if (now > drag.lastT) drag.v = (pos - drag.lastPos) / (now - drag.lastT);
+                drag.lastPos = pos; drag.lastT = now;
+                if (e.cancelable) e.preventDefault();
+            }, { capture: true, passive: false });
+            var endDrag = function () {
+                var d = drag; drag = null;
+                if (!d || !d.moved) return;
+                lastDragAt = Date.now();
+                var v = d.v * 16; // px per frame, then it slows down
+                if (Date.now() - d.lastT > 80) return; // finger rested before lifting: no fling
+                var step = function () {
+                    v *= 0.95;
+                    if (Math.abs(v) < 0.5) { fling = 0; return; }
+                    if (d.axis === 'x') d.rail.scrollLeft -= v; else d.rail.scrollTop -= v;
+                    fling = requestAnimationFrame(step);
+                };
+                fling = requestAnimationFrame(step);
+            };
+            document.addEventListener('touchend', endDrag, { capture: true, passive: true });
+            document.addEventListener('touchcancel', endDrag, { capture: true, passive: true });
+            // A drag that ends on an item must not also open it.
+            document.addEventListener('click', function (e) {
+                if (Date.now() - lastDragAt < 350 && e.target && e.target.closest && e.target.closest('.app-rail')) {
+                    e.preventDefault(); e.stopPropagation();
+                }
+            }, true);
+        }
+    } catch (e) { /* ignore */ }
+
     // Corner preview: the box is only shown while a channel plays in it, with a Close button beside it
     // (the picture itself is drawn by the app over the page, so a button on top of it would be hidden).
     var closeBtn = null;
