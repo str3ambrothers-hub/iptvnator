@@ -41,6 +41,7 @@
     <string name="player_system_chooser">Ask every time (system chooser)</string>
     <string name="setting_advanced">Advanced</string>
     <string name="setting_native_live">Native Live TV (beta): a faster Live TV screen. Off = the web version</string>
+    <string name="setting_native_live_grid">Native Live TV: programme grid with the next hours (like a satellite guide). Off = a simple channel list</string>
     <string name="setting_web_debug">Allow remote debugging of the web view (chrome://inspect over ADB)</string>
     <string name="reset_title">Erase StreamBros data</string>
     <string name="reset_message">Playlists, portals, favourites and settings of the web app will be deleted from this device.</string>

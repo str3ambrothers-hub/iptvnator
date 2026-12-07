@@ -3,10 +3,12 @@ package org.tvshell.iptvnator.backend;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Data for the native Live TV screen (Fire TV app): the provider's live categories and channels, the
@@ -246,6 +248,115 @@ public final class LiveTv {
         }
         if (now == null && next == null) return null;
         return new NowNext(now, next);
+    }
+
+
+    // -------------------------------------------------------------- programme grid
+
+    /** The grid shows 12 hours from the start of the current hour (as the web guide does). */
+    public static final long WINDOW_SEC = 12L * 3600L;
+
+    /** Start of the current hour in the viewer's time zone ({@code utcOffsetSec}), as seconds since 1970. */
+    public static long windowStart(long nowSec, long utcOffsetSec) {
+        long local = nowSec + utcOffsetSec;
+        return local - Math.floorMod(local, 3600L) - utcOffsetSec;
+    }
+
+    /** Every kept programme of each channel in the guide file's answer, oldest first, by stream id. Channels without any are left out. */
+    @SuppressWarnings("unchecked")
+    public static Map<String, List<Programme>> schedules(List<Channel> channels, Map<String, Object> guideAnswer) {
+        Map<String, List<Programme>> out = new HashMap<String, List<Programme>>();
+        if (guideAnswer == null) return out;
+        Object byId = unwrap(guideAnswer.get("channels"));
+        Object byName = unwrap(guideAnswer.get("byName"));
+        for (Channel c : channels) {
+            Object list = null;
+            if (byId instanceof Map && !c.epgId.isEmpty()) list = ((Map<String, Object>) byId).get(c.epgId);
+            if (list == null && byName instanceof Map) list = ((Map<String, Object>) byName).get(c.name);
+            if (!(list instanceof List)) continue;
+            List<Programme> p = programmes((List<Object>) list);
+            if (!p.isEmpty()) out.put(c.id, p);
+        }
+        return out;
+    }
+
+    /** The programme on at {@code t}, else the first one starting after it, else the last one; -1 for an empty list. */
+    public static int indexAt(List<Programme> list, long t) {
+        if (list == null || list.isEmpty()) return -1;
+        for (int i = 0; i < list.size(); i++) {
+            Programme p = list.get(i);
+            if (p.startSec <= t && t < p.stopSec) return i;
+            if (p.startSec > t) return i;
+        }
+        return list.size() - 1;
+    }
+
+    /** The first programme that is still showing at or after the window start (earlier ones are not drawn). */
+    public static int firstInWindow(List<Programme> list, long windowStartSec) {
+        if (list == null) return -1;
+        for (int i = 0; i < list.size(); i++) if (list.get(i).stopSec > windowStartSec) return i;
+        return -1;
+    }
+
+    /** Where the left edge of the view must be so that [progStart, progStop) can be seen (a long one is lined up at its start). */
+    public static long ensureVisible(long viewStart, long spanSec, long progStart, long progStop, long windowStart, long windowEnd) {
+        long v = viewStart;
+        if (progStart < v) v = progStart;
+        else if (progStop > v + spanSec) v = progStop - spanSec;
+        if (progStart < v) v = progStart; // a block longer than the view: its start at the left edge
+        return clampView(v, spanSec, windowStart, windowEnd);
+    }
+
+    public static long clampView(long viewStart, long spanSec, long windowStart, long windowEnd) {
+        long max = Math.max(windowStart, windowEnd - spanSec);
+        return Math.max(windowStart, Math.min(max, viewStart));
+    }
+
+    /** A category counts as having no guide (sports, for example) when fewer than half of its channels have programmes. */
+    public static boolean isSparse(int covered, int total) {
+        return total > 0 && covered * 2 < total;
+    }
+
+    /**
+     * "Only with EPG": channels that have programmes. Once the guide has been read, a category where most channels have none is
+     * shown whole instead (otherwise it would be nearly empty); until then only the channels already known to have one are shown.
+     */
+    public static List<Channel> onlyWithGuide(List<Channel> channels, Set<String> covered, boolean guideRead) {
+        List<Channel> out = new ArrayList<Channel>();
+        for (Channel c : channels) if (covered.contains(c.id)) out.add(c);
+        if (guideRead && isSparse(out.size(), channels.size())) return channels;
+        return out;
+    }
+
+    /** {@code all} with the names and logos of the channels in {@code fresh} brought up to date (same order, same ids). */
+    public static List<Channel> withNames(List<Channel> all, List<Channel> fresh) {
+        Map<String, Channel> byId = new HashMap<String, Channel>();
+        for (Channel c : fresh) byId.put(c.id, c);
+        List<Channel> out = new ArrayList<Channel>(all.size());
+        for (Channel c : all) {
+            Channel f = byId.get(c.id);
+            out.add(f == null ? c : new Channel(c.id, c.number, f.name, f.icon.isEmpty() ? c.icon : f.icon, c.categoryId, c.epgId));
+        }
+        return out;
+    }
+
+    /** True when any channel's name or logo differs in {@code fresh} (so a refresh that changed nothing is skipped). */
+    public static boolean namesDiffer(List<Channel> all, List<Channel> fresh) {
+        Map<String, Channel> byId = new HashMap<String, Channel>();
+        for (Channel c : all) byId.put(c.id, c);
+        for (Channel f : fresh) {
+            Channel c = byId.get(f.id);
+            if (c != null && !c.name.equals(f.name)) return true;
+        }
+        return false;
+    }
+
+    /** The ids of the channels flagged in {@code flags} (aligned with {@code channels}). */
+    public static Set<String> idsWhere(List<Channel> channels, boolean[] flags) {
+        Set<String> out = new HashSet<String>();
+        if (flags == null) return out;
+        for (int i = 0; i < channels.size() && i < flags.length; i++) if (flags[i]) out.add(channels.get(i).id);
+        return out;
     }
 
     // ------------------------------------------------------------------- helpers

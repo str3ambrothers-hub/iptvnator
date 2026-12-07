@@ -212,4 +212,22 @@ public final class XmltvGuideStore {
         }
         return out;
     }
+
+    /**
+     * Which playlist channels have kept programmes: entry i is true when {@code ids[i]} (skipped when empty) or {@code names[i]}
+     * matches a kept guide channel. Null while the guide file has not been read yet. No programme text is copied.
+     */
+    public boolean[] coverage(List<String> ids, List<String> names) {
+        XmltvGuide.Snapshot current;
+        synchronized (lock) {
+            current = snapshot;
+        }
+        if (current == null) return null;
+        boolean[] out = new boolean[names.size()];
+        for (int i = 0; i < out.length; i++) {
+            String id = i < ids.size() ? ids.get(i) : "";
+            out[i] = (id != null && !id.isEmpty() && current.has(id)) || current.hasName(names.get(i));
+        }
+        return out;
+    }
 }

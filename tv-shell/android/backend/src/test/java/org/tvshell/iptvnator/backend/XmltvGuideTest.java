@@ -100,4 +100,14 @@ public class XmltvGuideTest {
         }
         assertTrue("an unknown copy is refused", refused);
     }
+
+    public void testHasNameMatchesAGuideChannelByDisplayName() throws Exception {
+        String xml = "<tv><channel id=\"ESPN.us\"><display-name>ESPN</display-name></channel>"
+            + "<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"ESPN.us\"><title>Game</title></programme>"
+            + "<channel id=\"Empty.us\"><display-name>Empty Channel</display-name></channel></tv>";
+        XmltvGuide.Snapshot snapshot = parse(xml, T, T + 3_600_000L, 1 << 20);
+        assertTrue("by name", snapshot.hasName("ESPN"));
+        assertTrue("a guide channel with no kept programme does not count", !snapshot.hasName("Empty Channel"));
+        assertTrue("unknown", !snapshot.hasName("Some Other Channel"));
+    }
 }

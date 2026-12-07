@@ -105,4 +105,99 @@ public class LiveTvTest {
         }
         assertTrue("every server failing throws", failed);
     }
+
+    // ---------------------------------------------------------------- programme grid
+
+    private static Map<String, Object> answerWith(String channelsJson, String byNameJson) {
+        Map<String, Object> answer = new java.util.LinkedHashMap<String, Object>();
+        if (channelsJson != null) answer.put("channels", new Json.Raw(channelsJson));
+        if (byNameJson != null) answer.put("byName", new Json.Raw(byNameJson));
+        return answer;
+    }
+
+    public void testSchedulesKeepEveryProgrammeOldestFirst() {
+        List<LiveTv.Channel> all = LiveTv.parseChannels(STREAMS);
+        Map<String, List<LiveTv.Programme>> out = LiveTv.schedules(all,
+            answerWith("{\"one.example\":[[1500,2000,\"Later\",\"\"],[500,1200,\"Now Show\",\"About it\"],[100,500,\"Earlier\",\"\"]]}",
+                "{\"News Now\":[[900,1100,\"Headlines\",\"\"]]}"));
+        assertEquals("three programmes by id", 3, Integer.valueOf(out.get("101").size()));
+        assertEquals("sorted", "Earlier", out.get("101").get(0).title);
+        assertEquals("sorted last", "Later", out.get("101").get(2).title);
+        assertEquals("by name", "Headlines", out.get("102").get(0).title);
+        assertTrue("channel without any is absent", !out.containsKey("103"));
+        assertEquals("no answer", 0, Integer.valueOf(LiveTv.schedules(all, null).size()));
+    }
+
+    public void testWindowStartsAtTheCurrentHourInTheViewersZone() {
+        long now = 1700000000L + 1500; // some moment
+        long utc = LiveTv.windowStart(now, 0);
+        assertEquals("on the hour (UTC)", 0L, Long.valueOf(utc % 3600));
+        assertTrue("not after now", utc <= now);
+        assertTrue("less than an hour back", now - utc < 3600);
+        long india = LiveTv.windowStart(now, 5 * 3600 + 1800); // UTC+5:30
+        assertEquals("on a local hour in a half-hour zone", 0L, Long.valueOf((india + 5 * 3600 + 1800) % 3600));
+        assertTrue("less than an hour back there too", now - india < 3600 && india <= now);
+    }
+
+    public void testIndexAtFindsWhatIsOnOrWhatComesNext() {
+        List<LiveTv.Programme> list = LiveTv.programmes(new ArrayList<Object>(Arrays.<Object>asList(
+            Arrays.<Object>asList(100L, 200L, "A", ""), Arrays.<Object>asList(200L, 300L, "B", ""), Arrays.<Object>asList(400L, 500L, "C", ""))));
+        assertEquals("inside", 1, Integer.valueOf(LiveTv.indexAt(list, 250)));
+        assertEquals("boundary belongs to the next", 1, Integer.valueOf(LiveTv.indexAt(list, 200)));
+        assertEquals("gap gives the next one", 2, Integer.valueOf(LiveTv.indexAt(list, 350)));
+        assertEquals("after the last gives the last", 2, Integer.valueOf(LiveTv.indexAt(list, 900)));
+        assertEquals("before the first gives the first", 0, Integer.valueOf(LiveTv.indexAt(list, 10)));
+        assertEquals("empty", -1, Integer.valueOf(LiveTv.indexAt(new ArrayList<LiveTv.Programme>(), 10)));
+        assertEquals("first in window skips finished ones", 1, Integer.valueOf(LiveTv.firstInWindow(list, 200)));
+        assertEquals("nothing left", -1, Integer.valueOf(LiveTv.firstInWindow(list, 500)));
+    }
+
+    public void testViewScrollsOnlyAsFarAsNeeded() {
+        long win = 10000, end = win + LiveTv.WINDOW_SEC, span = 9000;
+        assertEquals("already visible: no move", 10000L, Long.valueOf(LiveTv.ensureVisible(10000, span, 11000, 12000, win, end)));
+        assertEquals("block past the right edge: its end lines up with the right edge", 11500L, Long.valueOf(LiveTv.ensureVisible(10000, span, 18000, 20500, win, end)));
+        assertEquals("block before the left edge: its start lines up with the left edge", 10500L, Long.valueOf(LiveTv.ensureVisible(12000, span, 10500, 11000, win, end)));
+        assertEquals("block longer than the view: start at the left edge", 12000L, Long.valueOf(LiveTv.ensureVisible(10000, span, 12000, 25000, win, end)));
+        assertEquals("never before the window", 10000L, Long.valueOf(LiveTv.clampView(5000, span, win, end)));
+        assertEquals("never past the window end", end - span, Long.valueOf(LiveTv.clampView(end, span, win, end)));
+    }
+
+    public void testOnlyWithGuideShowsSparseCategoriesWhole() {
+        List<LiveTv.Channel> all = LiveTv.parseChannels(STREAMS); // 101, 102, 103
+        java.util.Set<String> one = new java.util.HashSet<String>(Arrays.asList("101"));
+        assertEquals("guide not read yet: only the known ones", 1, Integer.valueOf(LiveTv.onlyWithGuide(all, one, false).size()));
+        assertEquals("nothing known yet: nothing", 0, Integer.valueOf(LiveTv.onlyWithGuide(all, new java.util.HashSet<String>(), false).size()));
+        assertEquals("read, most have none (sports): every channel", 3, Integer.valueOf(LiveTv.onlyWithGuide(all, one, true).size()));
+        java.util.Set<String> two = new java.util.HashSet<String>(Arrays.asList("101", "102"));
+        assertEquals("read, most have one: only those", 2, Integer.valueOf(LiveTv.onlyWithGuide(all, two, true).size()));
+        assertTrue("exactly half is not sparse", !LiveTv.isSparse(2, 4));
+        assertTrue("under half is", LiveTv.isSparse(1, 4));
+    }
+
+    public void testFreshNamesReplaceOldOnesInPlace() {
+        List<LiveTv.Channel> all = LiveTv.parseChannels(STREAMS);
+        List<LiveTv.Channel> fresh = LiveTv.parseChannels("[{\"name\":\"Sports One: Team A v Team B\",\"stream_id\":101,\"category_id\":\"5\"}]");
+        assertTrue("a changed name is noticed", LiveTv.namesDiffer(all, fresh));
+        assertTrue("the same names are not", !LiveTv.namesDiffer(all, all));
+        List<LiveTv.Channel> out = LiveTv.withNames(all, fresh);
+        assertEquals("same size", 3, Integer.valueOf(out.size()));
+        assertEquals("new name", "Sports One: Team A v Team B", out.get(0).name);
+        assertEquals("number kept", 1, Integer.valueOf(out.get(0).number));
+        assertEquals("epg id kept", "one.example", out.get(0).epgId);
+        assertEquals("logo kept when the answer has none", "http://img.example/1.png", out.get(0).icon);
+        assertEquals("others untouched", "News Now", out.get(1).name);
+    }
+
+    public void testClientAsksForOneCategory() throws Exception {
+        WebBackendTest.FakeFetcher fetcher = new WebBackendTest.FakeFetcher();
+        fetcher.answers.put("http://main.example:8080/player_api.php?username=u&password=p&action=get_live_streams&category_id=5", STREAMS);
+        LiveClient client = new LiveClient(fetcher);
+        LiveTv.Account account = new LiveTv.Account("http://main.example:8080", "u", "p", null);
+        assertEquals("answered", 3, Integer.valueOf(client.channels(account, Arrays.asList("http://main.example:8080"), "5").size()));
+    }
+
+    public void testCoverageByIdAndByName() throws Exception {
+        XmltvGuideStore store = new XmltvGuideStore(new WebBackendTest.FakeFetcher());
+        assertTrue("not read yet is null", store.coverage(Arrays.asList("a"), Arrays.asList("A")) == null);
+    }
 }

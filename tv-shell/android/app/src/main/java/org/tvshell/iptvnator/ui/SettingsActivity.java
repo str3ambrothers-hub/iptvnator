@@ -109,6 +109,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox nativeLiveGrid = findViewById(R.id.native_live_grid);
+        nativeLiveGrid.setChecked(prefs.nativeLiveGrid());
+        nativeLiveGrid.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setNativeLiveGrid(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());

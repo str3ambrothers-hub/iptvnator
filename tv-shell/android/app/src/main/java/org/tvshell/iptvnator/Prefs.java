@@ -13,6 +13,8 @@ public class Prefs {
     public static final String KEY_SERVER_PORT = "serverPort";
     public static final String KEY_DEBUG = "webDebug";
     public static final String KEY_NATIVE_LIVE = "nativeLive";
+    public static final String KEY_NATIVE_LIVE_GRID = "nativeLiveGrid";
+    public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -79,5 +81,23 @@ public class Prefs {
 
     public void setNativeLive(boolean value) {
         prefs.edit().putBoolean(KEY_NATIVE_LIVE, value).apply();
+    }
+
+    /** The native Live TV screen shows the time grid (on) or the simple channel list (off). */
+    public boolean nativeLiveGrid() {
+        return prefs.getBoolean(KEY_NATIVE_LIVE_GRID, true);
+    }
+
+    public void setNativeLiveGrid(boolean value) {
+        prefs.edit().putBoolean(KEY_NATIVE_LIVE_GRID, value).apply();
+    }
+
+    /** "Only with EPG" in the native Live TV screen (off by default: every channel is listed). */
+    public boolean liveOnlyEpg() {
+        return prefs.getBoolean(KEY_LIVE_ONLY_EPG, false);
+    }
+
+    public void setLiveOnlyEpg(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_ONLY_EPG, value).apply();
     }
 }

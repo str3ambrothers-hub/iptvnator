@@ -53,6 +53,12 @@ public final class XmltvGuide {
             return channels.containsKey(key(channelId));
         }
 
+        /** True when a kept guide channel matches this playlist channel name (the same matching writeByName uses). */
+        public boolean hasName(String name) {
+            String id = nameIndex.get(normName(name));
+            return id != null && channels.containsKey(key(id));
+        }
+
         /** Appends {@code "id":[...]} entries for the ids that were kept, comma separated. */
         public void write(List<String> ids, StringBuilder out) {
             boolean first = true;

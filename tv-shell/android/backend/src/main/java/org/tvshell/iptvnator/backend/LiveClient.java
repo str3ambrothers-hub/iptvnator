@@ -25,14 +25,19 @@ public final class LiveClient {
 
     /** {@code servers} in the order to try them (the account's own server first, then the backup). */
     public List<LiveTv.Category> categories(LiveTv.Account account, List<String> servers) throws ProviderException {
-        return LiveTv.parseCategories(call(account, servers, "get_live_categories"));
+        return LiveTv.parseCategories(call(account, servers, "get_live_categories", null));
     }
 
     public List<LiveTv.Channel> channels(LiveTv.Account account, List<String> servers) throws ProviderException {
-        return LiveTv.parseChannels(call(account, servers, "get_live_streams"));
+        return LiveTv.parseChannels(call(account, servers, "get_live_streams", null));
     }
 
-    private String call(LiveTv.Account account, List<String> servers, String action) throws ProviderException {
+    /** Just one category's channels (the sports refresh re-reads a category that has no guide to keep its names current). */
+    public List<LiveTv.Channel> channels(LiveTv.Account account, List<String> servers, String categoryId) throws ProviderException {
+        return LiveTv.parseChannels(call(account, servers, "get_live_streams", categoryId));
+    }
+
+    private String call(LiveTv.Account account, List<String> servers, String action, String categoryId) throws ProviderException {
         ProviderException last = null;
         for (String server : servers) {
             if (server == null || server.trim().isEmpty()) continue;
@@ -41,6 +46,7 @@ public final class LiveClient {
                 params.put("username", account.username);
                 params.put("password", account.password);
                 params.put("action", action);
+                if (categoryId != null && !categoryId.isEmpty()) params.put("category_id", categoryId);
                 Map<String, String> headers = new LinkedHashMap<String, String>();
                 if (account.userAgent != null) headers.put("User-Agent", account.userAgent);
                 String url = PortalUrls.withQuery(PortalUrls.xtreamApiUrl(PortalUrls.normalizeXtreamServerUrl(server)), params);

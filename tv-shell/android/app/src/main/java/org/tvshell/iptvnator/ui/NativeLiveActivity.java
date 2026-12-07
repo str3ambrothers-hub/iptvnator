@@ -29,6 +29,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.tvshell.iptvnator.Prefs;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.HttpFetcher;
 import org.tvshell.iptvnator.backend.LiveClient;
@@ -44,9 +45,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -75,7 +78,8 @@ public class NativeLiveActivity extends Activity {
     private static final int ACCENT = 0xFF7CC4FF;
     private static final int TEXT = 0xFFF5F5F7;
     private static final int DIM = 0xFF9AA7BD;
-    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_WEB = 3;
+    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_WEB = 3, KIND_EPG = 4;
+    private static final long TEN_MINUTES_MS = 10 * 60 * 1000L;
     private static final int GUIDE_BATCH = 600;
     private static final long PREVIEW_DWELL_MS = 700;
 
@@ -108,6 +112,29 @@ public class NativeLiveActivity extends Activity {
     private boolean failed;
     private int guideTries;
     private int fullScreenIndex = -1;
+    private Prefs prefs;
+    /** True: the time grid (satellite-guide style); false: the simple channel list (Settings switch). */
+    private boolean gridMode;
+    private boolean onlyEpg;
+    private GuideGridView grid;
+    /** The channels the picked entry offers (before "Only with EPG"); {@code shown} is what the screen lists. */
+    private List<LiveTv.Channel> scope = new ArrayList<LiveTv.Channel>();
+    private final Map<String, List<LiveTv.Programme>> schedules = new HashMap<String, List<LiveTv.Programme>>();
+    private final Map<String, Long> fetchedAt = new HashMap<String, Long>();
+    private final Set<String> covered = new HashSet<String>();
+    private final Set<String> logoBusy = new HashSet<String>();
+    private boolean guideRead;
+    private boolean loadingRows;
+    private boolean loadAgain;
+    private boolean coverageBusy;
+    private boolean sparseBusy;
+    private int rowsFirst;
+    private int rowsLast;
+    private long allLoadedAt;
+    private long sparseAt;
+    private long coverageAt;
+    private String lastSelectedId = "";
+    private int allIndex = 1;
 
     private FrameLayout root;
     private ListView categoryList;
@@ -139,6 +166,9 @@ public class NativeLiveActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        prefs = new Prefs(this);
+        gridMode = prefs.nativeLiveGrid();
+        onlyEpg = prefs.liveOnlyEpg();
         account = LiveTv.lastAccount();
         if (account == null) {
             // Nothing has asked the provider yet (the page has not been used): the web screen does it.
@@ -168,7 +198,7 @@ public class NativeLiveActivity extends Activity {
         if (zap != 0 && fullScreenIndex >= 0 && !shown.isEmpty()) {
             // Channel up/down in the full-screen player: move on here and open the next channel.
             int next = Math.max(0, Math.min(shown.size() - 1, fullScreenIndex + zap));
-            channelList.setSelection(next);
+            moveToIndex(next);
             openFullScreen(next);
             return;
         }
@@ -241,17 +271,64 @@ public class NativeLiveActivity extends Activity {
         categoryList = list(PANEL);
         categoryAdapter = new CategoryAdapter();
         categoryList.setAdapter(categoryAdapter);
-        content.addView(categoryList, new LinearLayout.LayoutParams(dp(240), ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(categoryList, new LinearLayout.LayoutParams(dp(gridMode ? 220 : 240), ViewGroup.LayoutParams.MATCH_PARENT));
 
+        status = text(18, DIM, false);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(dp(24), dp(24), dp(24), dp(24));
+        status.setText("Loading channels…");
+
+        if (gridMode) buildGridPane(content);
+        else buildListPane(content);
+
+        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        categoryList.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                Entry e = entries.get(position);
+                // Not again for the row that is already showing (re-laying out the list reports it as selected once more).
+                if ((e.kind == KIND_ALL || e.kind == KIND_CATEGORY) && !(position == activeEntry && searchText.isEmpty())) chooseEntry(position);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        categoryList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                Entry e = entries.get(position);
+                if (e.kind == KIND_SEARCH) askSearch();
+                else if (e.kind == KIND_WEB) {
+                    wantWeb = true;
+                    finish();
+                } else if (e.kind == KIND_EPG) {
+                    toggleOnlyEpg();
+                } else {
+                    chooseEntry(position);
+                    focusResults();
+                }
+            }
+        });
+        if (!gridMode) {
+            channelList.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                    showInfo(position);
+                    schedulePreview();
+                }
+                @Override public void onNothingSelected(AdapterView<?> parent) { }
+            });
+            channelList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+                @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                    openFullScreen(position);
+                }
+            });
+        }
+    }
+
+    /** The simple version: a channel list in the middle, the picture and details on the right. */
+    private void buildListPane(LinearLayout content) {
         FrameLayout middle = new FrameLayout(this);
         channelList = list(BG);
         channelAdapter = new ChannelAdapter();
         channelList.setAdapter(channelAdapter);
         middle.addView(channelList, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        status = text(18, DIM, false);
-        status.setGravity(Gravity.CENTER);
-        status.setPadding(dp(24), dp(24), dp(24), dp(24));
-        status.setText("Loading channels…");
         middle.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         content.addView(middle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
@@ -287,42 +364,62 @@ public class NativeLiveActivity extends Activity {
         hint.setText("OK: full screen   •   Menu: search   •   Back: close");
         right.addView(hint);
         content.addView(right, new LinearLayout.LayoutParams(dp(380), ViewGroup.LayoutParams.MATCH_PARENT));
+    }
 
-        root.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    /** The satellite-guide version: the picture and details on top, the time grid below. */
+    private void buildGridPane(LinearLayout content) {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
 
-        categoryList.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                Entry e = entries.get(position);
-                // Not again for the row that is already showing (re-laying out the list reports it as selected once more).
-                if ((e.kind == KIND_ALL || e.kind == KIND_CATEGORY) && !(position == activeEntry && searchText.isEmpty())) chooseEntry(position);
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
-        });
-        categoryList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                Entry e = entries.get(position);
-                if (e.kind == KIND_SEARCH) askSearch();
-                else if (e.kind == KIND_WEB) {
-                    wantWeb = true;
-                    finish();
-                } else {
-                    chooseEntry(position);
-                    channelList.requestFocus();
-                }
-            }
-        });
-        channelList.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                showInfo(position);
-                schedulePreview();
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) { }
-        });
-        channelList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                openFullScreen(position);
-            }
-        });
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setBackgroundColor(PANEL);
+        top.setPadding(dp(16), dp(10), dp(16), dp(10));
+        LinearLayout info = new LinearLayout(this);
+        info.setOrientation(LinearLayout.VERTICAL);
+        infoName = text(18, ACCENT, true);
+        infoName.setSingleLine(true);
+        infoName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(infoName);
+        infoNow = text(17, TEXT, true);
+        infoNow.setMaxLines(2);
+        infoNow.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        infoNow.setPadding(0, dp(4), 0, 0);
+        info.addView(infoNow);
+        infoBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        infoBar.setMax(1000);
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(dp(220), dp(5));
+        barParams.topMargin = dp(5);
+        barParams.bottomMargin = dp(5);
+        info.addView(infoBar, barParams);
+        infoDesc = text(13, DIM, false);
+        infoDesc.setMaxLines(3);
+        infoDesc.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(infoDesc);
+        infoNext = text(13, DIM, false);
+        infoNext.setSingleLine(true);
+        infoNext.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        infoNext.setPadding(0, dp(4), 0, 0);
+        info.addView(infoNext);
+        TextView hint = text(11, DIM, false);
+        hint.setPadding(0, dp(4), 0, 0);
+        hint.setText("OK: full screen   •   Menu: search   •   Back: categories");
+        info.addView(hint);
+        top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        slot = new FrameLayout(this);
+        slot.setBackgroundColor(0xFF000000);
+        LinearLayout.LayoutParams slotParams = new LinearLayout.LayoutParams(dp(256), dp(144));
+        slotParams.leftMargin = dp(14);
+        top.addView(slot, slotParams);
+        column.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164)));
+
+        FrameLayout frame = new FrameLayout(this);
+        grid = new GuideGridView(this);
+        grid.setHost(gridHost);
+        frame.addView(grid, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        column.addView(frame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        content.addView(column, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
     }
 
     // ----------------------------------------------------------------------- data
@@ -353,7 +450,7 @@ public class NativeLiveActivity extends Activity {
                             failed = true;
                             status.setVisibility(View.VISIBLE);
                             status.setText("Could not load the channels.\n" + (err == null ? "" : err + "\n") + "\nOK to try again, Back to close.");
-                            channelList.requestFocus();
+                            focusResults();
                             return;
                         }
                         onLoaded(c, ch);
@@ -365,17 +462,21 @@ public class NativeLiveActivity extends Activity {
 
     private void onLoaded(List<LiveTv.Category> cats, List<LiveTv.Channel> chans) {
         all = chans;
+        allLoadedAt = System.currentTimeMillis();
         entries.clear();
         entries.add(new Entry(KIND_SEARCH, "Search…", null));
+        if (gridMode) entries.add(new Entry(KIND_EPG, "", null));
+        allIndex = entries.size();
         entries.add(new Entry(KIND_ALL, "All channels", null));
         for (LiveTv.Category c : cats) entries.add(new Entry(KIND_CATEGORY, c.name, c));
         entries.add(new Entry(KIND_WEB, "Full guide (web)", null));
+        activeEntry = allIndex;
         categoryAdapter.notifyDataSetChanged();
         status.setVisibility(chans.isEmpty() ? View.VISIBLE : View.GONE);
         if (chans.isEmpty()) status.setText("No live channels found.");
-        chooseEntry(1);
-        categoryList.setSelection(1);
-        channelList.requestFocus();
+        chooseEntry(allIndex);
+        categoryList.setSelection(allIndex);
+        focusResults();
     }
 
     private void chooseEntry(int position) {
@@ -383,21 +484,59 @@ public class NativeLiveActivity extends Activity {
         Entry e = entries.get(position);
         activeEntry = position;
         searchText = "";
-        shown = e.kind == KIND_CATEGORY ? LiveTv.inCategory(all, e.category.id) : all;
+        scope = e.kind == KIND_CATEGORY ? LiveTv.inCategory(all, e.category.id) : all;
+        applyScope();
+    }
+
+    /** What the picked entry offers, narrowed by "Only with EPG" in the grid. */
+    private void applyScope() {
+        shown = gridMode && onlyEpg ? LiveTv.onlyWithGuide(scope, covered, guideRead) : scope;
         showResults();
     }
 
     private void showResults() {
         categoryAdapter.notifyDataSetChanged();
-        channelAdapter.notifyDataSetChanged();
-        channelList.setSelection(0);
+        if (gridMode) {
+            lastSelectedId = "";
+            grid.reset(0);
+        } else {
+            channelAdapter.notifyDataSetChanged();
+            channelList.setSelection(0);
+            showInfo(0);
+        }
         status.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
-        if (shown.isEmpty()) status.setText(searchText.isEmpty() ? "No channels here." : "No channel matches “" + searchText + "”.");
-        showInfo(0);
+        if (shown.isEmpty()) {
+            if (!searchText.isEmpty()) status.setText("No channel matches “" + searchText + "”.");
+            else if (gridMode && onlyEpg && !guideRead) status.setText("Loading the guide…");
+            else if (gridMode && onlyEpg) status.setText("No channel has guide information here.");
+            else status.setText("No channels here.");
+        }
         schedulePreview();
         guideTries = 0;
         handler.removeCallbacks(guideRun);
         handler.postDelayed(guideRun, 200);
+    }
+
+    private void toggleOnlyEpg() {
+        onlyEpg = !onlyEpg;
+        prefs.setLiveOnlyEpg(onlyEpg);
+        if (onlyEpg && !guideRead) refreshCoverage();
+        applyScope();
+    }
+
+    // The results pane is the grid or the list: these keep the rest of the screen from caring which.
+    private int selectedIndex() {
+        return gridMode ? (grid == null ? 0 : grid.selectedRow()) : channelList.getSelectedItemPosition();
+    }
+
+    private void moveToIndex(int index) {
+        if (gridMode) grid.moveBy(index - grid.selectedRow());
+        else channelList.setSelection(index);
+    }
+
+    private void focusResults() {
+        if (gridMode) grid.requestFocus();
+        else channelList.requestFocus();
     }
 
     private void askSearch() {
@@ -413,17 +552,22 @@ public class NativeLiveActivity extends Activity {
                     String q = input.getText().toString().trim();
                     if (q.isEmpty()) return;
                     searchText = q;
-                    shown = LiveTv.search(all, q);
-                    showResults();
-                    channelList.requestFocus();
+                    scope = LiveTv.search(all, q);
+                    applyScope();
+                    focusResults();
                 }
             })
             .setNegativeButton("Cancel", null)
             .show();
     }
 
-    /** Asks the guide file for what is on now and next on the channels shown (the first batch), and again soon. */
     private void refreshGuide() {
+        if (gridMode) gridTick();
+        else refreshListGuide();
+    }
+
+    /** Asks the guide file for what is on now and next on the channels shown (the first batch), and again soon. */
+    private void refreshListGuide() {
         if (destroyed || shown.isEmpty()) return;
         TvShellServer server = ShellApp.currentServer();
         if (server == null) return;
@@ -450,7 +594,7 @@ public class NativeLiveActivity extends Activity {
                         if (destroyed) return;
                         nowNext.putAll(result);
                         channelAdapter.notifyDataSetChanged();
-                        showInfo(channelList.getSelectedItemPosition());
+                        showInfo(selectedIndex());
                         guideTries++;
                         handler.removeCallbacks(guideRun);
                         // Still reading the guide file: look again soon; once it is ready, refresh every minute.
@@ -505,7 +649,7 @@ public class NativeLiveActivity extends Activity {
 
     private void schedulePreview() {
         handler.removeCallbacks(previewRun);
-        if (channelAt(channelList.getSelectedItemPosition()) == null) {
+        if (channelAt(selectedIndex()) == null) {
             if (preview != null) preview.stop();
             return;
         }
@@ -514,7 +658,7 @@ public class NativeLiveActivity extends Activity {
 
     private void startPreview() {
         if (destroyed || preview == null) return;
-        LiveTv.Channel c = channelAt(channelList.getSelectedItemPosition());
+        LiveTv.Channel c = channelAt(selectedIndex());
         if (c == null || slot.getWidth() < 16) return;
         int[] at = new int[2];
         slot.getLocationInWindow(at);
@@ -540,8 +684,8 @@ public class NativeLiveActivity extends Activity {
         if (keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
             if (!shown.isEmpty()) {
                 int step = keyCode == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1;
-                int next = Math.max(0, Math.min(shown.size() - 1, channelList.getSelectedItemPosition() + step));
-                channelList.setSelection(next);
+                int next = Math.max(0, Math.min(shown.size() - 1, selectedIndex() + step));
+                moveToIndex(next);
             }
             return true;
         }
@@ -570,8 +714,8 @@ public class NativeLiveActivity extends Activity {
             }
             Entry e = entries.get(position);
             boolean active = position == activeEntry;
-            t.setText(position == 0 && !searchText.isEmpty() ? "Search…" : e.label);
-            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_WEB ? DIM : TEXT));
+            t.setText(e.kind == KIND_EPG ? "Only with EPG: " + (onlyEpg ? "on" : "off") : (position == 0 && !searchText.isEmpty() ? "Search…" : e.label));
+            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_WEB || e.kind == KIND_EPG ? DIM : TEXT));
             t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             return t;
         }
@@ -654,6 +798,266 @@ public class NativeLiveActivity extends Activity {
         }
     }
 
+    // ------------------------------------------------------------------- the grid's data
+    private final GuideGridView.Host gridHost = new GuideGridView.Host() {
+        @Override public int rowCount() { return shown.size(); }
+        @Override public LiveTv.Channel channel(int row) { return channelAt(row); }
+        @Override public List<LiveTv.Programme> programmes(LiveTv.Channel channel) { return schedules.get(channel.id); }
+        @Override public Bitmap logo(LiveTv.Channel channel) { return gridLogo(channel.icon); }
+        @Override public void onSelected(int row, LiveTv.Programme programme) { gridSelected(row, programme); }
+        @Override public void onOpen(int row) { openFullScreen(row); }
+        @Override public void onRowsShown(int first, int last) { loadRows(first, last); }
+    };
+
+    /** The selection moved: the details on top follow, and the picture follows once the channel (not just the block) changed. */
+    private void gridSelected(int row, LiveTv.Programme p) {
+        LiveTv.Channel c = channelAt(row);
+        if (c == null) {
+            infoName.setText("");
+            infoNow.setText("");
+            infoDesc.setText("");
+            infoNext.setText("");
+            infoBar.setProgress(0);
+            return;
+        }
+        infoName.setText(c.number + "  " + c.name);
+        long now = System.currentTimeMillis() / 1000;
+        if (p != null) {
+            infoNow.setText(p.title);
+            boolean airing = p.startSec <= now && now < p.stopSec;
+            infoBar.setProgress(airing ? (int) (p.progress(now) * 1000) : 0);
+            infoDesc.setText(timeRange(p) + (airing ? "  •  on now" : "") + (p.description.isEmpty() ? "" : "\n" + p.description));
+            LiveTv.Programme next = null;
+            List<LiveTv.Programme> list = schedules.get(c.id);
+            if (list != null) {
+                int at = list.indexOf(p);
+                if (at >= 0 && at + 1 < list.size()) next = list.get(at + 1);
+            }
+            infoNext.setText(next == null ? "" : "Next: " + next.title + "  " + timeRange(next));
+        } else {
+            infoNow.setText("No channel information");
+            infoBar.setProgress(0);
+            infoDesc.setText("");
+            infoNext.setText("");
+        }
+        if (!c.id.equals(lastSelectedId)) {
+            lastSelectedId = c.id;
+            schedulePreview();
+        }
+    }
+
+    /** Loads the programmes of the rows on screen and a few around them (the latest request wins; one read at a time). */
+    private void loadRows(int first, int last) {
+        rowsFirst = first;
+        rowsLast = last;
+        if (loadingRows) {
+            loadAgain = true;
+            return;
+        }
+        startLoadRows();
+    }
+
+    private void startLoadRows() {
+        TvShellServer server = ShellApp.currentServer();
+        if (destroyed || server == null) return;
+        long nowMs = System.currentTimeMillis();
+        final List<LiveTv.Channel> batch = new ArrayList<LiveTv.Channel>();
+        for (int i = Math.max(0, rowsFirst - 4); i <= rowsLast + 8 && i < shown.size(); i++) {
+            LiveTv.Channel c = shown.get(i);
+            Long at = fetchedAt.get(c.id);
+            if (at == null || nowMs - at.longValue() > TEN_MINUTES_MS) batch.add(c);
+        }
+        if (batch.isEmpty()) return;
+        loadingRows = true;
+        final TvShellServer owner = server;
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                List<String> ids = new ArrayList<String>();
+                List<String> names = new ArrayList<String>();
+                for (LiveTv.Channel c : batch) {
+                    if (!c.epgId.isEmpty() && !ids.contains(c.epgId)) ids.add(c.epgId);
+                    names.add(c.name);
+                }
+                Map<String, Object> answer = null;
+                try {
+                    answer = owner.backend().liveGuide(account, ids, names);
+                } catch (RuntimeException ignored) {
+                    answer = null;
+                }
+                final Map<String, List<LiveTv.Programme>> got = LiveTv.schedules(batch, answer);
+                final boolean ready = answer != null && "ready".equals(String.valueOf(answer.get("state")));
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        loadingRows = false;
+                        if (destroyed) return;
+                        if (schedules.size() > 500) {
+                            schedules.clear();
+                            fetchedAt.clear();
+                        }
+                        schedules.putAll(got);
+                        // Only a read of the finished guide file counts as an answer; before that the rows are asked again soon.
+                        if (ready) {
+                            Long stamp = Long.valueOf(System.currentTimeMillis());
+                            for (LiveTv.Channel c : batch) fetchedAt.put(c.id, stamp);
+                        }
+                        grid.dataChanged();
+                        if (loadAgain) {
+                            loadAgain = false;
+                            startLoadRows();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** Every minute (every 6 s while the guide file is still being read): the clock line, the window, the guide data. */
+    private void gridTick() {
+        if (destroyed || !gridMode || grid == null) return;
+        long nowMs = System.currentTimeMillis();
+        long start = LiveTv.windowStart(nowMs / 1000, java.util.TimeZone.getDefault().getOffset(nowMs) / 1000L);
+        if (start != grid.windowStart()) grid.setWindow(start);
+        grid.setNow(nowMs / 1000);
+        if (!guideRead || nowMs - coverageAt > TEN_MINUTES_MS) refreshCoverage();
+        maybeRefreshSparse();
+        if (!shown.isEmpty()) loadRows(rowsFirst, rowsLast);
+        guideTries++;
+        handler.removeCallbacks(guideRun);
+        handler.postDelayed(guideRun, guideRead || guideTries >= 30 ? 60000 : 6000);
+    }
+
+    /** Which channels of the picked entry have guide programmes (for "Only with EPG" and for spotting a category with no guide). */
+    private void refreshCoverage() {
+        TvShellServer server = ShellApp.currentServer();
+        if (coverageBusy || destroyed || server == null || scope.isEmpty()) return;
+        coverageBusy = true;
+        final List<LiveTv.Channel> list = scope;
+        final TvShellServer owner = server;
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                List<String> ids = new ArrayList<String>();
+                List<String> names = new ArrayList<String>();
+                for (LiveTv.Channel c : list) {
+                    ids.add(c.epgId);
+                    names.add(c.name);
+                }
+                boolean[] flags = null;
+                try {
+                    flags = owner.backend().liveCoverage(account, ids, names);
+                } catch (RuntimeException ignored) {
+                    flags = null;
+                }
+                final boolean[] result = flags;
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        coverageBusy = false;
+                        if (destroyed || result == null) return; // the guide file is still being read: the next tick asks again
+                        guideRead = true;
+                        coverageAt = System.currentTimeMillis();
+                        for (LiveTv.Channel c : list) covered.remove(c.id);
+                        covered.addAll(LiveTv.idsWhere(list, result));
+                        if (list == scope) {
+                            reapplyFilter();
+                            maybeRefreshSparse();
+                        } else {
+                            refreshCoverage(); // another entry was picked meanwhile
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static boolean sameChannels(List<LiveTv.Channel> a, List<LiveTv.Channel> b) {
+        if (a == b) return true;
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) if (!a.get(i).id.equals(b.get(i).id)) return false;
+        return true;
+    }
+
+    /** New coverage arrived: with "Only with EPG" on, the list may change; the selected channel stays selected if it is still there. */
+    private void reapplyFilter() {
+        if (!gridMode || !onlyEpg) return;
+        List<LiveTv.Channel> next = LiveTv.onlyWithGuide(scope, covered, guideRead);
+        if (sameChannels(next, shown)) return;
+        LiveTv.Channel keep = channelAt(selectedIndex());
+        shown = next;
+        int at = 0;
+        if (keep != null) {
+            for (int i = 0; i < shown.size(); i++) {
+                if (shown.get(i).id.equals(keep.id)) {
+                    at = i;
+                    break;
+                }
+            }
+        }
+        grid.reset(at);
+        status.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+        if (shown.isEmpty()) status.setText("No channel has guide information here.");
+    }
+
+    /**
+     * A category where most channels have no guide (sports: the channel name is the current game) keeps its names current:
+     * when it is open and the list is more than 10 minutes old, and then every 10 minutes, just that category is read again
+     * and the names change if they did. The channel that is playing is not touched.
+     */
+    private void maybeRefreshSparse() {
+        if (!gridMode || sparseBusy || !guideRead || destroyed) return;
+        if (activeEntry < 0 || activeEntry >= entries.size() || !searchText.isEmpty()) return;
+        final Entry entry = entries.get(activeEntry);
+        if (entry.kind != KIND_CATEGORY) return;
+        int have = 0;
+        for (LiveTv.Channel c : scope) if (covered.contains(c.id)) have++;
+        if (!LiveTv.isSparse(have, scope.size())) return;
+        final long now = System.currentTimeMillis();
+        if (now - Math.max(sparseAt, allLoadedAt) < TEN_MINUTES_MS) return;
+        sparseAt = now;
+        sparseBusy = true;
+        worker.execute(new Runnable() {
+            @Override public void run() {
+                List<LiveTv.Channel> fresh = null;
+                try {
+                    fresh = client.channels(account, servers, entry.category.id);
+                } catch (ProviderException ignored) {
+                    fresh = null;
+                } catch (RuntimeException ignored) {
+                    fresh = null;
+                }
+                final List<LiveTv.Channel> result = fresh;
+                handler.post(new Runnable() {
+                    @Override public void run() {
+                        sparseBusy = false;
+                        if (destroyed || result == null || !LiveTv.namesDiffer(all, result)) return;
+                        all = LiveTv.withNames(all, result);
+                        allLoadedAt = now;
+                        if (activeEntry < entries.size() && entries.get(activeEntry) == entry && searchText.isEmpty()) {
+                            scope = LiveTv.inCategory(all, entry.category.id);
+                            shown = onlyEpg ? LiveTv.onlyWithGuide(scope, covered, guideRead) : scope;
+                            fetchedAt.clear(); // the guide may now match by the new names
+                            grid.contentChanged();
+                            gridSelected(selectedIndex(), grid.selectedProgramme());
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private Bitmap gridLogo(final String url) {
+        if (url == null || url.isEmpty() || logos == null) return null;
+        Bitmap cached = logos.get(url);
+        if (cached != null) return cached;
+        if (logoBusy.add(url)) {
+            fetchLogo(url, new Runnable() {
+                @Override public void run() {
+                    logoBusy.remove(url);
+                    if (grid != null) grid.invalidate();
+                }
+            });
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------------ logos
     /** Logos come through the app's own image route (scaled and kept on disk); a few at a time. */
     private void showLogo(final ImageView view, final String url) {
@@ -665,6 +1069,16 @@ public class NativeLiveActivity extends Activity {
             view.setImageBitmap(cached);
             return;
         }
+        fetchLogo(url, new Runnable() {
+            @Override public void run() {
+                Bitmap got = logos.get(url);
+                if (got != null && url.equals(view.getTag())) view.setImageBitmap(got);
+            }
+        });
+    }
+
+    /** Fetches one logo (kept in the memory cache) and runs {@code then} on the main thread when it is there. */
+    private void fetchLogo(final String url, final Runnable then) {
         final TvShellServer server = ShellApp.currentServer();
         if (server == null || destroyed) return;
         worker.execute(new Runnable() {
@@ -689,10 +1103,9 @@ public class NativeLiveActivity extends Activity {
                 }
                 if (bitmap == null) return;
                 logos.put(url, bitmap);
-                final Bitmap shownBitmap = bitmap;
                 handler.post(new Runnable() {
                     @Override public void run() {
-                        if (!destroyed && url.equals(view.getTag())) view.setImageBitmap(shownBitmap);
+                        if (!destroyed) then.run();
                     }
                 });
             }
@@ -701,6 +1114,11 @@ public class NativeLiveActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // In the grid, Back goes to the category list first (as in the web guide); from there it closes the screen.
+        if (gridMode && grid != null && grid.hasFocus() && categoryList.getCount() > 0) {
+            categoryList.requestFocus();
+            return;
+        }
         finish();
     }
 

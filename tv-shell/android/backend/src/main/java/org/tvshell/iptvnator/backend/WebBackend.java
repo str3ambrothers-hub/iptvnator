@@ -339,6 +339,16 @@ public class WebBackend {
         return guideStore.read(ids, names);
     }
 
+    /** For the native Live TV grid: which channels have guide programmes (null while the guide file is still being read). */
+    public boolean[] liveCoverage(LiveTv.Account account, List<String> ids, List<String> names) {
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("username", account.username);
+        query.put("password", account.password);
+        if (account.userAgent != null) query.put("userAgent", account.userAgent);
+        startGuide(query, account.server);
+        return guideStore.coverage(ids, names);
+    }
+
     private Response xmltvGuide(Map<String, String> query, String base, String action) {
         Map<String, Object> payload = startGuide(query, base);
         if (payload == null) return json(200, error("Bad Gateway", 502));
