@@ -273,6 +273,9 @@ public class WebBackend {
             // minute) starts reading the provider's guide file at once, in the background, so the guide is
             // ready by the time it is opened.
             if (!connectionTest && action != null && action.startsWith("get_")) startGuide(query, base);
+            if (!connectionTest && action != null && action.startsWith("get_")) {
+                LiveTv.remember(new LiveTv.Account(base, query.get("username"), query.get("password"), query.get("userAgent")));
+            }
             Map<String, String> params = proxyParams(query, "targetId", "connectionTest", "userAgent");
             Map<String, String> headers = new LinkedHashMap<String, String>();
             String userAgent = query.get("userAgent");
@@ -324,6 +327,16 @@ public class WebBackend {
         params.put("password", password);
         String url = PortalUrls.withQuery(base.replaceAll("/+$", "") + "/xmltv.php", params);
         return guideStore.start(base + "|" + username, url, headers);
+    }
+
+    /** The kept guide programmes for the native Live TV screen (starts the guide file when it is not loaded yet). */
+    public Map<String, Object> liveGuide(LiveTv.Account account, List<String> ids, List<String> names) {
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("username", account.username);
+        query.put("password", account.password);
+        if (account.userAgent != null) query.put("userAgent", account.userAgent);
+        startGuide(query, account.server);
+        return guideStore.read(ids, names);
     }
 
     private Response xmltvGuide(Map<String, String> query, String base, String action) {
