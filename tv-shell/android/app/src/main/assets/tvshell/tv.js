@@ -2760,6 +2760,54 @@
         };
     })();
 
+    // "App settings" entry in the left menu (Fire TV app): the app's own settings screen (Native Live TV switch, page width,
+    // external player...) used to open only by holding Menu/Back, which many remotes and the emulator cannot do.
+    // The entry is a copy of the page's own Settings link, so it looks and focuses like its neighbours.
+    // Kill switch: localStorage['app-settings-link'] = 'off'.
+    (function () {
+        if (!isAndroid || killSwitchOff('app-settings-link')) return;
+        var scheduled = false;
+        function ensure() {
+            scheduled = false;
+            var footer = document.querySelector('.app-rail .rail-footer');
+            if (!footer || footer.querySelector('[data-streambros-settings]')) return;
+            var links = footer.querySelectorAll('a.rail-shortcut');
+            var model = null;
+            for (var i = 0; i < links.length; i++) {
+                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
+            }
+            if (!model) return;
+            var a = model.cloneNode(true);
+            a.setAttribute('data-streambros-settings', '1');
+            a.setAttribute('href', '#');
+            a.removeAttribute('routerLink');
+            a.removeAttribute('data-test-id');
+            a.setAttribute('aria-label', 'App settings');
+            a.classList.remove('is-active');
+            var icon = a.querySelector('mat-icon, .mat-icon');
+            if (icon) icon.textContent = 'tune';
+            var label = a.querySelector('.rail-label');
+            if (label) label.textContent = 'App settings';
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                try { post(JSON.stringify(['openSettings'])); } catch (err) { /* no bridge */ }
+            }, true);
+            footer.insertBefore(a, model);
+        }
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            setTimeout(ensure, 250);
+        }
+        function start() {
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+            schedule();
+        }
+        if (document.body) start();
+        else document.addEventListener('DOMContentLoaded', start);
+    })();
+
     window.__tvShell = api;
     if (document.body) init();
     else document.addEventListener('DOMContentLoaded', init);

@@ -80,6 +80,8 @@ Note: `ci.yml` on `master` was already failing before this work (older runs fail
 - **TV check page** (`fix/tv-check-page`): `http://<PC>:43329/tv-check` on the TV shows the browser name, which remote keys reach the page, and what video formats it can play. Samsung (2025 test): movie was an .mkv and the browser said the container is likely unsupported; arrow/OK buttons still did not work on the new build (reason unknown until the check page is read).
 - **Status dot** (`fix/tv-status-dot`): the header source dot stayed grey on a fresh start because only the Sources page ever checked the account; the switcher now checks the active account on start and on return to front.
 
+- **App settings entry (2026-12-07)**: the app's native settings screen (`SettingsActivity`) only opened by holding Menu/Back, which the owner's emulator and some remotes cannot do. `tv.js` now adds an "App settings" link (a clone of the page's Settings link) above it in `.rail-footer`; click posts `openSettings`. Kill switch `app-settings-link`. Test: `tv-shell/tests/app-settings-link.mjs`. Not seen on a real device yet.
+
 ## Native Live TV (Fire TV app only; `feat/fire-native-live-tv`, started 2026-12-07)
 Owner's request: compete with TiviMate, whose Live TV feels smoother than our web Live TV on a Stick. Reason (reasoned, not measured): a web page redraws every row on every key press; a native list recycles a few rows. Owner chose: first version = categories + channel list with now/next + live picture; the time-grid guide stays web ("Full guide (web)" row); Fire TV app only; a Settings switch (off by default) so the web Live TV stays as the fallback. (It was first built on top of `feat/phone-cast` by mistake and then moved here; the old branch `feat/native-live-tv` is obsolete.)
 - Flow: `tv.js` captures a click on the rail's Live TV link (`/xtreams/<id>/live`) and posts `openNativeLive`; `MainActivity.openNativeLive()` opens `NativeLiveActivity` when `Prefs.nativeLive()` (Settings checkbox, "Native Live TV (beta)") is on and a login is known, otherwise calls `__tvShell.liveWeb()`, which makes the click the page would have handled. "Full guide (web)" sets `NativeLiveActivity.wantWeb`; `MainActivity.onResume` then calls `liveWeb()`. Kill switch `native-live-tv`.
@@ -91,7 +93,7 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `app-settings-link`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
