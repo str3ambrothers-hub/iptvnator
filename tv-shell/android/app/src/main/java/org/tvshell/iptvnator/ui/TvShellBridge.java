@@ -82,6 +82,9 @@ final class TvShellBridge {
             case "hideKeyboard":
                 activity.hideKeyboard();
                 break;
+            case "openNativeLive":
+                activity.openNativeLive();
+                break;
             case "openSettings":
                 activity.openSettings();
                 break;

@@ -68,6 +68,13 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.TvShell" />
 
+        <activity
+            android:name=".ui.NativeLiveActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TvShell" />
+
         <service
             android:name=".server.CastKeepAliveService"
             android:exported="false"

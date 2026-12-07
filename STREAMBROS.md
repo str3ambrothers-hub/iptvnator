@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-06 · latest branch: `feat/phone-cast` (stacked on `fix/tv-check-page` ← `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`; none of these four are in master yet)
+Last updated: 2026-12-07 · latest branch: `feat/native-live-tv` (on top of `feat/phone-cast`; phone-cast is NOT authorized to merge yet) (stacked on `fix/tv-check-page` ← `fix/tv-browser-nav-player` ← `fix/tv-remove-debug-text` ← `fix/tv-status-dot`; none of these four are in master yet)
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -108,9 +108,18 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Unknown until tried on the owner's TVs: whether a given Samsung/LG accepts the address and format (live `.ts` and MP4 are the best bets;
   `.mkv` and `.m3u8` depend on the model). The provider must allow a second device on the same login while casting.
 
+## Native Live TV (Fire TV app only; `feat/native-live-tv`, stacked on `feat/phone-cast`, started 2026-12-07)
+Owner's request: compete with TiviMate, whose Live TV feels smoother than our web Live TV on a Stick. Reason (reasoned, not measured): a web page redraws every row on every key press; a native list recycles a few rows. Owner chose: first version = categories + channel list with now/next + preview + favorites later; the time-grid guide stays web ("Full guide (web)" row); Fire TV app only; a Settings switch (off by default) so the web Live TV stays as the fallback.
+- Flow: `tv.js` captures a click on the rail's Live TV link (`/xtreams/<id>/live`), posts `openNativeLive`; `MainActivity.openNativeLive()` opens `NativeLiveActivity` when `Prefs.nativeLive()` (Settings checkbox, hidden in the phone build) and a login is known, otherwise calls `__tvShell.liveWeb()` which makes the click the page would have handled. "Full guide (web)" sets `NativeLiveActivity.wantWeb`; `MainActivity.onResume` then calls `liveWeb()`. Kill switch `native-live-tv`.
+- Login: nothing new. `WebBackend.xtream()` calls `LiveTv.remember(...)` on every Xtream `get_*` request, so the native screen reuses the page's server + username + password (no password is ever printed: `Account.toString`). Servers: the account's server first, then `ServerPair` (main/backup the page sent); `LiveClient` tries each.
+- Data (all in `backend`, unit-tested: `LiveTvTest`): `LiveTv` (parse categories/streams, stream URL `.../live/user/pass/id.m3u8`, search, now/next from the guide file answer by epg id or by name), `LiveClient` (fetch with failover), `WebBackend.liveGuide` (starts/reads the guide file store the web guide already uses).
+- Screen (`NativeLiveActivity`, code-built views, plain `ListView`s, no new libraries): categories | channels (logo via the app's `/api/image` route, now title, progress bar) | picture + details. The picture is the existing `PreviewPlayer`, started 0.7 s after the selection rests. OK = full screen in `NativePlayerActivity`; channel up/down there comes back and moves on (`takeZap`). Menu = search. Now/next refreshed every minute and every 6 s while the guide file is still loading.
+- NOT in version 1 (still in the web Live TV): time-grid guide, "Only with EPG", sports refresh, favorites/hidden categories, kept guide scans. NOT verified: everything on a device. The activity could only be compiled by the CI build; the data layer and the page hook are tested (`LiveTvTest`, `tests/native-live-switch.mjs`).
+- Next ideas: favorites (they live in the web database; need a bridge), logos/now-next polish after the owner's first look, native guide grid if the list is not enough.
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
-`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `phone-cast`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
+`guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `phone-cast`, `native-live-tv`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.

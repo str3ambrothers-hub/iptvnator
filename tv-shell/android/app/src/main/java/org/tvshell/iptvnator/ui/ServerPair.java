@@ -39,6 +39,14 @@ final class ServerPair {
         return rewritten;
     }
 
+    /** The servers to try, the one in use first (empty before the page has told the app which they are). */
+    static synchronized java.util.List<String> servers() {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        if (!active.isEmpty()) out.add(active);
+        if (!other.isEmpty()) out.add(other);
+        return out;
+    }
+
     /** The server the player moved to since the page was last told (read once). */
     static synchronized String takeSwitched() {
         String value = switchedTo;
