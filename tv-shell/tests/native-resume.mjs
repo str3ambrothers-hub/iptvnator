@@ -21,18 +21,19 @@ await new Promise((r) => srv.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${srv.address().port}`;
 const browser = await chromium.launch();
 
-async function run(setup, resumeAt) {
+async function run(setup, resumeAt, queue) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript(() => { window.__msgs = []; window.TvShell = { postMessage: (m) => window.__msgs.push(m) }; });
     if (setup) await page.addInitScript(setup);
     await page.goto(base + '/workspace/xtreams/abc-1/vod');
     await page.waitForTimeout(600);
-    await page.evaluate((r) => {
+    await page.evaluate(([r, q]) => {
         if (r) window.__tvResumeAt = r;
+        if (q) window.__tvEpisodeQueue = q;
         const v = document.createElement('video');
         v.src = location.origin + '/movie/user/pass/123.mkv?x=1';
         document.getElementById('page').appendChild(v);
-    }, resumeAt);
+    }, [resumeAt, queue]);
     await page.waitForTimeout(900);
     return page;
 }
@@ -66,6 +67,20 @@ check(!(await page.evaluate(() => new Promise((resolve) => {
     let hit = false; document.addEventListener('tvshell:native-position', () => { hit = true; });
     window.__tvNativePosition('http://x/movie/u/p/123.mkv', 5, 60); setTimeout(() => resolve(hit), 100);
 }))), 'and nothing is passed back');
+await page.close();
+
+const q = { url: 'http://h/movie/user/pass/123.mkv', next: ['http://h/series/u/p/124.mkv', 'http://h/series/u/p/125.mkv', 'javascript:alert(1)'] };
+page = await run(null, null, q);
+s = await silent(page);
+check(s[0] && s[0][4] === 'http://h/series/u/p/124.mkv\nhttp://h/series/u/p/125.mkv', 'the episodes that follow go to the built-in player (web links only): ' + JSON.stringify(s[0] && s[0][4]));
+await page.close();
+page = await run(null, null, { url: 'http://h/movie/user/pass/999.mkv', next: ['http://h/series/u/p/124.mkv'] });
+s = await silent(page);
+check(s[0] && s[0][4] === '', 'a queue made for another episode is not used');
+await page.close();
+page = await run(() => { try { localStorage.setItem('native-next-episode', 'off'); } catch (e) { /* ignore */ } }, null, q);
+s = await silent(page);
+check(s[0] && s[0][4] === '', 'with the next-episode switch off nothing follows');
 await page.close();
 
 await browser.close(); srv.close();

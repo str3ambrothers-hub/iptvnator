@@ -42,19 +42,36 @@ public class NativePlayerActivity extends android.app.Activity {
     private static final String EXTRA_TITLE = "title";
     private static final String EXTRA_LIVE = "live";
     private static final String EXTRA_START_MS = "startMs";
+    private static final String EXTRA_NEXT = "next";
 
-    /** Where the last on-demand session stopped; read once by MainActivity and handed to the page. */
-    private static volatile String reportUrl;
-    private static volatile long reportPositionMs;
-    private static volatile long reportDurationMs;
+    /** The next episode's button shows when this little is left (and the video is longer than 3 minutes). */
+    static final long NEXT_SHOWS_MS = 90_000;
+    /** How long it stays on its own before fading away, as the playback controls do. */
+    static final long NEXT_FADES_MS = 6_000;
 
-    /** {url, positionMs, durationMs} of the last movie or episode session, or null (none, or live). Read once. */
-    static Object[] takeReport() {
-        String url = reportUrl;
-        if (url == null) return null;
-        Object[] r = {url, reportPositionMs, reportDurationMs};
-        reportUrl = null;
-        return r;
+    /** True when the button should be on screen for a video at {@code positionMs} of {@code durationMs}. */
+    static boolean nextDue(long positionMs, long durationMs) {
+        return durationMs > 180_000 && positionMs >= 0 && durationMs - positionMs <= NEXT_SHOWS_MS;
+    }
+
+    /** Unfinished on-demand links that follow, in order (the episodes after this one). */
+    private final java.util.ArrayList<String> queue = new java.util.ArrayList<String>();
+
+    /** Where each movie or episode of the last session stopped, oldest first; read once by MainActivity and handed to the page. */
+    private static final java.util.LinkedHashMap<String, long[]> reports = new java.util.LinkedHashMap<String, long[]>();
+
+    /** Each is {url, positionMs, durationMs}; empty when nothing on demand was played. Read once. */
+    static synchronized List<Object[]> takeReports() {
+        List<Object[]> out = new ArrayList<Object[]>();
+        for (java.util.Map.Entry<String, long[]> e : reports.entrySet()) {
+            out.add(new Object[] {e.getKey(), e.getValue()[0], e.getValue()[1]});
+        }
+        reports.clear();
+        return out;
+    }
+
+    private static synchronized void report(String url, long positionMs, long durationMs) {
+        reports.put(url, new long[] {positionMs, durationMs});
     }
 
     /** Channel change asked for in the last live session (-1 previous, +1 next, 0 none); read once by MainActivity. */
@@ -82,7 +99,13 @@ public class NativePlayerActivity extends android.app.Activity {
 
     /** {@code startMs}: start there instead of at the beginning (movies and episodes only). */
     public static Intent intent(Context context, String url, String title, long startMs) {
+        return intent(context, url, title, startMs, null);
+    }
+
+    /** {@code next}: links of the episodes that follow, in order (null or empty = none: no "Next episode" button). */
+    public static Intent intent(Context context, String url, String title, long startMs, String[] next) {
         Intent intent = new Intent(context, NativePlayerActivity.class);
+        if (next != null && next.length > 0) intent.putExtra(EXTRA_NEXT, next);
         if (startMs > 0) intent.putExtra(EXTRA_START_MS, startMs);
         intent.putExtra(EXTRA_URL, url);
         intent.putExtra(EXTRA_TITLE, title == null ? "" : title);
@@ -143,6 +166,11 @@ public class NativePlayerActivity extends android.app.Activity {
                 back.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
             }
         });
+        String[] following = getIntent().getStringArrayExtra(EXTRA_NEXT);
+        if (!live && following != null) {
+            for (String link : following) if (link != null && !link.isEmpty()) queue.add(link);
+        }
+        if (!queue.isEmpty()) buildNextButton(root, density);
         setContentView(root);
         if (live) {
             // A live channel has no timeline or seeking: keep only play/pause and the Back button.
@@ -161,6 +189,107 @@ public class NativePlayerActivity extends android.app.Activity {
             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
 
         startPlayer(url, false, live ? 0 : getIntent().getLongExtra(EXTRA_START_MS, 0));
+    }
+
+    // ---- "Next episode": shows near the end, fades like the controls, comes back (and stays) on a remote key.
+    private android.widget.Button nextButton;
+    /** 0 not due, 1 showing for a moment, 2 faded away, 3 brought back by the remote: stays until the next episode starts. */
+    private int nextState;
+    private final android.os.Handler nextHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable nextFade = new Runnable() {
+        @Override public void run() {
+            if (nextState != 1 || nextButton == null) return;
+            nextState = 2;
+            nextButton.animate().alpha(0f).setDuration(400).withEndAction(new Runnable() {
+                @Override public void run() { if (nextState == 2 && nextButton != null) nextButton.setVisibility(View.GONE); }
+            }).start();
+        }
+    };
+    private final Runnable nextTick = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || nextButton == null) return;
+            if (player != null) {
+                boolean due = nextDue(player.getCurrentPosition(), player.getDuration());
+                if (due && nextState == 0) {
+                    nextState = 1;
+                    revealNext();
+                    nextHandler.postDelayed(nextFade, NEXT_FADES_MS);
+                } else if (!due && nextState != 0) {
+                    // Moved back out of the last minute and a half (a rewind): not offered until it is due again.
+                    nextHandler.removeCallbacks(nextFade);
+                    nextState = 0;
+                    nextButton.animate().cancel();
+                    nextButton.setVisibility(View.GONE);
+                }
+            }
+            nextHandler.postDelayed(this, 1000);
+        }
+    };
+
+    private void revealNext() {
+        nextButton.animate().cancel();
+        nextButton.setAlpha(1f);
+        nextButton.setVisibility(View.VISIBLE);
+    }
+
+    private void buildNextButton(android.widget.FrameLayout root, float density) {
+        nextButton = new android.widget.Button(this);
+        nextButton.setText("Next episode  \u25B6");
+        nextButton.setAllCaps(false);
+        nextButton.setTextColor(android.graphics.Color.WHITE);
+        nextButton.setTextSize(20);
+        android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+        int[][] lit = {
+            {android.R.attr.state_focused}, {android.R.attr.state_hovered}, {android.R.attr.state_pressed}};
+        for (int[] state : lit) {
+            android.graphics.drawable.GradientDrawable on = new android.graphics.drawable.GradientDrawable();
+            on.setColor(0xFF2F6FED);
+            on.setStroke(4, android.graphics.Color.WHITE);
+            on.setCornerRadius(8);
+            bg.addState(state, on);
+        }
+        android.graphics.drawable.GradientDrawable off = new android.graphics.drawable.GradientDrawable();
+        off.setColor(0xCC000000);
+        off.setStroke(2, 0x88FFFFFF);
+        off.setCornerRadius(8);
+        bg.addState(new int[0], off);
+        nextButton.setBackground(bg);
+        nextButton.setFocusable(true);
+        nextButton.setVisibility(View.GONE);
+        nextButton.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { playNext(); }
+        });
+        android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(-2, -2,
+            android.view.Gravity.BOTTOM | android.view.Gravity.END);
+        // Above the controls' timeline, so the two never cover each other.
+        params.setMargins(0, 0, (int) (32 * density), (int) (120 * density));
+        root.addView(nextButton, params);
+        nextHandler.postDelayed(nextTick, 1000);
+    }
+
+    /** The next episode starts now (the button, or the end of this one). This one counts as watched. */
+    private void playNext() {
+        if (queue.isEmpty() || player == null || isFinishing()) return;
+        remember(true);
+        String nextUrl = queue.remove(0);
+        getIntent().putExtra(EXTRA_URL, nextUrl);
+        getIntent().putExtra(EXTRA_TITLE, "");
+        getIntent().removeExtra(EXTRA_START_MS);
+        nextHandler.removeCallbacks(nextFade);
+        nextState = 0;
+        if (nextButton != null) {
+            nextButton.animate().cancel();
+            nextButton.setVisibility(View.GONE);
+            if (queue.isEmpty()) {
+                nextHandler.removeCallbacks(nextTick);
+                ((android.view.ViewGroup) nextButton.getParent()).removeView(nextButton);
+                nextButton = null;
+            }
+        }
+        sourceRetries = 0;
+        serverSwitches = 0;
+        startPlayer(nextUrl, false, 0);
+        if (view != null) view.requestFocus();
     }
 
     private boolean softwareDecoders;
@@ -254,6 +383,13 @@ public class NativePlayerActivity extends android.app.Activity {
             @Override
             public void onPlaybackStateChanged(int state) {
                 stallHandler.removeCallbacksAndMessages(null);
+                if (state == Player.STATE_ENDED && !live && !queue.isEmpty()) {
+                    // Not from inside the player's own callback: it is replaced.
+                    nextHandler.post(new Runnable() {
+                        @Override public void run() { playNext(); }
+                    });
+                    return;
+                }
                 if (state != Player.STATE_BUFFERING) return;
                 // Frozen: still waiting for data after a while.
                 stallHandler.postDelayed(new Runnable() {
@@ -357,6 +493,23 @@ public class NativePlayerActivity extends android.app.Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (nextButton != null && event.getAction() == KeyEvent.ACTION_DOWN && (nextState == 1 || nextState == 2)
+                && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
+            // The remote was used: the button comes back and stays. A direction or OK key only brings it
+            // back (and puts the highlight on it), so one press never starts the next episode by surprise.
+            boolean wasFaded = nextState == 2;
+            nextHandler.removeCallbacks(nextFade);
+            nextState = 3;
+            revealNext();
+            int key = event.getKeyCode();
+            boolean navigation = key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER
+                || key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
+            if (navigation && wasFaded) {
+                nextButton.requestFocus();
+                return true;
+            }
+        }
         if (live && view != null && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             int keyCode = event.getKeyCode();
             boolean controls = view.isControllerFullyVisible();
@@ -402,14 +555,17 @@ public class NativePlayerActivity extends android.app.Activity {
 
     /** Keep where a movie or episode stopped (a finished one counts as the whole length). */
     private void remember() {
+        remember(false);
+    }
+
+    private void remember(boolean finished) {
         String currentUrl = getIntent().getStringExtra(EXTRA_URL);
         if (live || player == null || currentUrl == null) return;
         long duration = player.getDuration();
-        long position = player.getPlaybackState() == Player.STATE_ENDED && duration > 0
+        if (duration < 0) duration = 0;
+        long position = (finished || player.getPlaybackState() == Player.STATE_ENDED) && duration > 0
                 ? duration : Math.max(0, player.getCurrentPosition());
-        reportUrl = currentUrl;
-        reportPositionMs = position;
-        reportDurationMs = duration > 0 ? duration : 0;
+        report(currentUrl, position, duration);
     }
 
     @Override
@@ -423,6 +579,7 @@ public class NativePlayerActivity extends android.app.Activity {
     protected void onDestroy() {
         retryHandler.removeCallbacksAndMessages(null);
         stallHandler.removeCallbacksAndMessages(null);
+        nextHandler.removeCallbacksAndMessages(null);
         remember();
         if (player != null) {
             player.release();

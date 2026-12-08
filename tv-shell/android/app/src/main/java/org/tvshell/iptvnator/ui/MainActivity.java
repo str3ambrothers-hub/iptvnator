@@ -672,13 +672,18 @@ public class MainActivity extends Activity {
 
     /** {@code startMs}: where the viewer left off in this movie or episode (0 = the beginning). */
     void offerForSilence(final String url, final String title, final long startMs) {
+        offerForSilence(url, title, startMs, null);
+    }
+
+    /** {@code next}: links of the episodes after this one (the player offers "Next episode" and plays them in turn). */
+    void offerForSilence(final String url, final String title, final long startMs, final String[] next) {
         if (url == null || url.isEmpty() || webView == null || isFinishing()) return;
         if (externalDialog != null && externalDialog.isShowing()) return;
         previewStop();
         String preferred = prefs.externalPlayerPackage();
         if (preferred == null || preferred.isEmpty() || ExternalPlayer.CHOOSER.equals(preferred)) {
             pauseWebForPlayer = true;
-            startActivity(NativePlayerActivity.intent(this, url, title, startMs));
+            startActivity(NativePlayerActivity.intent(this, url, title, startMs, next));
         } else {
             openExternal(url, title);
         }
@@ -779,8 +784,7 @@ public class MainActivity extends Activity {
         pauseWebForPlayer = false;
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
-        Object[] stopped = NativePlayerActivity.takeReport();
-        if (stopped != null) {
+        for (Object[] stopped : NativePlayerActivity.takeReports()) {
             js("window.__tvNativePosition && window.__tvNativePosition(" + org.json.JSONObject.quote((String) stopped[0])
                     + "," + ((Long) stopped[1]) / 1000.0 + "," + ((Long) stopped[2]) / 1000.0 + ")");
         }

@@ -1,7 +1,8 @@
 import type { PlaybackActivityEvents } from '@iptvnator/services/activity-events';
-import type {
-    PlaybackPositionData,
-    PlayerContentInfo,
+import {
+    createRandomId,
+    type PlaybackPositionData,
+    type PlayerContentInfo,
     ResolvedPortalPlayback,
 } from '@iptvnator/shared/interfaces';
 import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
@@ -25,6 +26,25 @@ function urlTail(url: string): string {
 /** Past this share of the length a movie or episode counts as watched to the end. */
 const FINISHED_SHARE = 0.95;
 
+function adoptQueued(tail: string | undefined): NativeTarget | undefined {
+    const current = nativeTarget;
+    const queued = (
+        window as unknown as {
+            __tvEpisodeInfos?: Record<
+                string,
+                { url: string; title: string; info: PlayerContentInfo }
+            >;
+        }
+    ).__tvEpisodeInfos?.[tail ?? ''];
+    if (!current || !queued) return undefined;
+    new WebPlayerActivity(current.activity).begin({
+        streamUrl: queued.url,
+        title: queued.title,
+        contentInfo: { ...queued.info, activitySessionId: createRandomId() },
+    });
+    return nativeTarget?.tail === tail ? nativeTarget : undefined;
+}
+
 /**
  * The Android TV shell plays movies and episodes in its own player, so the page's player never sees
  * them advance. The shell asks where to start through `window.__tvResumeAt`, and reports where the viewer
@@ -42,7 +62,9 @@ function listenForNativePosition(): void {
                 durationSeconds?: number;
             }>
         ).detail;
-        const target = nativeTarget;
+        let target = nativeTarget;
+        // The shell played on to a queued episode: the page's own player never opened it.
+        if (target && d && d.tail !== target.tail) target = adoptQueued(d.tail);
         if (!target || !d || d.tail !== target.tail) return;
         const duration = Number(d.durationSeconds) || 0;
         let position = Number(d.positionSeconds) || 0;

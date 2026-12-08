@@ -1950,10 +1950,23 @@
                 return r.seconds > 5 ? r.seconds : 0;
             } catch (err) { return 0; }
         }
+        /**
+         * The episodes that follow the one being opened (the series page publishes them in window.__tvEpisodeQueue),
+         * one link per line, so the built-in player can offer "Next episode" and play them in turn. Matched to the
+         * opened stream by its file name. Kill switch: localStorage['native-next-episode'] = 'off'.
+         */
+        function nextLinksFor(url) {
+            try {
+                if (killSwitchOff('native-next-episode')) return '';
+                var q = window.__tvEpisodeQueue;
+                if (!q || !q.next || !q.next.length || !q.url || urlTail(q.url) !== urlTail(url)) return '';
+                return q.next.slice(0, 60).filter(function (n) { return typeof n === 'string' && /^https?:\/\//.test(n) && n.indexOf('\n') < 0; }).join('\n');
+            } catch (err) { return ''; }
+        }
         function handOff(v, url) {
             showCover(v);
             try { v.pause(); } catch (err) { /* ignore */ }
-            native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url));
+            native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url), nextLinksFor(url));
             // The page never sees this stream advance (the built-in player has it), so tell the page once
             // the built-in player has stayed open a few seconds: that is when "recently viewed" is saved.
             // Kill switch: localStorage['native-history'] = 'off'.
@@ -2015,7 +2028,7 @@
                 // errors must not raise the old "open in another player?" dialog behind it.
                 if (!foreground || !claimNative(url)) return;
                 showCover(currentVideo);
-                native('onSilentPlayback', url, title || '', resumeSecondsFor(url));
+                native('onSilentPlayback', url, title || '', resumeSecondsFor(url), nextLinksFor(url));
                 return;
             }
             native('onPlaybackError', url, title || '', code);
@@ -2087,7 +2100,7 @@
                 if (!isFinite(v.duration) || v.duration < 120) return; // live TV and short clips: skip
                 var url = api.currentStreamUrl();
                 if (!url || !isVodUrl(url) || !claimNative(url)) return;
-                native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url));
+                native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url), nextLinksFor(url));
             }, 1000);
         }
         // The screen stays on only while something plays (the shell holds no wake lock otherwise).

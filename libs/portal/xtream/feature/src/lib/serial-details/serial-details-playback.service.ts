@@ -55,6 +55,7 @@ import {
 } from './serial-details-external-launch';
 import {
     episodesAfter,
+    publishEpisodeInfos,
     publishEpisodeQueue,
 } from './serial-details-vlc-queue';
 import { SerialDetailsPlaybackPositionState } from './serial-details-playback-position-state';
@@ -262,11 +263,36 @@ export class SerialDetailsPlaybackService {
 
         // The links of the episodes after this one (for VLC in the Windows app), made first: building a
         // link also remembers it in the store, and the picked episode's must be the one remembered.
-        const following = episodesAfter(selectedItem.episodes, episode)
-            .map((next) => this.xtreamStore.constructEpisodeStreamUrl(next))
-            .filter((link) => !!link);
+        const afterEpisodes = episodesAfter(selectedItem.episodes, episode)
+            .map((next) => ({
+                next,
+                link: this.xtreamStore.constructEpisodeStreamUrl(next),
+            }))
+            .filter((entry) => !!entry.link);
+        const following = afterEpisodes.map((entry) => entry.link);
         const streamUrl = this.xtreamStore.constructEpisodeStreamUrl(episode);
         publishEpisodeQueue(streamUrl, following);
+        // What the TV/Windows players need to save progress for the queued episodes too.
+        publishEpisodeInfos(
+            afterEpisodes.flatMap(({ next, link }) => {
+                const { playback: queued } = buildSerialEpisodePlayback({
+                    playlist,
+                    selectedItem,
+                    episode: next,
+                    streamUrl: link,
+                    startTime: 0,
+                });
+                return queued.contentInfo
+                    ? [
+                          {
+                              url: link,
+                              title: queued.title,
+                              info: queued.contentInfo,
+                          },
+                      ]
+                    : [];
+            })
+        );
         this.recordRecentItem(streamUrl, {
             xtreamId: this.route.snapshot.params['serialId'],
             contentType: 'series',
