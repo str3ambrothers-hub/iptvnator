@@ -141,12 +141,14 @@ public class NativeLiveActivity extends Activity {
     // What the guide holds, shown in a small line under the hint (a troubleshooting aid; see updateDiag).
     private TextView diagView;
     private LiveTv.Channel diagChannel;
+    private String lastSecondLine = "";
     private volatile Map<String, Object> guideInfo;
     private volatile int provOk;
     private volatile int provEmpty;
     private volatile int provFail;
     private volatile String provLastError = "";
-    private static final int PROVIDER_ASKS_PER_PASS = 6;
+    private static final int PROVIDER_ASKS_PER_PASS = 12;
+    private final ExecutorService providerPool = Executors.newFixedThreadPool(3);
     private boolean loadingRows;
     private boolean loadAgain;
     private boolean coverageBusy;
@@ -248,6 +250,7 @@ public class NativeLiveActivity extends Activity {
         handler.removeCallbacksAndMessages(null);
         if (preview != null) preview.stop();
         worker.shutdownNow();
+        providerPool.shutdownNow();
         super.onDestroy();
     }
 
@@ -940,23 +943,31 @@ public class NativeLiveActivity extends Activity {
             t.append("not asked yet");
         } else {
             t.append(String.valueOf(g.get("state")));
-            if (g.get("channelCount") != null) t.append(", ").append(g.get("channelCount")).append(" channels, ").append(g.get("programmes")).append(" programmes");
-            if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT (too big)");
+            if (g.get("channelCount") != null) t.append(", ").append(g.get("channelCount")).append(" ch, ").append(g.get("programmes")).append(" prog");
+            if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT");
             Object end = g.get("typicalEndMs");
-            if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file reaches ").append(hm.format(new java.util.Date(((Number) end).longValue())));
+            if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file to ").append(hm.format(new java.util.Date(((Number) end).longValue())));
             if (g.get("error") != null) t.append(", ").append(g.get("error"));
         }
+        StringBuilder second = new StringBuilder();
         LiveTv.Channel c = diagChannel;
         if (c != null) {
             List<LiveTv.Programme> have = schedules.get(c.id);
-            t.append("\nThis channel: ");
-            if (have == null || have.isEmpty()) t.append("nothing");
-            else t.append(have.size()).append(" programmes to ").append(hm.format(new java.util.Date(LiveTv.endsAt(have) * 1000L)))
-                .append(providerSched.containsKey(c.id) ? " (from the provider)" : " (from the guide file)");
+            second.append("Row: ");
+            if (have == null || have.isEmpty()) second.append("nothing");
+            else second.append(have.size()).append(" prog to ").append(hm.format(new java.util.Date(LiveTv.endsAt(have) * 1000L)))
+                .append(providerSched.containsKey(c.id) ? " (provider)" : " (file)");
+            second.append("   ");
         }
-        t.append("\nProvider asks: ").append(provOk).append(" ok, ").append(provEmpty).append(" empty, ").append(provFail).append(" failed");
-        if (provFail > 0) t.append(" (").append(provLastError).append(")");
+        second.append("Provider asks: ").append(provOk).append(" ok, ").append(provEmpty).append(" empty, ").append(provFail).append(" failed");
+        if (provFail > 0) second.append(" (").append(provLastError).append(")");
         diagView.setText(t.toString());
+        // The second line goes where a programme description would be: it is empty for a channel with no information.
+        if (infoDesc != null) {
+            String now = infoDesc.getText().toString();
+            if (now.length() == 0 || now.equals(lastSecondLine)) infoDesc.setText(second.toString());
+            lastSecondLine = second.toString();
+        }
     }
 
     /** Loads the programmes of the rows on screen and a few around them (the latest request wins; one read at a time). */
@@ -981,6 +992,8 @@ public class NativeLiveActivity extends Activity {
             if (at == null || nowMs - at.longValue() > TEN_MINUTES_MS) batch.add(c);
         }
         if (batch.isEmpty()) return;
+        final java.util.Set<String> visibleIds = new java.util.HashSet<String>();
+        for (int i = Math.max(0, rowsFirst); i <= rowsLast && i < shown.size(); i++) visibleIds.add(shown.get(i).id);
         loadingRows = true;
         final TvShellServer owner = server;
         worker.execute(new Runnable() {
@@ -1001,36 +1014,63 @@ public class NativeLiveActivity extends Activity {
                 final Map<String, List<LiveTv.Programme>> got = LiveTv.schedules(batch, answer);
                 final boolean ready = answer != null && "ready".equals(String.valueOf(answer.get("state")));
                 // Like the web guide: a channel whose guide-file schedule stops short (or is missing) is also asked for
-                // its own schedule from the provider, and whichever reaches further ahead is shown. A few per pass.
+                // its own schedule from the provider, and whichever reaches further ahead is shown. Three at a time, the
+                // rows on screen first, each row drawn as soon as its answer is in (a provider can take many seconds each).
                 final java.util.Set<String> unasked = new java.util.HashSet<String>();
                 if (ready) {
-                    long nowMs2 = System.currentTimeMillis();
+                    final long nowMs2 = System.currentTimeMillis();
                     long needEnd = nowMs2 / 1000 + 10L * 3600L;
-                    int asked = 0;
-                    for (LiveTv.Channel c : batch) {
-                        if (destroyed) break;
-                        List<LiveTv.Programme> have = LiveTv.longer(got.get(c.id), providerSched.get(c.id));
-                        if (have != null && !have.isEmpty()) got.put(c.id, have);
-                        if (LiveTv.endsAt(have) >= needEnd) continue;
-                        Long at = providerAt.get(c.id);
-                        if (at != null && nowMs2 - at.longValue() < PROVIDER_RECHECK_MS) continue;
-                        if (asked >= PROVIDER_ASKS_PER_PASS) {
-                            unasked.add(c.id);
-                            continue;
+                    final List<LiveTv.Channel> todo = new ArrayList<LiveTv.Channel>();
+                    for (int pass = 0; pass < 2; pass++) {
+                        for (LiveTv.Channel c : batch) {
+                            if (visibleIds.contains(c.id) != (pass == 0)) continue;
+                            List<LiveTv.Programme> have = LiveTv.longer(got.get(c.id), providerSched.get(c.id));
+                            if (have != null && !have.isEmpty()) got.put(c.id, have);
+                            if (LiveTv.endsAt(have) >= needEnd) continue;
+                            Long at = providerAt.get(c.id);
+                            if (at != null && nowMs2 - at.longValue() < PROVIDER_RECHECK_MS) continue;
+                            if (todo.size() >= PROVIDER_ASKS_PER_PASS) unasked.add(c.id);
+                            else todo.add(c);
                         }
-                        asked++;
+                    }
+                    java.util.concurrent.ExecutorCompletionService<Object[]> done =
+                        new java.util.concurrent.ExecutorCompletionService<Object[]>(providerPool);
+                    for (final LiveTv.Channel c : todo) {
                         providerAt.put(c.id, Long.valueOf(nowMs2));
+                        done.submit(new java.util.concurrent.Callable<Object[]>() {
+                            @Override public Object[] call() {
+                                try {
+                                    return new Object[] {c, client.fullEpg(account, servers, c.id), null};
+                                } catch (Exception e) {
+                                    return new Object[] {c, null, String.valueOf(e.getMessage())};
+                                }
+                            }
+                        });
+                    }
+                    for (int i = 0; i < todo.size() && !destroyed; i++) {
                         try {
-                            List<LiveTv.Programme> own = client.fullEpg(account, servers, c.id);
-                            if (!own.isEmpty()) {
+                            Object[] r = done.take().get();
+                            final LiveTv.Channel c = (LiveTv.Channel) r[0];
+                            @SuppressWarnings("unchecked") final List<LiveTv.Programme> own = (List<LiveTv.Programme>) r[1];
+                            if (r[2] != null) {
+                                provFail++;
+                                provLastError = (String) r[2];
+                            } else if (own == null || own.isEmpty()) {
+                                provEmpty++;
+                            } else {
                                 provOk++;
                                 providerSched.put(c.id, own);
                                 got.put(c.id, LiveTv.longer(got.get(c.id), own));
-                            } else {
-                                provEmpty++;
+                                handler.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (destroyed) return;
+                                        schedules.put(c.id, LiveTv.longer(schedules.get(c.id), own));
+                                        grid.dataChanged();
+                                        updateDiag();
+                                    }
+                                });
                             }
                         } catch (Exception e) {
-                            // this channel keeps what the guide file has; asked again in 30 minutes
                             provFail++;
                             provLastError = String.valueOf(e.getMessage());
                         }
