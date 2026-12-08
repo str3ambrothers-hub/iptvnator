@@ -167,3 +167,6 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 
 ### Resume diagnostics (series Continue not updating after first save)
 - Stats box shows `resume:` line (shell reported / page heard / saved / last / page target / error). Series page reloads store positions after `tvshell:position-saved`. Root cause of the stale Continue still unconfirmed; read this line on the device to see which step stops.
+
+### Rule 10: tell the user when builds are done
+- Always tell the user, unprompted, as soon as a build is published (check the release asset timestamp). Do not wait to be asked.
