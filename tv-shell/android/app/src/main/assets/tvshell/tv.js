@@ -1873,6 +1873,15 @@
             nativePlaying = null;
             try { document.dispatchEvent(new CustomEvent('tvshell:native-playing', { detail: { url: n.url } })); } catch (err) { /* ignore */ }
         }
+        /** The built-in player closed a movie or episode: tell the page where it stopped so it can save it. */
+        window.__tvNativePosition = function (url, seconds, duration) {
+            if (killSwitchOff('native-resume')) return;
+            try {
+                document.dispatchEvent(new CustomEvent('tvshell:native-position', {
+                    detail: { url: url, tail: urlTail(url), positionSeconds: seconds, durationSeconds: duration }
+                }));
+            } catch (err) { /* ignore */ }
+        };
         window.__tvNativeClosed = function (zap) {
             announceNativePlaying();
             if (previewActive) previewEnded(); // the app dropped the corner picture when it paused
@@ -1924,10 +1933,27 @@
             var button = next && next.querySelector('.epg-guide-row__channel');
             if (button) button.click();
         }
+        /**
+         * Where the page wants this movie or episode to start (its saved position), 0 for the beginning.
+         * The page names it in window.__tvResumeAt = {tail, seconds} when it opens the item; the stream is
+         * matched by the last part of its address because the page and the shell may spell the rest differently.
+         * Kill switch: localStorage['native-resume'] = 'off'.
+         */
+        function urlTail(u) {
+            return String(u || '').split('?')[0].split('/').pop();
+        }
+        function resumeSecondsFor(url) {
+            try {
+                if (killSwitchOff('native-resume')) return 0;
+                var r = window.__tvResumeAt;
+                if (!r || !r.tail || r.tail !== urlTail(url)) return 0;
+                return r.seconds > 5 ? r.seconds : 0;
+            } catch (err) { return 0; }
+        }
         function handOff(v, url) {
             showCover(v);
             try { v.pause(); } catch (err) { /* ignore */ }
-            native('onSilentPlayback', url, document.title || '');
+            native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url));
             // The page never sees this stream advance (the built-in player has it), so tell the page once
             // the built-in player has stayed open a few seconds: that is when "recently viewed" is saved.
             // Kill switch: localStorage['native-history'] = 'off'.
@@ -1989,7 +2015,7 @@
                 // errors must not raise the old "open in another player?" dialog behind it.
                 if (!foreground || !claimNative(url)) return;
                 showCover(currentVideo);
-                native('onSilentPlayback', url, title || '');
+                native('onSilentPlayback', url, title || '', resumeSecondsFor(url));
                 return;
             }
             native('onPlaybackError', url, title || '', code);
@@ -2061,7 +2087,7 @@
                 if (!isFinite(v.duration) || v.duration < 120) return; // live TV and short clips: skip
                 var url = api.currentStreamUrl();
                 if (!url || !isVodUrl(url) || !claimNative(url)) return;
-                native('onSilentPlayback', url, document.title || '');
+                native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url));
             }, 1000);
         }
         // The screen stays on only while something plays (the shell holds no wake lock otherwise).

@@ -1,9 +1,64 @@
 import type { PlaybackActivityEvents } from '@iptvnator/services/activity-events';
 import type {
     PlaybackPositionData,
+    PlayerContentInfo,
     ResolvedPortalPlayback,
 } from '@iptvnator/shared/interfaces';
 import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
+
+interface NativeTarget {
+    readonly tail: string;
+    readonly info: PlayerContentInfo;
+    readonly activity: PlaybackActivityEvents | null;
+    /** Its own unsaved snapshot is out of date once the shell's player has played. */
+    readonly drop: () => void;
+}
+
+/** The last movie or episode opened; the TV shell's own player reports back to it (see below). */
+let nativeTarget: NativeTarget | undefined;
+let nativeListening = false;
+
+function urlTail(url: string): string {
+    return url.split('?')[0].split('/').pop() ?? '';
+}
+
+/** Past this share of the length a movie or episode counts as watched to the end. */
+const FINISHED_SHARE = 0.95;
+
+/**
+ * The Android TV shell plays movies and episodes in its own player, so the page's player never sees
+ * them advance. The shell asks where to start through `window.__tvResumeAt`, and reports where the viewer
+ * stopped with `tvshell:native-position`; this saves that the way the page's own player does, which
+ * is what makes the "Continue" button appear. This outlives the page's player (the shell closes it).
+ */
+function listenForNativePosition(): void {
+    if (nativeListening || typeof document === 'undefined') return;
+    nativeListening = true;
+    document.addEventListener('tvshell:native-position', (event) => {
+        const d = (
+            event as CustomEvent<{
+                tail?: string;
+                positionSeconds?: number;
+                durationSeconds?: number;
+            }>
+        ).detail;
+        const target = nativeTarget;
+        if (!target || !d || d.tail !== target.tail) return;
+        const duration = Number(d.durationSeconds) || 0;
+        let position = Number(d.positionSeconds) || 0;
+        if (!(position > 0) || !target.activity?.active()) return;
+        target.drop();
+        if (duration > 0 && position >= duration * FINISHED_SHARE)
+            position = duration;
+        void target.activity
+            .checkpoint({
+                ...target.info,
+                positionSeconds: position,
+                durationSeconds: duration,
+            })
+            .catch(() => undefined);
+    });
+}
 
 /** Saves only owned non-live media; a new session never inherits the old snapshot. */
 export class WebPlayerActivity {
@@ -14,6 +69,7 @@ export class WebPlayerActivity {
     private resumeSettled = false;
     constructor(private readonly activity: PlaybackActivityEvents | null) {}
     begin(playback: ResolvedPortalPlayback | null): void {
+        this.announceToShell(playback);
         if (!playback?.contentInfo || playback.isLive) {
             this.flush();
             this.latest = undefined;
@@ -30,6 +86,26 @@ export class WebPlayerActivity {
             ?.begin(playback.contentInfo, playback.startTime, playback.title)
             .catch(() => undefined);
         this.session = playback.contentInfo.activitySessionId;
+    }
+    private announceToShell(playback: ResolvedPortalPlayback | null): void {
+        if (typeof window === 'undefined') return;
+        const w = window as unknown as { __tvResumeAt?: unknown };
+        if (!playback?.contentInfo || playback.isLive || !playback.streamUrl) {
+            delete w.__tvResumeAt;
+            return;
+        }
+        const tail = urlTail(playback.streamUrl);
+        nativeTarget = {
+            tail,
+            info: playback.contentInfo,
+            activity: this.activity,
+            drop: () => {
+                this.last = undefined;
+                this.latest = undefined;
+            },
+        };
+        w.__tvResumeAt = { tail, seconds: playback.startTime ?? 0 };
+        listenForNativePosition();
     }
     record(
         playback: ResolvedPortalPlayback | null,

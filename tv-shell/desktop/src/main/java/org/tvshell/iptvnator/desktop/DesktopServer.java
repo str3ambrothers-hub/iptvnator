@@ -142,6 +142,14 @@ final class DesktopServer extends NanoHTTPD {
             if (uri.equals("/api/desktop-vlc")) {
                 return vlc(session);
             }
+            if (uri.equals("/api/desktop-vlc-position")) {
+                if (!LanAccess.isThisPc(session.getRemoteIpAddress())) return error(Response.Status.FORBIDDEN, "not allowed");
+                String host = session.getHeaders().get("host");
+                if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
+                    return error(Response.Status.FORBIDDEN, "not allowed");
+                }
+                return json(VlcPositions.json());
+            }
             if (uri.startsWith("/api")) {
                 String body = null;
                 Method method = session.getMethod();
@@ -252,7 +260,14 @@ final class DesktopServer extends NanoHTTPD {
             }
             if (VlcLauncher.findForPlayback(custom) == null) return json("{\"ok\":false,\"reason\":\"not-installed\"}");
             List<String> following = q.get("next");
-            boolean ok = VlcLauncher.open(url, title, cache, custom, options, following);
+            int start = 0;
+            try {
+                String st = first(q, "start");
+                if (st != null) start = Integer.parseInt(st.trim());
+            } catch (NumberFormatException ignored) {
+                // start at the beginning
+            }
+            boolean ok = VlcLauncher.open(url, title, cache, custom, options, following, start, "1".equals(first(q, "track")));
             return json(ok ? "{\"ok\":true}" : "{\"ok\":false,\"reason\":\"bad-url\"}");
         } catch (IOException e) {
             DesktopMain.log("VLC could not be started: " + DiagnosticRedactor.redact(e.toString()));

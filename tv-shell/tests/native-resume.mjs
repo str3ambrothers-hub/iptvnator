@@ -1,0 +1,73 @@
+/** Fire TV app: the page's saved position goes to the built-in player, and where it stopped goes back to the page. */
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const require = createRequire(import.meta.url);
+let chromium;
+try { ({ chromium } = require('@playwright/test')); } catch { ({ chromium } = require('playwright')); }
+const here = dirname(fileURLToPath(import.meta.url));
+const js = readFileSync(join(here, '..', 'android', 'app', 'src', 'main', 'assets', 'tvshell', 'tv.js'));
+let failures = 0;
+const check = (c, m) => { if (!c) failures++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
+
+const srv = createServer((req, res) => {
+    if (req.url === '/tv.js') { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(js); return; }
+    res.writeHead(200, { 'content-type': 'text/html' });
+    res.end('<!doctype html><title>Portal</title><body><main id="page"></main><script src="/tv.js"></script></body>');
+});
+await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+const browser = await chromium.launch();
+
+async function run(setup, resumeAt) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.addInitScript(() => { window.__msgs = []; window.TvShell = { postMessage: (m) => window.__msgs.push(m) }; });
+    if (setup) await page.addInitScript(setup);
+    await page.goto(base + '/workspace/xtreams/abc-1/vod');
+    await page.waitForTimeout(600);
+    await page.evaluate((r) => {
+        if (r) window.__tvResumeAt = r;
+        const v = document.createElement('video');
+        v.src = location.origin + '/movie/user/pass/123.mkv?x=1';
+        document.getElementById('page').appendChild(v);
+    }, resumeAt);
+    await page.waitForTimeout(900);
+    return page;
+}
+const silent = (page) => page.evaluate(() => window.__msgs.map((m) => { try { return JSON.parse(m); } catch (e) { return []; } }).filter((a) => a[0] === 'onSilentPlayback'));
+
+let page = await run(null, { tail: '123.mkv', seconds: 754 });
+let s = await silent(page);
+check(s.length === 1, 'the movie is handed to the built-in player');
+check(s[0] && s[0][3] === 754, 'with the saved position (754 s)');
+const got = await page.evaluate(() => new Promise((resolve) => {
+    document.addEventListener('tvshell:native-position', (e) => resolve(e.detail));
+    window.__tvNativePosition('http://x/movie/user/pass/123.mkv?x=1', 1200.5, 6000);
+}));
+check(got.tail === '123.mkv' && got.positionSeconds === 1200.5 && got.durationSeconds === 6000, 'where it stopped is passed back to the page');
+await page.close();
+
+page = await run(null, { tail: '999.mkv', seconds: 754 });
+s = await silent(page);
+check(s[0] && s[0][3] === 0, 'a position saved for another stream is not used');
+await page.close();
+
+page = await run(null, null);
+s = await silent(page);
+check(s[0] && s[0][3] === 0, 'with nothing saved it starts at the beginning');
+await page.close();
+
+page = await run(() => { try { localStorage.setItem('native-resume', 'off'); } catch (e) { /* ignore */ } }, { tail: '123.mkv', seconds: 754 });
+s = await silent(page);
+check(s[0] && s[0][3] === 0, 'with the switch off it starts at the beginning');
+check(!(await page.evaluate(() => new Promise((resolve) => {
+    let hit = false; document.addEventListener('tvshell:native-position', () => { hit = true; });
+    window.__tvNativePosition('http://x/movie/u/p/123.mkv', 5, 60); setTimeout(() => resolve(hit), 100);
+}))), 'and nothing is passed back');
+await page.close();
+
+await browser.close(); srv.close();
+console.log(failures ? `FAILED (${failures})` : 'all passed');
+process.exit(failures ? 1 : 0);

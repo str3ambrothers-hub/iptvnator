@@ -40,13 +40,16 @@ window.__tvServerSet = function (u) { window.calls.sets.push(u); };
 <script src="/tvshell-desktop/desktop-player.js"></script></body></html>`;
 const vlc = { installed: false, opened: [], paths: [], goodPath: null, args: [] };
 const web = createServer((req, res) => {
+    if (req.url.startsWith('/api/desktop-vlc-position')) {
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(vlc.positions || [])); return;
+    }
     if (req.url.startsWith('/api/desktop-vlc')) {
         const u = new URL(req.url, 'http://x');
         res.writeHead(200, { 'content-type': 'application/json' });
         vlc.paths.push(u.searchParams.get('vlcPath')); vlc.args.push(u.searchParams.get('vlcArgs'));
         if (u.searchParams.has('check')) { const typed = u.searchParams.get('vlcPath'); res.end(JSON.stringify({ installed: vlc.installed && (!typed || typed === vlc.goodPath), typed: !!typed })); return; }
         if (!vlc.installed) { res.end(JSON.stringify({ ok: false, reason: 'not-installed' })); return; }
-        vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache'), next: u.searchParams.getAll('next') });
+        vlc.opened.push({ url: u.searchParams.get('url'), title: u.searchParams.get('title'), cache: u.searchParams.get('cache'), next: u.searchParams.getAll('next'), start: u.searchParams.get('start'), track: u.searchParams.get('track') });
         res.end(JSON.stringify({ ok: true })); return;
     }
     if (req.url.startsWith('/tvshell-desktop/desktop-player.js')) { res.writeHead(200, { 'content-type': 'application/javascript' }); res.end(playerJs); return; }
@@ -250,6 +253,33 @@ await send('onSilentPlayback', `${aOrigin}/series/u/p/501.mkv?x=1`, 'Episode 1 a
 await page.waitForTimeout(500);
 check(vlc.opened.length === 1 && vlc.opened[0].next.length === 0, 'the kill switch sends no queue');
 await page.evaluate(() => localStorage.removeItem('vlc-next-episode'));
+
+console.log('Continue where you left off (VLC)');
+await page.evaluate(() => { window.__got = []; window.__tvNativePosition = (u, p, d) => window.__got.push([u, p, d]); });
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/series/u/p/55.mkv`, 'Episode', 754);
+await page.waitForTimeout(500);
+check(vlc.opened.length === 1 && vlc.opened[0].start === '754' && vlc.opened[0].track === '1', 'an episode opens at the saved position and is followed: ' + JSON.stringify(vlc.opened[0]));
+vlc.positions = [{ tail: '55.mkv', position: 900, length: 3000, closed: false, seq: 1 }];
+await page.waitForTimeout(3200);
+const got = await page.evaluate(() => window.__got);
+check(got.length === 1 && got[0][0] === '55.mkv' && got[0][1] === 900 && got[0][2] === 3000, 'where VLC is gets passed to the page: ' + JSON.stringify(got));
+await page.waitForTimeout(2800);
+check((await page.evaluate(() => window.__got)).length === 1, 'an unchanged position is not passed again');
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/movie/u/p/56.mp4`, 'Movie');
+await page.waitForTimeout(400);
+check(vlc.opened[0] && !vlc.opened[0].start && vlc.opened[0].track === '1', 'with nothing saved VLC starts at the beginning');
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/live/u/p/9.m3u8`, 'Live', 0);
+await page.waitForTimeout(400);
+check(!vlc.opened[0] || !vlc.opened[0].track, 'live TV is not followed');
+await page.evaluate(() => localStorage.setItem('native-resume', 'off'));
+vlc.opened.length = 0;
+await send('onSilentPlayback', `${aOrigin}/series/u/p/57.mkv`, 'Episode', 100);
+await page.waitForTimeout(400);
+check(vlc.opened[0] && !vlc.opened[0].start && !vlc.opened[0].track, 'with the switch off VLC is started as before');
+await page.evaluate(() => localStorage.removeItem('native-resume'));
 
 await browser.close();
 A.close(); B.close(); web.close();
