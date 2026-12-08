@@ -153,4 +153,59 @@ describe('owned web-player activity', () => {
         activity.finish();
         expect(events.checkpoint).toHaveBeenCalledTimes(calls);
     });
+    describe('the TV shell player', () => {
+        const report = (position: number, duration: number) =>
+            document.dispatchEvent(
+                new CustomEvent('tvshell:native-position', {
+                    detail: {
+                        tail: 'movie',
+                        positionSeconds: position,
+                        durationSeconds: duration,
+                    },
+                })
+            );
+        afterEach(() => delete (window as any).__tvResumeAt);
+        it('names the start point to the shell and saves where the shell player stopped', () => {
+            const { events, activity } = harness();
+            activity.begin({ ...playback('native'), startTime: 90 });
+            expect((window as any).__tvResumeAt).toEqual({
+                tail: 'movie',
+                seconds: 90,
+            });
+            report(1200, 6000);
+            expect(events.checkpoint).toHaveBeenLastCalledWith(
+                expect.objectContaining({
+                    contentXtreamId: 1,
+                    positionSeconds: 1200,
+                    durationSeconds: 6000,
+                })
+            );
+        });
+        it('counts the last 5% as watched and ignores another stream', () => {
+            const { events, activity } = harness();
+            activity.begin(playback('native2'));
+            report(5800, 6000);
+            expect(events.checkpoint).toHaveBeenLastCalledWith(
+                expect.objectContaining({ positionSeconds: 6000 })
+            );
+            document.dispatchEvent(
+                new CustomEvent('tvshell:native-position', {
+                    detail: { tail: 'other', positionSeconds: 10, durationSeconds: 60 },
+                })
+            );
+            expect(events.checkpoint).toHaveBeenCalledTimes(1);
+        });
+        it('drops the page player\'s stale snapshot', () => {
+            const { events, activity } = harness();
+            const media = playback('native3');
+            activity.begin(media);
+            activity.record(media, { currentTime: 1, duration: 6000, playing: false });
+            (events.checkpoint as jest.Mock).mockClear();
+            activity.record(media, { currentTime: 2, duration: 6000, playing: true });
+            report(900, 6000);
+            (events.checkpoint as jest.Mock).mockClear();
+            activity.flush();
+            expect(events.checkpoint).not.toHaveBeenCalled();
+        });
+    });
 });

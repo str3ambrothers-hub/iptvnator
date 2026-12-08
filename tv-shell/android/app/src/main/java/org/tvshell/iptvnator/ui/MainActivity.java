@@ -667,13 +667,18 @@ public class MainActivity extends Activity {
     }
 
     void offerForSilence(final String url, final String title) {
+        offerForSilence(url, title, 0);
+    }
+
+    /** {@code startMs}: where the viewer left off in this movie or episode (0 = the beginning). */
+    void offerForSilence(final String url, final String title, final long startMs) {
         if (url == null || url.isEmpty() || webView == null || isFinishing()) return;
         if (externalDialog != null && externalDialog.isShowing()) return;
         previewStop();
         String preferred = prefs.externalPlayerPackage();
         if (preferred == null || preferred.isEmpty() || ExternalPlayer.CHOOSER.equals(preferred)) {
             pauseWebForPlayer = true;
-            startActivity(NativePlayerActivity.intent(this, url, title));
+            startActivity(NativePlayerActivity.intent(this, url, title, startMs));
         } else {
             openExternal(url, title);
         }
@@ -774,6 +779,11 @@ public class MainActivity extends Activity {
         pauseWebForPlayer = false;
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
+        Object[] stopped = NativePlayerActivity.takeReport();
+        if (stopped != null) {
+            js("window.__tvNativePosition && window.__tvNativePosition(" + org.json.JSONObject.quote((String) stopped[0])
+                    + "," + ((Long) stopped[1]) / 1000.0 + "," + ((Long) stopped[2]) / 1000.0 + ")");
+        }
         js("window.__tvNativeClosed && window.__tvNativeClosed(" + NativePlayerActivity.takeZap() + ")");
         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
         // The native Live TV screen handed over to the web one ("Full guide").

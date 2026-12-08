@@ -41,6 +41,21 @@ public class NativePlayerActivity extends android.app.Activity {
     private static final String EXTRA_URL = "url";
     private static final String EXTRA_TITLE = "title";
     private static final String EXTRA_LIVE = "live";
+    private static final String EXTRA_START_MS = "startMs";
+
+    /** Where the last on-demand session stopped; read once by MainActivity and handed to the page. */
+    private static volatile String reportUrl;
+    private static volatile long reportPositionMs;
+    private static volatile long reportDurationMs;
+
+    /** {url, positionMs, durationMs} of the last movie or episode session, or null (none, or live). Read once. */
+    static Object[] takeReport() {
+        String url = reportUrl;
+        if (url == null) return null;
+        Object[] r = {url, reportPositionMs, reportDurationMs};
+        reportUrl = null;
+        return r;
+    }
 
     /** Channel change asked for in the last live session (-1 previous, +1 next, 0 none); read once by MainActivity. */
     private static volatile int pendingZap;
@@ -62,7 +77,13 @@ public class NativePlayerActivity extends android.app.Activity {
     private PlayerView view;
 
     public static Intent intent(Context context, String url, String title) {
+        return intent(context, url, title, 0);
+    }
+
+    /** {@code startMs}: start there instead of at the beginning (movies and episodes only). */
+    public static Intent intent(Context context, String url, String title, long startMs) {
         Intent intent = new Intent(context, NativePlayerActivity.class);
+        if (startMs > 0) intent.putExtra(EXTRA_START_MS, startMs);
         intent.putExtra(EXTRA_URL, url);
         intent.putExtra(EXTRA_TITLE, title == null ? "" : title);
         intent.putExtra(EXTRA_LIVE, looksLive(url));
@@ -139,7 +160,7 @@ public class NativePlayerActivity extends android.app.Activity {
         view.setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
             | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
 
-        startPlayer(url, false, 0);
+        startPlayer(url, false, live ? 0 : getIntent().getLongExtra(EXTRA_START_MS, 0));
     }
 
     private boolean softwareDecoders;
@@ -379,16 +400,30 @@ public class NativePlayerActivity extends android.app.Activity {
         return super.dispatchKeyEvent(event);
     }
 
+    /** Keep where a movie or episode stopped (a finished one counts as the whole length). */
+    private void remember() {
+        String currentUrl = getIntent().getStringExtra(EXTRA_URL);
+        if (live || player == null || currentUrl == null) return;
+        long duration = player.getDuration();
+        long position = player.getPlaybackState() == Player.STATE_ENDED && duration > 0
+                ? duration : Math.max(0, player.getCurrentPosition());
+        reportUrl = currentUrl;
+        reportPositionMs = position;
+        reportDurationMs = duration > 0 ? duration : 0;
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
         if (player != null) player.pause();
+        remember();
     }
 
     @Override
     protected void onDestroy() {
         retryHandler.removeCallbacksAndMessages(null);
         stallHandler.removeCallbacksAndMessages(null);
+        remember();
         if (player != null) {
             player.release();
             player = null;

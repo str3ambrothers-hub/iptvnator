@@ -45,7 +45,7 @@ final class TvShellBridge {
                 String silentUrl = stringAt(args, 1);
                 String silentTitle = stringAt(args, 2);
                 if (silentUrl == null || silentTitle == null) return;
-                activity.offerForSilence(silentUrl, silentTitle);
+                activity.offerForSilence(silentUrl, silentTitle, Math.round(numberAt(args, 3) * 1000));
                 break;
             case "previewStart":
                 String previewUrl = stringAt(args, 1);
