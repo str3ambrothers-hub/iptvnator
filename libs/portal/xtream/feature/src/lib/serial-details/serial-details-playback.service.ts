@@ -273,26 +273,27 @@ export class SerialDetailsPlaybackService {
         const streamUrl = this.xtreamStore.constructEpisodeStreamUrl(episode);
         publishEpisodeQueue(streamUrl, following);
         // What the TV/Windows players need to save progress for the queued episodes too.
-        publishEpisodeInfos(
-            afterEpisodes.flatMap(({ next, link }) => {
-                const { playback: queued } = buildSerialEpisodePlayback({
-                    playlist,
-                    selectedItem,
-                    episode: next,
-                    streamUrl: link,
-                    startTime: 0,
+        const queuedInfos: {
+            url: string;
+            title: string;
+            info: NonNullable<ResolvedPortalPlayback['contentInfo']>;
+        }[] = [];
+        for (const { next, link } of afterEpisodes) {
+            const { playback: queued } = buildSerialEpisodePlayback({
+                playlist,
+                selectedItem,
+                episode: next,
+                streamUrl: link,
+                startTime: 0,
+            });
+            if (queued.contentInfo)
+                queuedInfos.push({
+                    url: link,
+                    title: queued.title,
+                    info: queued.contentInfo,
                 });
-                return queued.contentInfo
-                    ? [
-                          {
-                              url: link,
-                              title: queued.title,
-                              info: queued.contentInfo,
-                          },
-                      ]
-                    : [];
-            })
-        );
+        }
+        publishEpisodeInfos(queuedInfos);
         this.recordRecentItem(streamUrl, {
             xtreamId: this.route.snapshot.params['serialId'],
             contentType: 'series',
