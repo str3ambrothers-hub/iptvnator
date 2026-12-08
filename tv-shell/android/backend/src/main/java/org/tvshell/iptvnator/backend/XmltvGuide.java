@@ -42,6 +42,9 @@ public final class XmltvGuide {
         public int programmes;
         /** Whole-file measures of the last download (not saved): every programme the file held, and its earliest start / latest stop. */
         public int seen;
+        /** Programme entries in the file (even ones whose time could not be read) and the first start text, for troubleshooting. */
+        public int entries;
+        public String sampleStart = "";
         public long seenFirstStart = Long.MAX_VALUE;
         public long seenLastStop = Long.MIN_VALUE;
         /** The latest programme end kept for each channel (for {@link #typicalEndMs}). */
@@ -238,6 +241,8 @@ public final class XmltvGuide {
                     nameText = new StringBuilder();
                 } else if ("programme".equals(qName)) {
                     channel = attrs.getValue("channel");
+                    snapshot.entries++;
+                    if (snapshot.sampleStart.isEmpty() && attrs.getValue("start") != null) snapshot.sampleStart = attrs.getValue("start");
                     start = parseTime(attrs.getValue("start"));
                     stop = parseTime(attrs.getValue("stop"));
                     if (start != Long.MIN_VALUE && stop != Long.MIN_VALUE) {
