@@ -49,6 +49,7 @@ public final class XmltvGuideStore {
     private boolean building;
     private String error;
     private long failedAtMs;
+    private boolean fromDisk;
     private File cacheDir;
     /** A saved copy older than this is not used at all. */
     private static final long SAVED_MAX_AGE_MS = 2L * 3_600_000L;
@@ -126,11 +127,14 @@ public final class XmltvGuideStore {
             if (!guideKey.equals(key)) {
                 key = guideKey;
                 snapshot = loadSaved(guideKey);
+                fromDisk = snapshot != null;
                 error = null;
                 failedAtMs = 0;
             }
             long now = System.currentTimeMillis();
-            boolean fresh = snapshot != null && now - snapshot.builtAtMs < FRESH_MS && !runsShort(snapshot, now, nextShortCheckMs);
+            // A copy saved by an earlier run of the app is refreshed once when it is over 30 minutes old.
+            boolean oldSaved = fromDisk && snapshot != null && now - snapshot.builtAtMs > SHORT_RECHECK_MS;
+            boolean fresh = snapshot != null && !oldSaved && now - snapshot.builtAtMs < FRESH_MS && !runsShort(snapshot, now, nextShortCheckMs);
             boolean coolingDown = error != null && now - failedAtMs < RETRY_AFTER_FAILURE_MS;
             if (!building && !fresh && !coolingDown) {
                 building = true;
@@ -180,6 +184,7 @@ public final class XmltvGuideStore {
                     ? System.currentTimeMillis() + (before == 0 || after > before + 5 * 60_000L ? SHORT_RECHECK_MS : SHORT_RECHECK_NO_NEWS_MS)
                     : 0;
                 snapshot = built;
+                fromDisk = false;
                 error = null;
                 save(buildingFor, built);
             } else {
