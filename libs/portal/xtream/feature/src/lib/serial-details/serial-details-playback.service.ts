@@ -177,7 +177,15 @@ export class SerialDetailsPlaybackService {
                     position.seriesXtreamId ===
                         Number(this.selectedItem()?.series_id)
                 )
+                {
                     this.playbackPositionState.update(position);
+                    const playlistId = this.currentPlaylistId();
+                    // The page's other readers (Continue, the dashboard) look at the stored copy too.
+                    if (playlistId)
+                        void this.xtreamStore
+                            .loadAllPositions(playlistId)
+                            .catch(() => undefined);
+                }
             };
             window.addEventListener('tvshell:position-saved', onSaved);
             inject(DestroyRef).onDestroy(() =>

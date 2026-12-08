@@ -74,6 +74,12 @@ function listenForNativePosition(): void {
                 durationSeconds?: number;
             }>
         ).detail;
+        const dbg = ((window as unknown as { __tvPosDebug?: Record<string, unknown> })
+            .__tvPosDebug ??= { heard: 0, saved: 0 });
+        dbg['heard'] = Number(dbg['heard']) + 1;
+        dbg['tail'] = d?.tail;
+        dbg['pos'] = d?.positionSeconds;
+        dbg['target'] = nativeTarget?.tail ?? 'none';
         let target = nativeTarget;
         // The shell played on to a queued episode: the page's own player never opened it.
         if (target && d && d.tail !== target.tail) target = adoptQueued(d.tail);
@@ -96,14 +102,18 @@ function listenForNativePosition(): void {
         if (target.save) {
             void target
                 .save(target.info.playlistId, saved)
-                .then(() =>
-                    window.dispatchEvent(
+                .then(() => {
+                    dbg['saved'] = Number(dbg['saved']) + 1;
+                    dbg['savedAt'] = Date.now();
+                    return window.dispatchEvent(
                         new CustomEvent('tvshell:position-saved', {
                             detail: saved,
                         })
-                    )
-                )
-                .catch(() => undefined);
+                    );
+                })
+                .catch((e) => {
+                    dbg['err'] = String(e);
+                });
         }
         if (target.activity?.active()) {
             void target.activity.checkpoint(saved).catch(() => undefined);
