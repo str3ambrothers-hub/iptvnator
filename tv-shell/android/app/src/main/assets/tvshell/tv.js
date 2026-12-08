@@ -1985,6 +1985,27 @@
                 }, 300);
             }
         }
+        /**
+         * The page asks for a movie or episode before it builds any player of its own: the stream goes straight to the
+         * built-in player and the page never loads it. Returns true when the built-in player took it (the page then
+         * mounts no player); false leaves the page to play it as before. Kill switch: localStorage['native-direct'] = 'off'.
+         */
+        window.__tvOpenNative = function (url, title) {
+            try {
+                if (!isAndroid || !foreground || !nativeMoviesOn() || killSwitchOff('native-direct')) return false;
+                url = String(url || '');
+                if (!/\/(movie|series)\//.test(url) || !isVodUrl(url) || !claimNative(url)) return false;
+                showCover(null);
+                native('onSilentPlayback', url, title || document.title || '', resumeSecondsFor(url), nextLinksFor(url));
+                nativePlaying = { url: url, at: Date.now() };
+                setTimeout(function () { if (nativeOpen) announceNativePlaying(); }, 3500);
+                var tries = 0;
+                var poll = setInterval(function () {
+                    if (++tries > 10 || closePagePlayer()) clearInterval(poll);
+                }, 300);
+                return true;
+            } catch (err) { return false; }
+        };
         /** Movie and episode streams hand over as soon as the page names them, before any picture shows. */
         document.addEventListener('loadstart', function (e) {
             var v = e.target;

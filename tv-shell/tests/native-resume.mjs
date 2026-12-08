@@ -83,6 +83,30 @@ s = await silent(page);
 check(s[0] && s[0][4] === '', 'with the next-episode switch off nothing follows');
 await page.close();
 
+// The page can hand a movie or episode over before it builds any player of its own.
+page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(() => { window.__msgs = []; window.TvShell = { postMessage: (m) => window.__msgs.push(m) }; });
+await page.goto(base + '/workspace/xtreams/abc-1/series/5');
+await page.waitForTimeout(600);
+const direct = await page.evaluate(() => {
+    window.__tvResumeAt = { tail: '124.mkv', seconds: 300 };
+    const a = window.__tvOpenNative('http://h/series/u/p/124.mkv', 'Ep 2');
+    const b = window.__tvOpenNative('http://h/series/u/p/124.mkv', 'Ep 2'); // the same tap twice opens it once
+    const live = window.__tvOpenNative('http://h/live/u/p/9.ts', 'Channel');
+    return { a, b, live };
+});
+s = await silent(page);
+check(direct.a === true && s.length === 1 && s[0][1] === 'http://h/series/u/p/124.mkv' && s[0][3] === 300, 'a movie or episode goes straight to the built-in player with its saved position');
+check(direct.b === false, 'the same stream is not opened twice');
+check(direct.live === false, 'a live channel stays with the page');
+await page.close();
+page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(() => { window.__msgs = []; window.TvShell = { postMessage: (m) => window.__msgs.push(m) }; try { localStorage.setItem('native-direct', 'off'); } catch (e) { /* ignore */ } });
+await page.goto(base + '/workspace/xtreams/abc-1/series/5');
+await page.waitForTimeout(600);
+check((await page.evaluate(() => window.__tvOpenNative('http://h/series/u/p/125.mkv', 'x'))) === false, 'with the switch off the page plays it itself');
+await page.close();
+
 await browser.close(); srv.close();
 console.log(failures ? `FAILED (${failures})` : 'all passed');
 process.exit(failures ? 1 : 0);

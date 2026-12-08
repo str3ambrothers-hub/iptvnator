@@ -319,6 +319,9 @@ export class WebPlayerViewComponent implements OnDestroy {
     private readonly localPositions = inject(PORTAL_PLAYBACK_POSITIONS, {
         optional: true,
     });
+    /** TV app: the built-in player took this movie or episode, so no player of the page is built for it. */
+    readonly nativeTaken = signal(false);
+
     private readonly activity = new WebPlayerActivity(
         inject(PLAYBACK_ACTIVITY_EVENTS, { optional: true }),
         this.localPositions
@@ -331,7 +334,11 @@ export class WebPlayerViewComponent implements OnDestroy {
     );
 
     constructor() {
-        effect(() => this.activity.begin(this.playback()));
+        effect(() => {
+            const playback = this.playback();
+            this.activity.begin(playback);
+            untracked(() => this.nativeTaken.set(tvShellTakes(playback)));
+        });
         effect(() => {
             const session = this.externalPlayback?.activeSession() ?? null;
             untracked(() => this.externalRecovery.observe(session));
@@ -465,4 +472,16 @@ export class WebPlayerViewComponent implements OnDestroy {
         } else return false;
         return true;
     }
+}
+
+/** Asks the Fire TV app's shell (when there is one) to play a movie or episode in its own player. */
+function tvShellTakes(playback: ResolvedPortalPlayback | null): boolean {
+    if (!playback?.streamUrl || playback.isLive || typeof window === 'undefined')
+        return false;
+    const open = (
+        window as unknown as {
+            __tvOpenNative?: (url: string, title: string) => boolean;
+        }
+    ).__tvOpenNative;
+    return typeof open === 'function' && open(playback.streamUrl, playback.title) === true;
 }
