@@ -136,6 +136,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox clock12 = findViewById(R.id.native_live_clock12);
+        clock12.setChecked(prefs.liveClock12());
+        clock12.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveClock12(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());

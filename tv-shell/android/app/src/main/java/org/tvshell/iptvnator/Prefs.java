@@ -17,6 +17,7 @@ public class Prefs {
     public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
     public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
     public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
+    public static final String KEY_LIVE_CLOCK12 = "liveClock12";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -97,6 +98,15 @@ public class Prefs {
     /** Native Live TV grid: the category list slides away once a category is picked and comes back with Back (off: it stays). */
     public boolean liveHideCategories() {
         return prefs.getBoolean(KEY_LIVE_HIDE_CATEGORIES, true);
+    }
+
+    /** Native Live TV guide times as 1:30 PM (off: 13:30). */
+    public boolean liveClock12() {
+        return prefs.getBoolean(KEY_LIVE_CLOCK12, true);
+    }
+
+    public void setLiveClock12(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_CLOCK12, value).apply();
     }
 
     public void setLiveHideCategories(boolean value) {

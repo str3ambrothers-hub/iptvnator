@@ -65,7 +65,7 @@ final class GuideGridView extends View {
     private static final int PAST = 0xFF5C6A82;
     private static final long STEP_SEC = 1800;
 
-    private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final ClockText clock;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -94,6 +94,7 @@ final class GuideGridView extends View {
 
     GuideGridView(Context context) {
         super(context);
+        clock = new ClockText(new org.tvshell.iptvnator.Prefs(context).liveClock12());
         density = context.getResources().getDisplayMetrics().density;
         headerH = dp(32);
         rowH = dp(56);
@@ -342,7 +343,7 @@ final class GuideGridView extends View {
             if (x < chanW) continue;
             line.setColor(0xFF2A3A57);
             canvas.drawLine(x, headerH - dp(8), x, headerH, line);
-            canvas.drawText(clock.format(new Date(t * 1000)), x + dp(4), headerH - dp(10), smallPaint);
+            canvas.drawText(clock.at(t), x + dp(4), headerH - dp(10), smallPaint);
         }
         fill.setColor(PANEL);
         canvas.drawRect(0, 0, chanW, headerH, fill);
@@ -440,7 +441,7 @@ final class GuideGridView extends View {
         CharSequence title = TextUtils.ellipsize(p.title, titlePaint, room, TextUtils.TruncateAt.END);
         canvas.drawText(title.toString(), left, block.top + dp(22), titlePaint);
         if (room >= dp(70)) {
-            String time = clock.format(new Date(p.startSec * 1000)) + "–" + clock.format(new Date(p.stopSec * 1000));
+            String time = clock.range(p.startSec, p.stopSec);
             CharSequence shown = TextUtils.ellipsize(time, smallPaint, room, TextUtils.TruncateAt.END);
             canvas.drawText(shown.toString(), left, block.top + dp(42), smallPaint);
         }

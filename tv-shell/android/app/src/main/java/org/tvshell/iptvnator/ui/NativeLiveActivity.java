@@ -98,7 +98,7 @@ public class NativeLiveActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
     private final LiveClient client = new LiveClient(new HttpFetcher());
-    private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private ClockText clock;
 
     private LiveTv.Account account;
     private List<String> servers = new ArrayList<String>();
@@ -205,6 +205,7 @@ public class NativeLiveActivity extends Activity {
         onlyEpg = prefs.liveOnlyEpg();
         previewOnOk = prefs.livePreviewOnOk();
         hideCategoriesOnPick = prefs.liveHideCategories();
+        clock = new ClockText(prefs.liveClock12());
         account = LiveTv.lastAccount();
         if (account == null) {
             // Nothing has asked the provider yet (the page has not been used): the web screen does it.
@@ -765,7 +766,7 @@ public class NativeLiveActivity extends Activity {
     }
 
     private String timeRange(LiveTv.Programme p) {
-        return clock.format(new Date(p.startSec * 1000)) + "–" + clock.format(new Date(p.stopSec * 1000));
+        return clock.range(p.startSec, p.stopSec);
     }
 
     private void showInfo(int position) {
@@ -1029,7 +1030,7 @@ public class NativeLiveActivity extends Activity {
         if (diagView == null || !gridMode) return;
         StringBuilder t = new StringBuilder("Guide: ");
         Map<String, Object> g = guideInfo;
-        java.text.SimpleDateFormat hm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US);
+        final ClockText hm = clock;
         if (g == null) {
             t.append("not asked yet");
         } else {
@@ -1038,7 +1039,7 @@ public class NativeLiveActivity extends Activity {
             if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT");
             if (g.get("ageMs") instanceof Number) t.append(", ").append(((Number) g.get("ageMs")).longValue() / 60000L).append(" min old, ").append(Boolean.TRUE.equals(g.get("fromDisk")) ? "saved copy" : "downloaded this run");
             Object end = g.get("typicalEndMs");
-            if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file to ").append(hm.format(new java.util.Date(((Number) end).longValue())));
+            if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file to ").append(hm.at(((Number) end).longValue() / 1000L));
             Object entries = g.get("entries");
             if (entries instanceof Number && ((Number) entries).intValue() > 0) {
                 t.append("; file has ").append(entries).append(" entries, readable ").append(g.get("seen")).append(", first start \"").append(g.get("sampleStart")).append("\"");
@@ -1058,7 +1059,7 @@ public class NativeLiveActivity extends Activity {
             List<LiveTv.Programme> have = schedules.get(c.id);
             second.append("Row: ");
             if (have == null || have.isEmpty()) second.append("nothing");
-            else second.append(have.size()).append(" prog to ").append(hm.format(new java.util.Date(LiveTv.endsAt(have) * 1000L)))
+            else second.append(have.size()).append(" prog to ").append(hm.at(LiveTv.endsAt(have)))
                 .append(providerSched.containsKey(c.id) ? " (provider)" : " (file)");
             second.append("   ");
         }
