@@ -31,7 +31,9 @@ public final class XmltvGuideStore {
 
     /** True when the kept guide reaches less than {@link #NEED_AHEAD_MS} ahead, so a newer file may have more. */
     static boolean runsShort(XmltvGuide.Snapshot s, long nowMs, long nextCheckMs) {
-        if (s == null) return false;
+        // A copy that hit the size cap is short because of the cap, not because the file was old: a new download
+        // would be cut the same way (and it can be a quarter of a gigabyte). The per-channel schedules cover it.
+        if (s == null || s.truncated) return false;
         long end = s.typicalEndMs();
         return end > 0 && end < nowMs + NEED_AHEAD_MS && nowMs >= nextCheckMs && nowMs - s.builtAtMs >= SHORT_RECHECK_MS;
     }
@@ -198,6 +200,7 @@ public final class XmltvGuideStore {
                 out.put("channelCount", Integer.valueOf(snapshot.channelCount()));
                 out.put("programmes", Integer.valueOf(snapshot.programmes));
                 out.put("truncated", Boolean.valueOf(snapshot.truncated));
+                out.put("typicalEndMs", Long.valueOf(snapshot.typicalEndMs()));
                 out.put("refreshing", Boolean.valueOf(building));
             }
             if (error != null && snapshot == null) out.put("error", error);

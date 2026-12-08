@@ -269,7 +269,12 @@ public final class XmltvGuide {
                     desc = clip(text.toString(), MAX_DESC);
                     text = null;
                 } else if ("programme".equals(qName)) {
-                    if (keep) snapshot.add(channel, start, stop, title == null ? "" : title, desc == null ? "" : desc, maxBytes);
+                    if (keep) {
+                        // Descriptions are most of the bytes and are only read for what is on now and soon: later
+                        // programmes keep their title only, so a big guide file still fits in the kept part.
+                        boolean soon = start < fromMs + 4L * 3_600_000L;
+                        snapshot.add(channel, start, stop, title == null ? "" : title, desc == null || !soon ? "" : desc, maxBytes);
+                    }
                     keep = false;
                     text = null;
                 }

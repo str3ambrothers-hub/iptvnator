@@ -58,11 +58,24 @@ public class XmltvGuideTest {
         assertTrue("but not before the next check time", !XmltvGuideStore.runsShort(snapshot, farFuture, farFuture + 1));
         assertTrue("not when it was just built", !XmltvGuideStore.runsShort(snapshot, builtAt + 1000, 0));
         assertTrue("an unknown end is never short", !XmltvGuideStore.runsShort(null, farFuture, 0));
+        snapshot.truncated = true;
+        assertTrue("a copy cut by the size cap is not re-downloaded", !XmltvGuideStore.runsShort(snapshot, farFuture, 0));
+        snapshot.truncated = false;
         // Saved and read back, the end is kept.
         java.io.ByteArrayOutputStream saved = new java.io.ByteArrayOutputStream();
         snapshot.saveTo(saved);
         XmltvGuide.Snapshot again = XmltvGuide.Snapshot.loadFrom(new ByteArrayInputStream(saved.toByteArray()));
         assertEquals("end survives a save", Long.valueOf(1795789800000L), Long.valueOf(again.typicalEndMs()));
+    }
+
+    public void testOnlyNearProgrammesKeepTheirDescription() throws Exception {
+        String xml = "<tv>"
+            + "<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"a\"><title>Now</title><desc>Near text</desc></programme>"
+            + "<programme start=\"20261127233000 +0000\" stop=\"20261128003000 +0000\" channel=\"a\"><title>Late</title><desc>Far text</desc></programme></tv>";
+        XmltvGuide.Snapshot snapshot = parse(xml, T, T + 24 * 3_600_000L, 1 << 20);
+        String json = read(snapshot, "a");
+        assertTrue("near keeps its description: " + json, json.contains("Near text"));
+        assertTrue("far keeps the title only: " + json, json.contains("\"Late\"") && !json.contains("Far text"));
     }
 
     public void testCapMarksTruncated() throws Exception {

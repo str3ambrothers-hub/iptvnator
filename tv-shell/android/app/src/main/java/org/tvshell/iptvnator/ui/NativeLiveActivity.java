@@ -138,6 +138,14 @@ public class NativeLiveActivity extends Activity {
     private final java.util.concurrent.ConcurrentHashMap<String, Long> providerAt =
         new java.util.concurrent.ConcurrentHashMap<String, Long>();
     private static final long PROVIDER_RECHECK_MS = 30L * 60_000L;
+    // What the guide holds, shown in a small line under the hint (a troubleshooting aid; see updateDiag).
+    private TextView diagView;
+    private LiveTv.Channel diagChannel;
+    private volatile Map<String, Object> guideInfo;
+    private volatile int provOk;
+    private volatile int provEmpty;
+    private volatile int provFail;
+    private volatile String provLastError = "";
     private static final int PROVIDER_ASKS_PER_PASS = 6;
     private boolean loadingRows;
     private boolean loadAgain;
@@ -425,6 +433,11 @@ public class NativeLiveActivity extends Activity {
         hint.setPadding(0, dp(4), 0, 0);
         hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Menu: search   •   Back: categories" : "OK: full screen   •   Menu: search   •   Back: categories");
         info.addView(hint);
+        diagView = text(10, DIM, false);
+        diagView.setMaxLines(3);
+        diagView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        diagView.setPadding(0, dp(4), 0, 0);
+        info.addView(diagView);
         top.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         slot = new FrameLayout(this);
         slot.setBackgroundColor(0xFF000000);
@@ -905,10 +918,45 @@ public class NativeLiveActivity extends Activity {
             infoDesc.setText("");
             infoNext.setText("");
         }
+        diagChannel = c;
+        updateDiag();
         if (!c.id.equals(lastSelectedId)) {
             lastSelectedId = c.id;
             schedulePreview();
         }
+    }
+
+    /**
+     * One small line about the guide, for finding out why a row is empty: the state of the guide file (size, whether
+     * it was cut short by the size cap, how far ahead it reaches), what the selected channel has and from where, and
+     * how the per-channel asks to the provider went. Remove once the guide is settled.
+     */
+    private void updateDiag() {
+        if (diagView == null || !gridMode) return;
+        StringBuilder t = new StringBuilder("Guide: ");
+        Map<String, Object> g = guideInfo;
+        java.text.SimpleDateFormat hm = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US);
+        if (g == null) {
+            t.append("not asked yet");
+        } else {
+            t.append(String.valueOf(g.get("state")));
+            if (g.get("channelCount") != null) t.append(", ").append(g.get("channelCount")).append(" channels, ").append(g.get("programmes")).append(" programmes");
+            if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT (too big)");
+            Object end = g.get("typicalEndMs");
+            if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file reaches ").append(hm.format(new java.util.Date(((Number) end).longValue())));
+            if (g.get("error") != null) t.append(", ").append(g.get("error"));
+        }
+        LiveTv.Channel c = diagChannel;
+        if (c != null) {
+            List<LiveTv.Programme> have = schedules.get(c.id);
+            t.append("\nThis channel: ");
+            if (have == null || have.isEmpty()) t.append("nothing");
+            else t.append(have.size()).append(" programmes to ").append(hm.format(new java.util.Date(LiveTv.endsAt(have) * 1000L)))
+                .append(providerSched.containsKey(c.id) ? " (from the provider)" : " (from the guide file)");
+        }
+        t.append("\nProvider asks: ").append(provOk).append(" ok, ").append(provEmpty).append(" empty, ").append(provFail).append(" failed");
+        if (provFail > 0) t.append(" (").append(provLastError).append(")");
+        diagView.setText(t.toString());
     }
 
     /** Loads the programmes of the rows on screen and a few around them (the latest request wins; one read at a time). */
@@ -949,6 +997,7 @@ public class NativeLiveActivity extends Activity {
                 } catch (RuntimeException ignored) {
                     answer = null;
                 }
+                if (answer != null) guideInfo = answer;
                 final Map<String, List<LiveTv.Programme>> got = LiveTv.schedules(batch, answer);
                 final boolean ready = answer != null && "ready".equals(String.valueOf(answer.get("state")));
                 // Like the web guide: a channel whose guide-file schedule stops short (or is missing) is also asked for
@@ -974,11 +1023,16 @@ public class NativeLiveActivity extends Activity {
                         try {
                             List<LiveTv.Programme> own = client.fullEpg(account, servers, c.id);
                             if (!own.isEmpty()) {
+                                provOk++;
                                 providerSched.put(c.id, own);
                                 got.put(c.id, LiveTv.longer(got.get(c.id), own));
+                            } else {
+                                provEmpty++;
                             }
-                        } catch (Exception ignored) {
+                        } catch (Exception e) {
                             // this channel keeps what the guide file has; asked again in 30 minutes
+                            provFail++;
+                            provLastError = String.valueOf(e.getMessage());
                         }
                     }
                 }
@@ -998,6 +1052,7 @@ public class NativeLiveActivity extends Activity {
                             for (LiveTv.Channel c : batch) if (!unasked.contains(c.id)) fetchedAt.put(c.id, stamp);
                         }
                         grid.dataChanged();
+                        updateDiag();
                         if (loadAgain || !unasked.isEmpty()) {
                             // Rows still waiting for their own schedule come round again at once.
                             loadAgain = false;
