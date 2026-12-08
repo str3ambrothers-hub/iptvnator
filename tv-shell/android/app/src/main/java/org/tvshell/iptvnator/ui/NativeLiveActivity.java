@@ -947,6 +947,13 @@ public class NativeLiveActivity extends Activity {
             if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT");
             Object end = g.get("typicalEndMs");
             if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file to ").append(hm.format(new java.util.Date(((Number) end).longValue())));
+            Object seen = g.get("seen");
+            if (seen instanceof Number && ((Number) seen).intValue() > 0) {
+                java.text.SimpleDateFormat full = new java.text.SimpleDateFormat("dd HH:mm", java.util.Locale.US);
+                t.append("; whole file ").append(seen).append(" prog, ")
+                    .append(full.format(new java.util.Date(((Number) g.get("seenFirstStart")).longValue()))).append(" to ")
+                    .append(full.format(new java.util.Date(((Number) g.get("seenLastStop")).longValue())));
+            } else if (g.get("channelCount") != null) t.append("; saved copy");
             if (g.get("error") != null) t.append(", ").append(g.get("error"));
         }
         StringBuilder second = new StringBuilder();

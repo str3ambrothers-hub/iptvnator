@@ -18,7 +18,7 @@ import java.util.Map;
  */
 public final class XmltvGuideStore {
 
-    static final long FRESH_MS = 8L * 3_600_000L;
+    static final long FRESH_MS = 2L * 3_600_000L;
     /** How far ahead the kept programmes reach. The guide shows 12 hours, and a build is used for up to FRESH_MS, so 12 + 8 + a margin. */
     static final long AHEAD_MS = 22L * 3_600_000L;
     static final long RETRY_AFTER_FAILURE_MS = 60_000L;
@@ -51,7 +51,7 @@ public final class XmltvGuideStore {
     private long failedAtMs;
     private File cacheDir;
     /** A saved copy older than this is not used at all. */
-    private static final long SAVED_MAX_AGE_MS = 8L * 3_600_000L;
+    private static final long SAVED_MAX_AGE_MS = 2L * 3_600_000L;
 
     public XmltvGuideStore(HttpFetcher fetcher) {
         this(fetcher, Math.min(40L * 1024 * 1024, Runtime.getRuntime().maxMemory() / 6));
@@ -200,6 +200,9 @@ public final class XmltvGuideStore {
                 out.put("channelCount", Integer.valueOf(snapshot.channelCount()));
                 out.put("programmes", Integer.valueOf(snapshot.programmes));
                 out.put("truncated", Boolean.valueOf(snapshot.truncated));
+                out.put("seen", Integer.valueOf(snapshot.seen));
+                out.put("seenFirstStart", Long.valueOf(snapshot.seenFirstStart));
+                out.put("seenLastStop", Long.valueOf(snapshot.seenLastStop));
                 out.put("typicalEndMs", Long.valueOf(snapshot.typicalEndMs()));
                 out.put("refreshing", Boolean.valueOf(building));
             }

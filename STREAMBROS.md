@@ -140,3 +140,5 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 - A report gives: device, what was done, what was expected, what happened (stats box text or screenshot).
 - Each build comes with a short pass/fail checklist; the owner answers pass or fail plus what was seen.
 - Claude updates this file at the end of each session and when a decision changes.
+
+- **Guide freshness check (2026-12-08, owner: "the file is huge, I don't believe it's not pulling new info")**: this sandbox cannot reach the provider, so the file was not inspected. Added: guide file kept 2 h (was 8), `Cache-Control: no-cache` on the request, and the status line now adds "whole file N prog, dd HH:mm to dd HH:mm" (every programme the download held, before the window filter) or "saved copy". If "whole file" shows a late end time but few kept programmes, our reading is wrong; if it ends at noon, the provider's file is.

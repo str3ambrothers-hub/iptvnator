@@ -40,6 +40,10 @@ public final class XmltvGuide {
         /** The kept part hit the cap, so some programmes are missing. */
         public boolean truncated;
         public int programmes;
+        /** Whole-file measures of the last download (not saved): every programme the file held, and its earliest start / latest stop. */
+        public int seen;
+        public long seenFirstStart = Long.MAX_VALUE;
+        public long seenLastStop = Long.MIN_VALUE;
         /** The latest programme end kept for each channel (for {@link #typicalEndMs}). */
         private final Map<String, Long> lastStop = new HashMap<String, Long>();
         private long typicalEnd;
@@ -236,6 +240,11 @@ public final class XmltvGuide {
                     channel = attrs.getValue("channel");
                     start = parseTime(attrs.getValue("start"));
                     stop = parseTime(attrs.getValue("stop"));
+                    if (start != Long.MIN_VALUE && stop != Long.MIN_VALUE) {
+                        snapshot.seen++;
+                        if (start < snapshot.seenFirstStart) snapshot.seenFirstStart = start;
+                        if (stop > snapshot.seenLastStop) snapshot.seenLastStop = stop;
+                    }
                     keep = channel != null && start != Long.MIN_VALUE && stop != Long.MIN_VALUE
                         && stop > fromMs && start < toMs && stop > start;
                     title = null;

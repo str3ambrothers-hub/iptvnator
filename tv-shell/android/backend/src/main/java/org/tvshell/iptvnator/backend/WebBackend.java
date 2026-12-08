@@ -322,6 +322,7 @@ public class WebBackend {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         String userAgent = query.get("userAgent");
         if (userAgent != null) headers.put("User-Agent", userAgent);
+        headers.put("Cache-Control", "no-cache");
         Map<String, String> params = new LinkedHashMap<String, String>();
         params.put("username", username);
         params.put("password", password);
