@@ -12,7 +12,7 @@ import java.util.Map;
 /**
  * Keeps the newest parsed guide file and builds it in the background, so a request never waits
  * for the download: it answers "building" until the file is read, then serves from memory. One
- * guide is kept (the last login asked for); a build older than {@link #FRESH_MS} is rebuilt in the
+ * guide is kept (the last login asked for); a build older than {@link #FRESH_MS}, or one that runs out before the 12 hours the grid shows (checked at most every 30 min), is rebuilt in the
  * background while the old one keeps being served. After a failure the next try waits
  * {@link #RETRY_AFTER_FAILURE_MS}.
  */
@@ -22,6 +22,19 @@ public final class XmltvGuideStore {
     /** How far ahead the kept programmes reach. The guide shows 12 hours, and a build is used for up to FRESH_MS, so 12 + 8 + a margin. */
     static final long AHEAD_MS = 22L * 3_600_000L;
     static final long RETRY_AFTER_FAILURE_MS = 60_000L;
+    /** The grid shows this far ahead: a guide that runs out before it is asked for again. */
+    static final long NEED_AHEAD_MS = 12L * 3_600_000L;
+    /** A guide that runs short is looked at again this often; if that brought nothing new, this much later. */
+    static final long SHORT_RECHECK_MS = 30L * 60_000L;
+    static final long SHORT_RECHECK_NO_NEWS_MS = 3L * 3_600_000L;
+    private long nextShortCheckMs;
+
+    /** True when the kept guide reaches less than {@link #NEED_AHEAD_MS} ahead, so a newer file may have more. */
+    static boolean runsShort(XmltvGuide.Snapshot s, long nowMs, long nextCheckMs) {
+        if (s == null) return false;
+        long end = s.typicalEndMs();
+        return end > 0 && end < nowMs + NEED_AHEAD_MS && nowMs >= nextCheckMs && nowMs - s.builtAtMs >= SHORT_RECHECK_MS;
+    }
     private static final int TIMEOUT_MS = 60_000;
     /** The decoded file may be this big; the kept part has its own, smaller cap. */
     private static final long MAX_FILE_BYTES = 400L * 1024 * 1024;
@@ -115,7 +128,7 @@ public final class XmltvGuideStore {
                 failedAtMs = 0;
             }
             long now = System.currentTimeMillis();
-            boolean fresh = snapshot != null && now - snapshot.builtAtMs < FRESH_MS;
+            boolean fresh = snapshot != null && now - snapshot.builtAtMs < FRESH_MS && !runsShort(snapshot, now, nextShortCheckMs);
             boolean coolingDown = error != null && now - failedAtMs < RETRY_AFTER_FAILURE_MS;
             if (!building && !fresh && !coolingDown) {
                 building = true;
@@ -158,6 +171,12 @@ public final class XmltvGuideStore {
             building = false;
             if (!buildingFor.equals(key)) return; // another login was asked for meanwhile
             if (failure == null) {
+                // A rebuild that brought no further hours: do not ask again for a while.
+                long before = snapshot == null ? 0 : snapshot.typicalEndMs();
+                long after = built.typicalEndMs();
+                nextShortCheckMs = after > 0 && after < System.currentTimeMillis() + NEED_AHEAD_MS
+                    ? System.currentTimeMillis() + (before == 0 || after > before + 5 * 60_000L ? SHORT_RECHECK_MS : SHORT_RECHECK_NO_NEWS_MS)
+                    : 0;
                 snapshot = built;
                 error = null;
                 save(buildingFor, built);

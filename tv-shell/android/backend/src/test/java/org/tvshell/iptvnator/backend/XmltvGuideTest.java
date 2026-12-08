@@ -43,6 +43,28 @@ public class XmltvGuideTest {
         assertEquals("json", "\"espn.US\":[[1795786200,1795789800,\"Live \\\"game\\\"\",\"A long match\"]]", json);
     }
 
+    public void testTypicalEndAndShortGuideRule() throws Exception {
+        // Three channels end at 14:30, one runs on to the next day: the typical end is 14:30, not the long one.
+        StringBuilder xml = new StringBuilder("<tv>");
+        for (String c : new String[] {"a", "b", "c"}) {
+            xml.append("<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"").append(c).append("\"><title>S</title></programme>");
+        }
+        xml.append("<programme start=\"20261127133000 +0000\" stop=\"20261128133000 +0000\" channel=\"d\"><title>Long</title></programme></tv>");
+        XmltvGuide.Snapshot snapshot = parse(xml.toString(), T - 3_600_000L, T + 30 * 3_600_000L, 1 << 20);
+        assertEquals("typical end", Long.valueOf(1795789800000L), Long.valueOf(snapshot.typicalEndMs()));
+        long builtAt = snapshot.builtAtMs;
+        long farFuture = builtAt + 40L * 24 * 3_600_000L;
+        assertTrue("ended long ago counts as short", XmltvGuideStore.runsShort(snapshot, farFuture, 0));
+        assertTrue("but not before the next check time", !XmltvGuideStore.runsShort(snapshot, farFuture, farFuture + 1));
+        assertTrue("not when it was just built", !XmltvGuideStore.runsShort(snapshot, builtAt + 1000, 0));
+        assertTrue("an unknown end is never short", !XmltvGuideStore.runsShort(null, farFuture, 0));
+        // Saved and read back, the end is kept.
+        java.io.ByteArrayOutputStream saved = new java.io.ByteArrayOutputStream();
+        snapshot.saveTo(saved);
+        XmltvGuide.Snapshot again = XmltvGuide.Snapshot.loadFrom(new ByteArrayInputStream(saved.toByteArray()));
+        assertEquals("end survives a save", Long.valueOf(1795789800000L), Long.valueOf(again.typicalEndMs()));
+    }
+
     public void testCapMarksTruncated() throws Exception {
         StringBuilder xml = new StringBuilder("<tv>");
         for (int i = 0; i < 50; i++) {

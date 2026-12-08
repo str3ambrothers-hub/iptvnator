@@ -40,6 +40,24 @@ public final class XmltvGuide {
         /** The kept part hit the cap, so some programmes are missing. */
         public boolean truncated;
         public int programmes;
+        /** The latest programme end kept for each channel (for {@link #typicalEndMs}). */
+        private final Map<String, Long> lastStop = new HashMap<String, Long>();
+        private long typicalEnd;
+
+        /**
+         * How far ahead the guide reaches for a typical channel: the middle of the channels' last programme ends
+         * (one channel with a long schedule does not count for the rest). 0 when unknown (a copy saved by an older app).
+         */
+        public long typicalEndMs() {
+            if (typicalEnd == 0 && !lastStop.isEmpty()) {
+                long[] ends = new long[lastStop.size()];
+                int i = 0;
+                for (Long end : lastStop.values()) ends[i++] = end.longValue();
+                java.util.Arrays.sort(ends);
+                typicalEnd = ends[ends.length / 2];
+            }
+            return typicalEnd;
+        }
 
         Snapshot(long builtAtMs) {
             this.builtAtMs = builtAtMs;
@@ -95,10 +113,11 @@ public final class XmltvGuide {
         /** Saves the kept guide so a restart of the app does not download the file again. */
         public void saveTo(java.io.OutputStream raw) throws IOException {
             java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(raw));
-            out.writeInt(1);
+            out.writeInt(2);
             out.writeLong(builtAtMs);
             out.writeBoolean(truncated);
             out.writeInt(programmes);
+            out.writeLong(typicalEndMs());
             out.writeInt(channels.size());
             for (Map.Entry<String, ByteArrayOutputStream> entry : channels.entrySet()) {
                 byte[] kept = entry.getValue().toByteArray();
@@ -117,10 +136,12 @@ public final class XmltvGuide {
         /** Reads what {@link #saveTo} wrote; throws on anything else. */
         public static Snapshot loadFrom(java.io.InputStream raw) throws IOException {
             java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(raw));
-            if (in.readInt() != 1) throw new IOException("unknown guide copy");
+            int version = in.readInt();
+            if (version != 1 && version != 2) throw new IOException("unknown guide copy");
             Snapshot snapshot = new Snapshot(in.readLong());
             snapshot.truncated = in.readBoolean();
             snapshot.programmes = in.readInt();
+            if (version >= 2) snapshot.typicalEnd = in.readLong();
             int count = in.readInt();
             for (int i = 0; i < count; i++) {
                 String id = in.readUTF();
@@ -151,6 +172,8 @@ public final class XmltvGuide {
             item.append(']');
             byte[] encoded = item.toString().getBytes(UTF8);
             String k = key(channelId);
+            Long before = lastStop.get(k);
+            if (before == null || before.longValue() < stopMs) lastStop.put(k, Long.valueOf(stopMs));
             ByteArrayOutputStream kept = channels.get(k);
             if (kept == null) {
                 kept = new ByteArrayOutputStream(512);
