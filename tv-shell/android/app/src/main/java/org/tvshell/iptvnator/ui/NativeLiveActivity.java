@@ -109,6 +109,8 @@ public class NativeLiveActivity extends Activity {
     private int activeEntry = 1;
     /** Just opened: no channels are listed until a category is picked (OK on it). */
     private boolean awaitingPick;
+    /** The details strip with the small picture (the grid pane's top); hidden together with the grid while nothing is picked. */
+    private View topStrip;
     private String searchText = "";
     private boolean destroyed;
     private boolean failed;
@@ -456,6 +458,7 @@ public class NativeLiveActivity extends Activity {
         LinearLayout.LayoutParams slotParams = new LinearLayout.LayoutParams(dp(256), dp(144));
         slotParams.leftMargin = dp(14);
         top.addView(slot, slotParams);
+        topStrip = top;
         column.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(164)));
 
         FrameLayout frame = new FrameLayout(this);
@@ -472,6 +475,10 @@ public class NativeLiveActivity extends Activity {
         failed = false;
         status.setVisibility(View.VISIBLE);
         status.setText("Loading channels…");
+        if (gridMode && topStrip != null) {
+            topStrip.setVisibility(View.GONE);
+            grid.setVisibility(View.GONE);
+        }
         worker.execute(new Runnable() {
             @Override public void run() {
                 List<LiveTv.Category> cats = null;
@@ -568,7 +575,12 @@ public class NativeLiveActivity extends Activity {
         }
         status.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
         // The web guide's empty state: a TV picture over "Select a category".
-        status.setCompoundDrawables(awaitingPick ? pickIcon() : null, null, null, null);
+        status.setCompoundDrawables(null, awaitingPick ? pickIcon() : null, null, null);
+        if (gridMode && topStrip != null) {
+            // Nothing picked yet: no details, picture, time line or rows; only "Select a category" fills the pane.
+            topStrip.setVisibility(awaitingPick ? View.GONE : View.VISIBLE);
+            grid.setVisibility(awaitingPick ? View.GONE : View.VISIBLE);
+        }
         status.setCompoundDrawablePadding(dp(16));
         if (shown.isEmpty()) {
             if (awaitingPick) status.setText("Select a category");
