@@ -200,4 +200,23 @@ public class LiveTvTest {
         XmltvGuideStore store = new XmltvGuideStore(new WebBackendTest.FakeFetcher());
         assertTrue("not read yet is null", store.coverage(Arrays.asList("a"), Arrays.asList("A")) == null);
     }
+
+    public void testProviderScheduleIsReadAndTheLongerListWins() {
+        // "Evening News" and "Night Show" as the provider sends them: base64, unix times as text.
+        String json = "{\"epg_listings\":[{\"title\":\"TmlnaHQgU2hvdw==\",\"description\":\"\",\"start_timestamp\":\"1795800000\",\"stop_timestamp\":\"1795803600\"},"
+            + "{\"title\":\"RXZlbmluZyBOZXdz\",\"description\":\"TG9jYWw=\",\"start_timestamp\":\"1795796400\",\"stop_timestamp\":\"1795800000\"},"
+            + "{\"title\":\"x\",\"start_timestamp\":\"0\",\"stop_timestamp\":\"5\"}]}";
+        java.util.List<LiveTv.Programme> own = LiveTv.parseFullEpg(json);
+        assertEquals("bad rows dropped", Integer.valueOf(2), Integer.valueOf(own.size()));
+        assertEquals("oldest first", "Evening News", own.get(0).title);
+        assertEquals("description decoded", "Local", own.get(0).description);
+        assertEquals("ends at", Long.valueOf(1795803600L), Long.valueOf(LiveTv.endsAt(own)));
+        assertTrue("junk is an empty list", LiveTv.parseFullEpg("not json").isEmpty() && LiveTv.parseFullEpg("[]").isEmpty());
+        java.util.List<LiveTv.Programme> shortList = java.util.Collections.singletonList(
+            LiveTv.parseFullEpg("{\"epg_listings\":[{\"title\":\"QQ==\",\"start_timestamp\":\"1795796400\",\"stop_timestamp\":\"1795800000\"}]}").get(0));
+        assertTrue("the provider's list reaches further, so it wins", LiveTv.longer(shortList, own) == own);
+        assertTrue("a shorter provider list does not replace the file's", LiveTv.longer(own, shortList) == own);
+        assertTrue("nothing from the file: the provider's", LiveTv.longer(null, own) == own);
+        assertTrue("nothing from the provider: the file's", LiveTv.longer(shortList, null) == shortList);
+    }
 }

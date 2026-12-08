@@ -132,6 +132,13 @@ public class NativeLiveActivity extends Activity {
     private final Set<String> covered = new HashSet<String>();
     private final Set<String> logoBusy = new HashSet<String>();
     private boolean guideRead;
+    /** The provider's own schedule per channel (asked for rows the guide file does not carry far enough ahead), and when it was asked. */
+    private final java.util.concurrent.ConcurrentHashMap<String, List<LiveTv.Programme>> providerSched =
+        new java.util.concurrent.ConcurrentHashMap<String, List<LiveTv.Programme>>();
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> providerAt =
+        new java.util.concurrent.ConcurrentHashMap<String, Long>();
+    private static final long PROVIDER_RECHECK_MS = 30L * 60_000L;
+    private static final int PROVIDER_ASKS_PER_PASS = 6;
     private boolean loadingRows;
     private boolean loadAgain;
     private boolean coverageBusy;
@@ -944,6 +951,37 @@ public class NativeLiveActivity extends Activity {
                 }
                 final Map<String, List<LiveTv.Programme>> got = LiveTv.schedules(batch, answer);
                 final boolean ready = answer != null && "ready".equals(String.valueOf(answer.get("state")));
+                // Like the web guide: a channel whose guide-file schedule stops short (or is missing) is also asked for
+                // its own schedule from the provider, and whichever reaches further ahead is shown. A few per pass.
+                final java.util.Set<String> unasked = new java.util.HashSet<String>();
+                if (ready) {
+                    long nowMs2 = System.currentTimeMillis();
+                    long needEnd = nowMs2 / 1000 + 10L * 3600L;
+                    int asked = 0;
+                    for (LiveTv.Channel c : batch) {
+                        if (destroyed) break;
+                        List<LiveTv.Programme> have = LiveTv.longer(got.get(c.id), providerSched.get(c.id));
+                        if (have != null && !have.isEmpty()) got.put(c.id, have);
+                        if (LiveTv.endsAt(have) >= needEnd) continue;
+                        Long at = providerAt.get(c.id);
+                        if (at != null && nowMs2 - at.longValue() < PROVIDER_RECHECK_MS) continue;
+                        if (asked >= PROVIDER_ASKS_PER_PASS) {
+                            unasked.add(c.id);
+                            continue;
+                        }
+                        asked++;
+                        providerAt.put(c.id, Long.valueOf(nowMs2));
+                        try {
+                            List<LiveTv.Programme> own = client.fullEpg(account, servers, c.id);
+                            if (!own.isEmpty()) {
+                                providerSched.put(c.id, own);
+                                got.put(c.id, LiveTv.longer(got.get(c.id), own));
+                            }
+                        } catch (Exception ignored) {
+                            // this channel keeps what the guide file has; asked again in 30 minutes
+                        }
+                    }
+                }
                 handler.post(new Runnable() {
                     @Override public void run() {
                         loadingRows = false;
@@ -951,15 +989,17 @@ public class NativeLiveActivity extends Activity {
                         if (schedules.size() > 500) {
                             schedules.clear();
                             fetchedAt.clear();
+                            providerSched.clear();
                         }
                         schedules.putAll(got);
                         // Only a read of the finished guide file counts as an answer; before that the rows are asked again soon.
                         if (ready) {
                             Long stamp = Long.valueOf(System.currentTimeMillis());
-                            for (LiveTv.Channel c : batch) fetchedAt.put(c.id, stamp);
+                            for (LiveTv.Channel c : batch) if (!unasked.contains(c.id)) fetchedAt.put(c.id, stamp);
                         }
                         grid.dataChanged();
-                        if (loadAgain) {
+                        if (loadAgain || !unasked.isEmpty()) {
+                            // Rows still waiting for their own schedule come round again at once.
                             loadAgain = false;
                             startLoadRows();
                         }

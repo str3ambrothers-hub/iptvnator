@@ -37,7 +37,16 @@ public final class LiveClient {
         return LiveTv.parseChannels(call(account, servers, "get_live_streams", categoryId));
     }
 
+    /** One channel's own schedule from the provider ({@code get_simple_data_table}), as the web guide asks for it. */
+    public List<LiveTv.Programme> fullEpg(LiveTv.Account account, List<String> servers, String streamId) throws ProviderException {
+        return LiveTv.parseFullEpg(call(account, servers, "get_simple_data_table", null, streamId));
+    }
+
     private String call(LiveTv.Account account, List<String> servers, String action, String categoryId) throws ProviderException {
+        return call(account, servers, action, categoryId, null);
+    }
+
+    private String call(LiveTv.Account account, List<String> servers, String action, String categoryId, String streamId) throws ProviderException {
         ProviderException last = null;
         for (String server : servers) {
             if (server == null || server.trim().isEmpty()) continue;
@@ -47,6 +56,7 @@ public final class LiveClient {
                 params.put("password", account.password);
                 params.put("action", action);
                 if (categoryId != null && !categoryId.isEmpty()) params.put("category_id", categoryId);
+                if (streamId != null && !streamId.isEmpty()) params.put("stream_id", streamId);
                 Map<String, String> headers = new LinkedHashMap<String, String>();
                 if (account.userAgent != null) headers.put("User-Agent", account.userAgent);
                 String url = PortalUrls.withQuery(PortalUrls.xtreamApiUrl(PortalUrls.normalizeXtreamServerUrl(server)), params);

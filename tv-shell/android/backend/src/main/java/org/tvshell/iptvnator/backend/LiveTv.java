@@ -238,6 +238,69 @@ public final class LiveTv {
         return out;
     }
 
+    /**
+     * The provider's own schedule of one channel ({@code get_simple_data_table}): {"epg_listings":[{"title":base64,
+     * "description":base64,"start_timestamp":"1795786200","stop_timestamp":"..."}]}. Unix times are used as they are.
+     */
+    public static List<Programme> parseFullEpg(String json) {
+        List<Programme> out = new ArrayList<Programme>();
+        Object parsed = parseOrNull(json);
+        if (!(parsed instanceof Map)) return out;
+        Object listings = ((Map<String, Object>) parsed).get("epg_listings");
+        if (!(listings instanceof List)) return out;
+        for (Object item : (List<Object>) listings) {
+            if (!(item instanceof Map)) continue;
+            Map<String, Object> m = (Map<String, Object>) item;
+            long start = number(m.get("start_timestamp"));
+            long stop = number(m.get("stop_timestamp"));
+            if (start <= 0 || stop <= start) continue;
+            out.add(new Programme(start, stop, decoded(m.get("title")), decoded(m.get("description"))));
+        }
+        Collections.sort(out, new java.util.Comparator<Programme>() {
+            @Override
+            public int compare(Programme a, Programme b) {
+                return a.startSec < b.startSec ? -1 : a.startSec > b.startSec ? 1 : 0;
+            }
+        });
+        return out;
+    }
+
+    private static long number(Object value) {
+        try {
+            return (long) Double.parseDouble(text(value));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Providers send titles and descriptions as base64; plain text is kept as it is. */
+    private static String decoded(Object value) {
+        String raw = text(value);
+        if (raw.isEmpty()) return "";
+        byte[] bytes = Base64Lite.decode(raw);
+        if (bytes == null) return raw;
+        try {
+            String s = new String(bytes, "UTF-8").trim();
+            return s.indexOf('\uFFFD') >= 0 ? raw : s;
+        } catch (java.io.UnsupportedEncodingException e) {
+            return raw;
+        }
+    }
+
+    /** When the last programme of the list ends (0 for an empty list). */
+    public static long endsAt(List<Programme> list) {
+        long end = 0;
+        if (list != null) for (Programme p : list) if (p.stopSec > end) end = p.stopSec;
+        return end;
+    }
+
+    /** The guide file's list and the provider's own list of one channel: whichever reaches further ahead (a tie keeps the file's). */
+    public static List<Programme> longer(List<Programme> fromFile, List<Programme> fromProvider) {
+        if (fromProvider == null || fromProvider.isEmpty()) return fromFile;
+        if (fromFile == null || fromFile.isEmpty()) return fromProvider;
+        return endsAt(fromProvider) > endsAt(fromFile) ? fromProvider : fromFile;
+    }
+
     /** The programme on at {@code nowSec} and the one after it; null when the list says nothing about now or later. */
     static NowNext pick(List<Programme> list, long nowSec) {
         Programme now = null;
