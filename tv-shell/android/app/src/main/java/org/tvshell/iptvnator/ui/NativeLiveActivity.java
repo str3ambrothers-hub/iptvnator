@@ -567,8 +567,11 @@ public class NativeLiveActivity extends Activity {
             showInfo(0);
         }
         status.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
+        // The web guide's empty state: a TV picture over "Select a category".
+        status.setCompoundDrawables(awaitingPick ? pickIcon() : null, null, null, null);
+        status.setCompoundDrawablePadding(dp(16));
         if (shown.isEmpty()) {
-            if (awaitingPick) status.setText("Pick a category on the left.");
+            if (awaitingPick) status.setText("Select a category");
             else if (!searchText.isEmpty()) status.setText("No channel matches “" + searchText + "”.");
             else if (gridMode && onlyEpg && !guideRead) status.setText("Loading the guide…");
             else if (gridMode && onlyEpg) status.setText("No channel has guide information here.");
@@ -578,6 +581,51 @@ public class NativeLiveActivity extends Activity {
         guideTries = 0;
         handler.removeCallbacks(guideRun);
         handler.postDelayed(guideRun, 200);
+    }
+
+    private android.graphics.drawable.Drawable pickIcon() {
+        int size = dp(84);
+        android.graphics.drawable.Drawable icon = new TvIcon(0xFF50627A, dp(3));
+        icon.setBounds(0, 0, size, size);
+        return icon;
+    }
+
+    /** A line drawing of a television with a play triangle, like the web guide's "Select a category" picture. */
+    private static final class TvIcon extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint line = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        TvIcon(int color, float stroke) {
+            line.setColor(color);
+            line.setStyle(android.graphics.Paint.Style.STROKE);
+            line.setStrokeWidth(stroke);
+            line.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            line.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            fill.setColor(color);
+            fill.setStyle(android.graphics.Paint.Style.FILL);
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width();
+            float h = b.height();
+            float l = b.left + w * 0.08f, r = b.right - w * 0.08f, t = b.top + h * 0.26f, bt = b.bottom - h * 0.06f;
+            canvas.drawRoundRect(new android.graphics.RectF(l, t, r, bt), w * 0.08f, w * 0.08f, line);
+            float cx = b.left + w * 0.5f;
+            canvas.drawLine(cx, t, cx - w * 0.17f, b.top + h * 0.08f, line);
+            canvas.drawLine(cx, t, cx + w * 0.17f, b.top + h * 0.08f, line);
+            float my = (t + bt) / 2f;
+            android.graphics.Path play = new android.graphics.Path();
+            play.moveTo(cx - w * 0.1f, my - h * 0.14f);
+            play.lineTo(cx - w * 0.1f, my + h * 0.14f);
+            play.lineTo(cx + w * 0.14f, my);
+            play.close();
+            canvas.drawPath(play, fill);
+        }
+
+        @Override public void setAlpha(int alpha) { line.setAlpha(alpha); fill.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { line.setColorFilter(filter); fill.setColorFilter(filter); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private void toggleOnlyEpg() {
