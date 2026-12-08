@@ -1993,6 +1993,33 @@
             if (!url || !/\/(movie|series)\//.test(url) || !isVodUrl(url) || !claimNative(url)) return;
             handOff(v, url);
         }, true);
+        /**
+         * The page's own player never shows for a movie or episode on the Android app: the built-in player plays them,
+         * and the page's player only has to start (hidden) so the hand-over can happen. It used to flash before the hand-over
+         * and when the built-in player closed. If the page's player is still the one playing after a few seconds (a stream
+         * the built-in player did not take), it is shown again, so nothing ever plays out of sight.
+         * Kill switch: localStorage['hide-page-player'] = 'off'.
+         */
+        (function () {
+            if (!isAndroid || killSwitchOff('hide-page-player')) return;
+            var style = document.createElement('style');
+            style.id = 'tv-hide-page-player';
+            style.textContent = 'html.tv-hide-player app-portal-inline-player,html.tv-hide-player app-web-player-view{opacity:0!important;pointer-events:none!important}';
+            (document.head || document.documentElement).appendChild(style);
+            var root = document.documentElement;
+            var revealed = false, playingSince = 0;
+            setInterval(function () {
+                var host = document.querySelector('app-portal-inline-player,app-web-player-view');
+                if (!host) { revealed = false; playingSince = 0; root.classList.remove('tv-hide-player'); return; }
+                if (!nativeMoviesOn() || /\/live(\/|$)/.test(location.pathname)) { root.classList.remove('tv-hide-player'); return; }
+                var v = host.querySelector('video');
+                var playing = !!v && !v.paused && v.readyState > 2 && v.currentTime > 1;
+                if (!playing || nativeOpen) playingSince = 0;
+                else if (!playingSince) playingSince = Date.now();
+                else if (Date.now() - playingSince > 4000) revealed = true;
+                root.classList.toggle('tv-hide-player', !revealed);
+            }, 150);
+        })();
         var silenceChecked = {};
         /** True once per URL per 8 s, so one tap opens the player once but a later tap opens it again. */
         function claimNative(url) {
