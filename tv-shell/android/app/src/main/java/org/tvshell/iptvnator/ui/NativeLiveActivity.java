@@ -118,6 +118,10 @@ public class NativeLiveActivity extends Activity {
     private boolean onlyEpg;
     /** True: OK starts the corner picture, OK again on the same channel goes full screen; false: the picture starts by itself. */
     private boolean previewOnOk;
+    /** Grid: the category list slides away once a category is picked, Back brings it back (Settings switch). */
+    private boolean hideCategoriesOnPick;
+    private boolean categoriesHidden;
+    private int categoriesWidth;
     /** The channel the corner picture is showing ("" when none). */
     private String previewId = "";
     private GuideGridView grid;
@@ -174,6 +178,7 @@ public class NativeLiveActivity extends Activity {
         gridMode = prefs.nativeLiveGrid();
         onlyEpg = prefs.liveOnlyEpg();
         previewOnOk = prefs.livePreviewOnOk();
+        hideCategoriesOnPick = prefs.liveHideCategories();
         account = LiveTv.lastAccount();
         if (account == null) {
             // Nothing has asked the provider yet (the page has not been used): the web screen does it.
@@ -277,7 +282,8 @@ public class NativeLiveActivity extends Activity {
         categoryList = list(PANEL);
         categoryAdapter = new CategoryAdapter();
         categoryList.setAdapter(categoryAdapter);
-        content.addView(categoryList, new LinearLayout.LayoutParams(dp(gridMode ? 220 : 240), ViewGroup.LayoutParams.MATCH_PARENT));
+        categoriesWidth = dp(gridMode ? 220 : 240);
+        content.addView(categoryList, new LinearLayout.LayoutParams(categoriesWidth, ViewGroup.LayoutParams.MATCH_PARENT));
 
         status = text(18, DIM, false);
         status.setGravity(Gravity.CENTER);
@@ -309,6 +315,7 @@ public class NativeLiveActivity extends Activity {
                 } else {
                     chooseEntry(position);
                     focusResults();
+                    hideCategories();
                 }
             }
         });
@@ -540,6 +547,31 @@ public class NativeLiveActivity extends Activity {
         else channelList.setSelection(index);
     }
 
+    /** A category was picked: the list slides out to the left and the guide gets the whole width. */
+    private void hideCategories() {
+        if (!gridMode || !hideCategoriesOnPick || categoriesHidden || categoryList.getVisibility() != View.VISIBLE) return;
+        categoriesHidden = true;
+        grid.requestFocus(); // before the list goes away, so the focus does not jump
+        categoryList.animate().cancel();
+        categoryList.animate().translationX(-categoriesWidth).setDuration(180).withEndAction(new Runnable() {
+            @Override public void run() {
+                if (categoriesHidden) categoryList.setVisibility(View.GONE);
+            }
+        }).start();
+    }
+
+    /** Back: the list slides in again from the left, on the entry that is picked. */
+    private void showCategories() {
+        if (!categoriesHidden) return;
+        categoriesHidden = false;
+        categoryList.animate().cancel();
+        categoryList.setTranslationX(-categoriesWidth);
+        categoryList.setVisibility(View.VISIBLE);
+        categoryList.animate().translationX(0).setDuration(180).start();
+        categoryList.setSelection(activeEntry);
+        categoryList.requestFocus();
+    }
+
     private void focusResults() {
         if (gridMode) grid.requestFocus();
         else channelList.requestFocus();
@@ -561,6 +593,7 @@ public class NativeLiveActivity extends Activity {
                     scope = LiveTv.search(all, q);
                     applyScope();
                     focusResults();
+                    hideCategories();
                 }
             })
             .setNegativeButton("Cancel", null)
@@ -1139,7 +1172,11 @@ public class NativeLiveActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // In the grid, Back goes to the category list first (as in the web guide); from there it closes the screen.
+        // In the grid, Back brings the category list back (as in the web guide); from there it closes the screen.
+        if (gridMode && categoriesHidden) {
+            showCategories();
+            return;
+        }
         if (gridMode && grid != null && grid.hasFocus() && categoryList.getCount() > 0) {
             categoryList.requestFocus();
             return;

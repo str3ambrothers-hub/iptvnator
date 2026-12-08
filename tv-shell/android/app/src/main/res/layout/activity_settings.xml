@@ -94,6 +94,11 @@
             android:text="@string/setting_native_live_preview_ok" />
 
         <CheckBox
+            android:id="@+id/native_live_hide_categories"
+            style="@style/SettingsRadio"
+            android:text="@string/setting_native_live_hide_categories" />
+
+        <CheckBox
             android:id="@+id/web_debug"
             style="@style/SettingsRadio"
             android:text="@string/setting_web_debug" />

@@ -127,6 +127,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox hideCategories = findViewById(R.id.native_live_hide_categories);
+        hideCategories.setChecked(prefs.liveHideCategories());
+        hideCategories.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveHideCategories(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());
