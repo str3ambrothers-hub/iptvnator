@@ -945,6 +945,7 @@ public class NativeLiveActivity extends Activity {
             t.append(String.valueOf(g.get("state")));
             if (g.get("channelCount") != null) t.append(", ").append(g.get("channelCount")).append(" ch, ").append(g.get("programmes")).append(" prog");
             if (Boolean.TRUE.equals(g.get("truncated"))) t.append(", CUT SHORT");
+            if (g.get("ageMs") instanceof Number) t.append(", ").append(((Number) g.get("ageMs")).longValue() / 60000L).append(" min old, ").append(Boolean.TRUE.equals(g.get("fromDisk")) ? "saved copy" : "downloaded this run");
             Object end = g.get("typicalEndMs");
             if (end instanceof Number && ((Number) end).longValue() > 0) t.append(", file to ").append(hm.format(new java.util.Date(((Number) end).longValue())));
             Object entries = g.get("entries");
@@ -957,7 +958,7 @@ public class NativeLiveActivity extends Activity {
                 t.append("; whole file ").append(seen).append(" prog, ")
                     .append(full.format(new java.util.Date(((Number) g.get("seenFirstStart")).longValue()))).append(" to ")
                     .append(full.format(new java.util.Date(((Number) g.get("seenLastStop")).longValue())));
-            } else if (g.get("channelCount") != null && !(entries instanceof Number && ((Number) entries).intValue() > 0)) t.append("; saved copy");
+            }
             if (g.get("error") != null) t.append(", ").append(g.get("error"));
         }
         StringBuilder second = new StringBuilder();
@@ -997,7 +998,9 @@ public class NativeLiveActivity extends Activity {
         if (destroyed || server == null) return;
         long nowMs = System.currentTimeMillis();
         final List<LiveTv.Channel> batch = new ArrayList<LiveTv.Channel>();
-        for (int i = Math.max(0, rowsFirst - 4); i <= rowsLast + 8 && i < shown.size(); i++) {
+        // The guide file is in memory, so a wide stretch of rows is read from it at once (the whole category fills together);
+        // only the rows near the screen are asked of the provider.
+        for (int i = Math.max(0, rowsFirst - 100); i <= rowsLast + 400 && i < shown.size(); i++) {
             LiveTv.Channel c = shown.get(i);
             Long at = fetchedAt.get(c.id);
             if (at == null || nowMs - at.longValue() > TEN_MINUTES_MS) batch.add(c);
@@ -1005,6 +1008,8 @@ public class NativeLiveActivity extends Activity {
         if (batch.isEmpty()) return;
         final java.util.Set<String> visibleIds = new java.util.HashSet<String>();
         for (int i = Math.max(0, rowsFirst); i <= rowsLast && i < shown.size(); i++) visibleIds.add(shown.get(i).id);
+        final java.util.Set<String> nearIds = new java.util.HashSet<String>();
+        for (int i = Math.max(0, rowsFirst - 4); i <= rowsLast + 8 && i < shown.size(); i++) nearIds.add(shown.get(i).id);
         loadingRows = true;
         final TvShellServer owner = server;
         worker.execute(new Runnable() {
@@ -1035,6 +1040,7 @@ public class NativeLiveActivity extends Activity {
                     for (int pass = 0; pass < 2; pass++) {
                         for (LiveTv.Channel c : batch) {
                             if (visibleIds.contains(c.id) != (pass == 0)) continue;
+                            if (!nearIds.contains(c.id)) continue;
                             List<LiveTv.Programme> have = LiveTv.longer(got.get(c.id), providerSched.get(c.id));
                             if (have != null && !have.isEmpty()) got.put(c.id, have);
                             if (LiveTv.endsAt(have) >= needEnd) continue;
@@ -1091,7 +1097,7 @@ public class NativeLiveActivity extends Activity {
                     @Override public void run() {
                         loadingRows = false;
                         if (destroyed) return;
-                        if (schedules.size() > 500) {
+                        if (schedules.size() > 6000) {
                             schedules.clear();
                             fetchedAt.clear();
                             providerSched.clear();
@@ -1100,7 +1106,13 @@ public class NativeLiveActivity extends Activity {
                         // Only a read of the finished guide file counts as an answer; before that the rows are asked again soon.
                         if (ready) {
                             Long stamp = Long.valueOf(System.currentTimeMillis());
-                            for (LiveTv.Channel c : batch) if (!unasked.contains(c.id)) fetchedAt.put(c.id, stamp);
+                            long needEnd2 = System.currentTimeMillis() / 1000 + 10L * 3600L;
+                            for (LiveTv.Channel c : batch) {
+                                if (unasked.contains(c.id)) continue;
+                                // A far row whose file schedule is short has not had its provider ask yet: read it again when it gets near.
+                                if (!nearIds.contains(c.id) && !providerAt.containsKey(c.id) && LiveTv.endsAt(got.get(c.id)) < needEnd2) continue;
+                                fetchedAt.put(c.id, stamp);
+                            }
                         }
                         grid.dataChanged();
                         updateDiag();

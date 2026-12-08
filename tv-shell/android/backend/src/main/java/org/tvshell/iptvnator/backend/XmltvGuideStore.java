@@ -205,6 +205,7 @@ public final class XmltvGuideStore {
                 out.put("channelCount", Integer.valueOf(snapshot.channelCount()));
                 out.put("programmes", Integer.valueOf(snapshot.programmes));
                 out.put("truncated", Boolean.valueOf(snapshot.truncated));
+                out.put("fromDisk", Boolean.valueOf(fromDisk));
                 out.put("entries", Integer.valueOf(snapshot.entries));
                 out.put("sampleStart", snapshot.sampleStart);
                 out.put("seen", Integer.valueOf(snapshot.seen));
