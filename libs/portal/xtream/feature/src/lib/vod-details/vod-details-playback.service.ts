@@ -141,6 +141,19 @@ export class VodDetailsPlaybackService {
     readonly hasPlaybackPosition = this.positions.hasResumable;
 
     constructor() {
+        // The Fire TV app's own player saved where a movie stopped: the page shows it at once.
+        if (typeof window !== 'undefined') {
+            const onSaved = (event: Event) => {
+                const position = (event as CustomEvent<PlaybackPositionData>)
+                    .detail;
+                if (position?.contentType === 'vod')
+                    this.positions.trackOwned(position);
+            };
+            window.addEventListener('tvshell:position-saved', onSaved);
+            inject(DestroyRef).onDestroy(() =>
+                window.removeEventListener('tvshell:position-saved', onSaved)
+            );
+        }
         const stopActivityUpdates = observeActivityChanges(() => {
             const id = this.xtreamStore.currentPlaylist()?.id;
             const contentId = this.bindings()?.vodId();

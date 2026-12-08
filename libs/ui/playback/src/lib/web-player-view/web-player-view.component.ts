@@ -25,7 +25,10 @@ import {
     type PlaybackDiagnosticCode,
     type PlaybackFallbackRequest,
 } from '@iptvnator/playback/util';
-import { PORTAL_EXTERNAL_PLAYBACK } from '@iptvnator/portal/shared/util';
+import {
+    PORTAL_EXTERNAL_PLAYBACK,
+    PORTAL_PLAYBACK_POSITIONS,
+} from '@iptvnator/portal/shared/util';
 import { RuntimeCapabilitiesService, SettingsStore } from '@iptvnator/services';
 import { PlaybackHistoryGate } from '@iptvnator/playback/data-access';
 import {
@@ -313,8 +316,18 @@ export class WebPlayerViewComponent implements OnDestroy {
         }
     );
 
+    private readonly localPositions = inject(PORTAL_PLAYBACK_POSITIONS, {
+        optional: true,
+    });
     private readonly activity = new WebPlayerActivity(
-        inject(PLAYBACK_ACTIVITY_EVENTS, { optional: true })
+        inject(PLAYBACK_ACTIVITY_EVENTS, { optional: true }),
+        this.localPositions
+            ? (playlistId, position) =>
+                  this.localPositions!.savePlaybackPosition(
+                      playlistId,
+                      position
+                  )
+            : null
     );
 
     constructor() {

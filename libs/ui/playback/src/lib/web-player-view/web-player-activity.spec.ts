@@ -195,6 +195,32 @@ describe('owned web-player activity', () => {
             );
             expect(events.checkpoint).toHaveBeenCalledTimes(1);
         });
+        it('saves to the app\'s own store even when no sync is active, and tells the page', async () => {
+            const save = jest.fn(async () => undefined);
+            const events: PlaybackActivityEvents = {
+                active: () => false,
+                begin: jest.fn(async () => undefined),
+                checkpoint: jest.fn(async () => undefined),
+                register: jest.fn(async () => undefined),
+            };
+            const heard = jest.fn();
+            window.addEventListener('tvshell:position-saved', heard);
+            new WebPlayerActivity(events, save).begin(playback('local'));
+            report(300, 6000);
+            await Promise.resolve();
+            await Promise.resolve();
+            window.removeEventListener('tvshell:position-saved', heard);
+            expect(save).toHaveBeenCalledWith(
+                'source',
+                expect.objectContaining({
+                    contentXtreamId: 1,
+                    positionSeconds: 300,
+                    durationSeconds: 6000,
+                })
+            );
+            expect(events.checkpoint).not.toHaveBeenCalled();
+            expect(heard).toHaveBeenCalledTimes(1);
+        });
         it('drops the page player\'s stale snapshot', () => {
             const { events, activity } = harness();
             const media = playback('native3');

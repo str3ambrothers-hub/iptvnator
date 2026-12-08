@@ -11,9 +11,17 @@ interface NativeTarget {
     readonly tail: string;
     readonly info: PlayerContentInfo;
     readonly activity: PlaybackActivityEvents | null;
+    /** The app's own local save (where "Continue" reads from); the sync `activity` below is off unless a server is linked. */
+    readonly save: LocalSave | null;
     /** Its own unsaved snapshot is out of date once the shell's player has played. */
     readonly drop: () => void;
 }
+
+/** Writes a position to the app's own store (the same one the page's player saves to). */
+export type LocalSave = (
+    playlistId: string,
+    position: PlaybackPositionData
+) => Promise<void>;
 
 /** The last movie or episode opened; the TV shell's own player reports back to it (see below). */
 let nativeTarget: NativeTarget | undefined;
@@ -37,7 +45,7 @@ function adoptQueued(tail: string | undefined): NativeTarget | undefined {
         }
     ).__tvEpisodeInfos?.[tail ?? ''];
     if (!current || !queued) return undefined;
-    new WebPlayerActivity(current.activity).begin({
+    new WebPlayerActivity(current.activity, current.save).begin({
         streamUrl: queued.url,
         title: queued.title,
         contentInfo: { ...queued.info, activitySessionId: createRandomId() },
@@ -68,17 +76,32 @@ function listenForNativePosition(): void {
         if (!target || !d || d.tail !== target.tail) return;
         const duration = Number(d.durationSeconds) || 0;
         let position = Number(d.positionSeconds) || 0;
-        if (!(position > 0) || !target.activity?.active()) return;
+        if (!(position > 0)) return;
         target.drop();
         if (duration > 0 && position >= duration * FINISHED_SHARE)
             position = duration;
-        void target.activity
-            .checkpoint({
-                ...target.info,
-                positionSeconds: position,
-                durationSeconds: duration,
-            })
-            .catch(() => undefined);
+        const saved: PlaybackPositionData = {
+            ...target.info,
+            positionSeconds: position,
+            durationSeconds: duration,
+        };
+        // The app's own store first: that is what the "Continue" button and the dashboard read. (The sync layer
+        // below is only active when a server is linked, so it cannot be the only writer.)
+        if (target.save) {
+            void target
+                .save(target.info.playlistId, saved)
+                .then(() =>
+                    window.dispatchEvent(
+                        new CustomEvent('tvshell:position-saved', {
+                            detail: saved,
+                        })
+                    )
+                )
+                .catch(() => undefined);
+        }
+        if (target.activity?.active()) {
+            void target.activity.checkpoint(saved).catch(() => undefined);
+        }
     });
 }
 
@@ -89,7 +112,10 @@ export class WebPlayerActivity {
     private savedAt = 0;
     private session?: string;
     private resumeSettled = false;
-    constructor(private readonly activity: PlaybackActivityEvents | null) {}
+    constructor(
+        private readonly activity: PlaybackActivityEvents | null,
+        private readonly save: LocalSave | null = null
+    ) {}
     begin(playback: ResolvedPortalPlayback | null): void {
         this.announceToShell(playback);
         if (!playback?.contentInfo || playback.isLive) {
@@ -121,6 +147,7 @@ export class WebPlayerActivity {
             tail,
             info: playback.contentInfo,
             activity: this.activity,
+            save: this.save,
             drop: () => {
                 this.last = undefined;
                 this.latest = undefined;

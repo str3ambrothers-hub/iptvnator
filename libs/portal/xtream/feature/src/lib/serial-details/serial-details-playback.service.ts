@@ -166,6 +166,23 @@ export class SerialDetailsPlaybackService {
                     void this.loadSeriesPlaybackPositions(id, seriesId);
             })
         );
+        // The Fire TV app's own player saved where an episode stopped: the page shows it at once.
+        if (typeof window !== 'undefined') {
+            const onSaved = (event: Event) => {
+                const position = (event as CustomEvent<PlaybackPositionData>)
+                    .detail;
+                if (
+                    position?.contentType === 'episode' &&
+                    position.seriesXtreamId ===
+                        Number(this.selectedItem()?.series_id)
+                )
+                    this.playbackPositionState.update(position);
+            };
+            window.addEventListener('tvshell:position-saved', onSaved);
+            inject(DestroyRef).onDestroy(() =>
+                window.removeEventListener('tvshell:position-saved', onSaved)
+            );
+        }
         // A launch still closing its predecessor must not outlive the page.
         inject(DestroyRef).onDestroy(() => this.bindings.set(null));
         effect(() => {
