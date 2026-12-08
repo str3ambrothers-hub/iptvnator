@@ -5,6 +5,10 @@ import {
     type PlayerContentInfo,
     ResolvedPortalPlayback,
 } from '@iptvnator/shared/interfaces';
+import {
+    markNativePosition,
+    releaseNativePosition,
+} from '@iptvnator/portal/shared/util';
 import type { PlayerTimeUpdate } from '../playback-history/player-time-update';
 
 interface NativeTarget {
@@ -78,6 +82,8 @@ function listenForNativePosition(): void {
         let position = Number(d.positionSeconds) || 0;
         if (!(position > 0)) return;
         target.drop();
+        // The page's own player must not save its older start position over this one.
+        markNativePosition(target.info);
         if (duration > 0 && position >= duration * FINISHED_SHARE)
             position = duration;
         const saved: PlaybackPositionData = {
@@ -143,6 +149,7 @@ export class WebPlayerActivity {
             return;
         }
         const tail = urlTail(playback.streamUrl);
+        releaseNativePosition(playback.contentInfo);
         nativeTarget = {
             tail,
             info: playback.contentInfo,

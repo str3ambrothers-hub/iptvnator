@@ -13,6 +13,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
     PORTAL_EXTERNAL_PLAYBACK,
     PORTAL_PLAYBACK_POSITIONS,
+    nativeOwnsPosition,
     PORTAL_PLAYER,
     createLogger,
     getSeriesQuickStartAction,
@@ -372,6 +373,8 @@ export class SerialDetailsPlaybackService {
         const playback = this.inlinePlayback();
         const now = Date.now();
         if (!playback?.contentInfo || now - this.lastSaveTime <= 15000) return;
+        // The Fire TV app's own player reported this episode: the page's silent player must not save over it.
+        if (nativeOwnsPosition(playback.contentInfo)) return;
         this.lastSaveTime = now;
         const position = inlineProgressPosition(playback.contentInfo, event);
         void this.savePosition(playback.contentInfo.playlistId, position);

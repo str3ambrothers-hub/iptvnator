@@ -1,4 +1,5 @@
 import { WebPlayerActivity } from './web-player-activity';
+import { nativeOwnsPosition } from '@iptvnator/portal/shared/util';
 import type { PlaybackActivityEvents } from '@iptvnator/services/activity-events';
 import type { ResolvedPortalPlayback } from '@iptvnator/shared/interfaces';
 
@@ -220,6 +221,16 @@ describe('owned web-player activity', () => {
             );
             expect(events.checkpoint).not.toHaveBeenCalled();
             expect(heard).toHaveBeenCalledTimes(1);
+        });
+        it('stops the page\'s own player saving over the shell\'s position until a new playback starts', () => {
+            const { activity } = harness();
+            const media = playback('native4');
+            activity.begin(media);
+            expect(nativeOwnsPosition(media.contentInfo!)).toBe(false);
+            report(700, 6000);
+            expect(nativeOwnsPosition(media.contentInfo!)).toBe(true);
+            activity.begin(media);
+            expect(nativeOwnsPosition(media.contentInfo!)).toBe(false);
         });
         it('drops the page player\'s stale snapshot', () => {
             const { events, activity } = harness();

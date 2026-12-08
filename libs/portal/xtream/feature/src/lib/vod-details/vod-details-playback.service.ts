@@ -10,6 +10,7 @@ import {
 import {
     PORTAL_EXTERNAL_PLAYBACK,
     PORTAL_PLAYBACK_POSITIONS,
+    nativeOwnsPosition,
     PORTAL_PLAYER,
     createExternalPlaybackButtonState,
     createInlinePlaybackPositionWriter,
@@ -273,11 +274,14 @@ export class VodDetailsPlaybackService {
 
     private readonly positionWriter = createInlinePlaybackPositionWriter({
         playback: this.inlinePlayback,
-        save: (playlistId, position) =>
+        save: (playlistId, position) => {
+            // The Fire TV app's own player reported this movie: the page's silent player must not save over it.
+            if (nativeOwnsPosition({ ...position, playlistId })) return;
             void this.playbackPositions.savePlaybackPosition(
                 playlistId,
                 position
-            ),
+            );
+        },
         onSaved: (position) => this.positions.track(position),
     });
 
