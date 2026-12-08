@@ -149,6 +149,11 @@ public class NativeLiveActivity extends Activity {
     private volatile String provLastError = "";
     private static final int PROVIDER_ASKS_PER_PASS = 12;
     private final ExecutorService providerPool = Executors.newFixedThreadPool(3);
+    // Background scan of the picked category: channels with no information are asked of the provider, nearest the selection first.
+    private final ExecutorService scanPool = Executors.newFixedThreadPool(2);
+    private volatile int scanGen;
+    private boolean scanning;
+    private static final int SCAN_CHUNK = 30;
     private boolean loadingRows;
     private boolean loadAgain;
     private boolean coverageBusy;
@@ -251,6 +256,7 @@ public class NativeLiveActivity extends Activity {
         if (preview != null) preview.stop();
         worker.shutdownNow();
         providerPool.shutdownNow();
+        scanPool.shutdownNow();
         super.onDestroy();
     }
 
@@ -526,6 +532,7 @@ public class NativeLiveActivity extends Activity {
 
     /** What the picked entry offers, narrowed by "Only with EPG" in the grid. */
     private void applyScope() {
+        scanGen++;
         shown = gridMode && onlyEpg ? LiveTv.onlyWithGuide(scope, covered, guideRead) : scope;
         showResults();
     }
@@ -1120,11 +1127,127 @@ public class NativeLiveActivity extends Activity {
                             // Rows still waiting for their own schedule come round again at once.
                             loadAgain = false;
                             startLoadRows();
+                        } else {
+                            startScan();
                         }
                     }
                 });
             }
         });
+    }
+
+    /**
+     * Like the web guide's background scan: once the rows on screen are in, the channels of this category that have no
+     * information at all are checked against the guide file and then asked of the provider (two at a time, the ones nearest
+     * the selection first), each row drawn as its answer arrives. Stops when the category changes.
+     */
+    private void startScan() {
+        if (destroyed || scanning || !gridMode || shown.isEmpty()) return;
+        Map<String, Object> g = guideInfo;
+        if (g == null || !"ready".equals(String.valueOf(g.get("state")))) return;
+        final TvShellServer owner = ShellApp.currentServer();
+        if (owner == null) return;
+        final int gen = scanGen;
+        final List<LiveTv.Channel> order = new ArrayList<LiveTv.Channel>();
+        final int n = shown.size();
+        final long nowMs = System.currentTimeMillis();
+        int centre = Math.max(0, Math.min(n - 1, rowsFirst));
+        for (int d = 0; d < n && order.size() < 3000; d++) {
+            for (int side = 0; side < 2; side++) {
+                int i = side == 0 ? centre + d : centre - d - 1;
+                if (i < 0 || i >= n) continue;
+                LiveTv.Channel c = shown.get(i);
+                List<LiveTv.Programme> have = schedules.get(c.id);
+                if (have != null && !have.isEmpty()) continue;
+                Long at = providerAt.get(c.id);
+                if (at != null && nowMs - at.longValue() < PROVIDER_RECHECK_MS) continue;
+                order.add(c);
+            }
+        }
+        if (order.isEmpty()) return;
+        scanning = true;
+        Thread driver = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    java.util.concurrent.ExecutorCompletionService<Object[]> done =
+                        new java.util.concurrent.ExecutorCompletionService<Object[]>(scanPool);
+                    for (int from = 0; from < order.size() && !destroyed && gen == scanGen; from += SCAN_CHUNK) {
+                        List<LiveTv.Channel> chunk = order.subList(from, Math.min(order.size(), from + SCAN_CHUNK));
+                        // The guide file first (it is in memory): rows it does carry are drawn and need no ask.
+                        List<String> ids = new ArrayList<String>();
+                        List<String> names = new ArrayList<String>();
+                        for (LiveTv.Channel c : chunk) {
+                            if (!c.epgId.isEmpty() && !ids.contains(c.epgId)) ids.add(c.epgId);
+                            names.add(c.name);
+                        }
+                        Map<String, Object> answer = null;
+                        try { answer = owner.backend().liveGuide(account, ids, names); } catch (RuntimeException ignored) { answer = null; }
+                        final Map<String, List<LiveTv.Programme>> fromFile = LiveTv.schedules(chunk, answer);
+                        final List<LiveTv.Channel> ask = new ArrayList<LiveTv.Channel>();
+                        for (LiveTv.Channel c : chunk) {
+                            List<LiveTv.Programme> have = fromFile.get(c.id);
+                            if (have == null || have.isEmpty()) ask.add(c);
+                        }
+                        handler.post(new Runnable() {
+                            @Override public void run() {
+                                if (destroyed) return;
+                                for (Map.Entry<String, List<LiveTv.Programme>> e : fromFile.entrySet()) {
+                                    if (!e.getValue().isEmpty()) schedules.put(e.getKey(), LiveTv.longer(schedules.get(e.getKey()), e.getValue()));
+                                }
+                                grid.dataChanged();
+                            }
+                        });
+                        int inFlight = 0;
+                        int next = 0;
+                        while ((next < ask.size() || inFlight > 0) && !destroyed && gen == scanGen) {
+                            while (inFlight < 2 && next < ask.size()) {
+                                final LiveTv.Channel c = ask.get(next++);
+                                providerAt.put(c.id, Long.valueOf(System.currentTimeMillis()));
+                                done.submit(new java.util.concurrent.Callable<Object[]>() {
+                                    @Override public Object[] call() {
+                                        try { return new Object[] {c, client.fullEpg(account, servers, c.id), null}; }
+                                        catch (Exception e) { return new Object[] {c, null, String.valueOf(e.getMessage())}; }
+                                    }
+                                });
+                                inFlight++;
+                            }
+                            Object[] r = done.take().get();
+                            inFlight--;
+                            final LiveTv.Channel c = (LiveTv.Channel) r[0];
+                            @SuppressWarnings("unchecked") final List<LiveTv.Programme> own = (List<LiveTv.Programme>) r[1];
+                            if (r[2] != null) {
+                                provFail++;
+                                provLastError = (String) r[2];
+                            } else if (own == null || own.isEmpty()) {
+                                provEmpty++;
+                            } else {
+                                provOk++;
+                                providerSched.put(c.id, own);
+                                handler.post(new Runnable() {
+                                    @Override public void run() {
+                                        if (destroyed) return;
+                                        schedules.put(c.id, LiveTv.longer(schedules.get(c.id), own));
+                                        grid.dataChanged();
+                                        updateDiag();
+                                    }
+                                });
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // Interrupted at shutdown, or one bad answer: the scan simply ends and starts again on the next pass.
+                } finally {
+                    handler.post(new Runnable() {
+                        @Override public void run() {
+                            scanning = false;
+                            if (!destroyed && gen != scanGen) startScan();
+                        }
+                    });
+                }
+            }
+        }, "live-scan");
+        driver.setDaemon(true);
+        driver.start();
     }
 
     /** Every minute (every 6 s while the guide file is still being read): the clock line, the window, the guide data. */
