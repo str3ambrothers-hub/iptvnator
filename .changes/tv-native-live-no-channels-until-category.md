@@ -1,0 +1,6 @@
+---
+type: fix
+area: tv-shell
+---
+
+Fire TV app, native Live TV (programme grid): when the screen first opens it lists no channels at all ("Pick a category on the left."); channels appear once you press OK on a category. After that, moving over categories shows them as before.

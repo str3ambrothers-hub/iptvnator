@@ -107,6 +107,8 @@ public class NativeLiveActivity extends Activity {
     private List<LiveTv.Channel> shown = new ArrayList<LiveTv.Channel>();
     private final Map<String, LiveTv.NowNext> nowNext = new HashMap<String, LiveTv.NowNext>();
     private int activeEntry = 1;
+    /** Just opened: no channels are listed until a category is picked (OK on it). */
+    private boolean awaitingPick;
     private String searchText = "";
     private boolean destroyed;
     private boolean failed;
@@ -321,6 +323,7 @@ public class NativeLiveActivity extends Activity {
 
         categoryList.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (awaitingPick) return; // nothing is listed until OK on a category
                 Entry e = entries.get(position);
                 // Not again for the row that is already showing (re-laying out the list reports it as selected once more).
                 if ((e.kind == KIND_ALL || e.kind == KIND_CATEGORY) && !(position == activeEntry && searchText.isEmpty())) chooseEntry(position);
@@ -512,11 +515,19 @@ public class NativeLiveActivity extends Activity {
         entries.add(new Entry(KIND_ALL, "All channels", null));
         for (LiveTv.Category c : cats) entries.add(new Entry(KIND_CATEGORY, c.name, c));
         entries.add(new Entry(KIND_WEB, "Full guide (web)", null));
-        activeEntry = allIndex;
+        activeEntry = gridMode ? -1 : allIndex;
         categoryAdapter.notifyDataSetChanged();
         status.setVisibility(chans.isEmpty() ? View.VISIBLE : View.GONE);
         if (chans.isEmpty()) status.setText("No live channels found.");
-        chooseEntry(allIndex);
+        if (gridMode && !chans.isEmpty()) {
+            // Nothing is listed until a category is picked.
+            awaitingPick = true;
+            scope = new ArrayList<LiveTv.Channel>();
+            shown = scope;
+            showResults();
+        } else {
+            chooseEntry(allIndex);
+        }
         categoryList.setSelection(allIndex);
         focusResults();
     }
@@ -533,6 +544,7 @@ public class NativeLiveActivity extends Activity {
     /** What the picked entry offers, narrowed by "Only with EPG" in the grid. */
     private void applyScope() {
         scanGen++;
+        awaitingPick = false;
         shown = gridMode && onlyEpg ? LiveTv.onlyWithGuide(scope, covered, guideRead) : scope;
         showResults();
     }
@@ -549,7 +561,8 @@ public class NativeLiveActivity extends Activity {
         }
         status.setVisibility(shown.isEmpty() ? View.VISIBLE : View.GONE);
         if (shown.isEmpty()) {
-            if (!searchText.isEmpty()) status.setText("No channel matches “" + searchText + "”.");
+            if (awaitingPick) status.setText("Pick a category on the left.");
+            else if (!searchText.isEmpty()) status.setText("No channel matches “" + searchText + "”.");
             else if (gridMode && onlyEpg && !guideRead) status.setText("Loading the guide…");
             else if (gridMode && onlyEpg) status.setText("No channel has guide information here.");
             else status.setText("No channels here.");
@@ -563,6 +576,10 @@ public class NativeLiveActivity extends Activity {
     private void toggleOnlyEpg() {
         onlyEpg = !onlyEpg;
         prefs.setLiveOnlyEpg(onlyEpg);
+        if (awaitingPick) {
+            categoryAdapter.notifyDataSetChanged();
+            return;
+        }
         if (onlyEpg && !guideRead) refreshCoverage();
         applyScope();
     }
