@@ -21,6 +21,13 @@ public class ShellApp extends Application {
     public void onCreate() {
         super.onCreate();
         ensureServer();
+        // Native Live TV: read its channel lists as soon as the page has a login, behind the loading screen.
+        final android.content.Context context = this;
+        org.tvshell.iptvnator.backend.LiveTv.accountListener = new Runnable() {
+            @Override public void run() {
+                if (new Prefs(context).nativeLive()) org.tvshell.iptvnator.ui.LivePreload.start(org.tvshell.iptvnator.backend.LiveTv.lastAccount());
+            }
+        };
     }
 
     /**

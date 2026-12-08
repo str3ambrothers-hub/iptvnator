@@ -478,8 +478,15 @@ public class NativeLiveActivity extends Activity {
                 List<LiveTv.Channel> chans = null;
                 String error = null;
                 try {
-                    cats = client.categories(account, servers);
-                    chans = client.channels(account, servers);
+                    // Read ahead behind the loading screen (LivePreload); waits for it if it is still reading.
+                    LivePreload.Data ready = LivePreload.await(account, 60_000L);
+                    if (ready != null) {
+                        cats = ready.categories;
+                        chans = ready.channels;
+                    } else {
+                        cats = client.categories(account, servers);
+                        chans = client.channels(account, servers);
+                    }
                 } catch (ProviderException e) {
                     error = e.getMessage();
                 } catch (RuntimeException e) {

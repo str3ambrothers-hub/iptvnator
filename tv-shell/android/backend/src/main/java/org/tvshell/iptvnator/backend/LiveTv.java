@@ -45,8 +45,20 @@ public final class LiveTv {
 
     /** Called by the web backend on every Xtream request that carries a login. */
     public static void remember(Account account) {
-        if (account != null && !account.server.isEmpty() && !account.username.isEmpty()) lastAccount = account;
+        if (account != null && !account.server.isEmpty() && !account.username.isEmpty()) {
+            Account before = lastAccount;
+            lastAccount = account;
+            boolean changed = before == null || !before.server.equals(account.server) || !before.username.equals(account.username);
+            Runnable listener = accountListener;
+            if (changed && listener != null) listener.run();
+        }
     }
+
+    /** Set by the app: called (on the caller's thread, so it must return quickly) when a different login is seen. */
+    public static volatile Runnable accountListener;
+
+    /** The app's preload of the live lists: idle | loading | ready | error. While loading, the guide status tells the loading screen to keep waiting. */
+    public static volatile String listState = "idle";
 
     /** The login the page used last, or null before the page has asked the provider for anything. */
     public static Account lastAccount() {

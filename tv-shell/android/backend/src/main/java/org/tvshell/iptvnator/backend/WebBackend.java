@@ -143,7 +143,15 @@ public class WebBackend {
             return json(501, error("EPG (XMLTV) is not available in the TV shell", 501));
         }
         if ("GET".equals(method) && path.equals("/image")) return image(query);
-        if ("GET".equals(method) && path.equals("/guide-status")) return json(200, guideStore.state());
+        if ("GET".equals(method) && path.equals("/guide-status")) {
+            Map<String, Object> status = guideStore.state();
+            // The loading screen also waits for the live channel lists the native Live TV screen opens with.
+            if ("loading".equals(LiveTv.listState) && "ready".equals(String.valueOf(status.get("state")))) {
+                status = new LinkedHashMap<String, Object>(status);
+                status.put("state", "building");
+            }
+            return json(200, status);
+        }
         if ("GET".equals(method) && path.equals("/streaming-lists")) {
             byte[] lists = streamingLists.current();
             if (lists == null) return json(404, error("No streaming lists saved yet", 404));
