@@ -1,7 +1,7 @@
 /*
  * The Windows app's stand-in for the Fire TV app's built-in player (NativePlayerActivity and
  * PreviewPlayer). tv.js sends it the same messages it sends the Fire TV app's native bridge:
- *   onSilentPlayback(url, title)            full-screen player
+ *   onSilentPlayback(url, title, startSeconds)   full-screen player (start 0 = from the beginning)
  *   previewStart(url, l, t, w, h, vw) / previewStop()   corner picture in the guide
  *   setServers(active, other)               main / backup server, so a stream that will not load can move
  *   setBuffer('normal'|'large'|'xlarge')    how far ahead to download
@@ -412,11 +412,38 @@
             return q.next.slice(0, 60).map(function (n) { return '&next=' + encodeURIComponent(n); }).join('');
         } catch (e) { return ''; }
     }
-    function openInVlc(url, title) {
+    // Continue where you left off: VLC is started at the page's saved position, and while it plays the app asks VLC
+    // how far in it is and tells the page (the same message the Fire TV app sends), which saves it.
+    // Kill switch: localStorage['native-resume'] = 'off'.
+    var positionTimer = null;
+    var positionSeq = {};
+    var positionIdle = 0;
+    function resumeOn() { return readKey('native-resume') !== 'off'; }
+    function pollPositions() {
+        fetch(api('desktop-vlc-position'), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+            var open = false;
+            (list || []).forEach(function (e) {
+                if (!e.closed) open = true;
+                if (positionSeq[e.tail] === e.seq) return;
+                positionSeq[e.tail] = e.seq;
+                if (!e.closed && typeof window.__tvNativePosition === 'function') window.__tvNativePosition(e.tail, e.position, e.length);
+            });
+            positionIdle = open ? 0 : positionIdle + 1;
+            if (positionIdle >= 3 && positionTimer) { clearInterval(positionTimer); positionTimer = null; }
+        }).catch(function () { /* try again at the next tick */ });
+    }
+    function trackPositions() {
+        positionIdle = 0;
+        if (!positionTimer) positionTimer = setInterval(pollPositions, 2500);
+    }
+    function openInVlc(url, title, startSeconds) {
         var cache = level === 'xlarge' ? 15000 : level === 'large' ? 5000 : 1500;
-        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam() + queueParam(url)), { cache: 'no-store' })
+        var track = resumeOn() && !looksLive(url);
+        var resume = '';
+        if (track) resume = '&track=1' + (startSeconds > 5 ? '&start=' + Math.floor(startSeconds) : '');
+        return fetch(api('desktop-vlc?cache=' + cache + '&title=' + encodeURIComponent(title || '') + '&url=' + encodeURIComponent(url) + pathParam() + argsParam() + queueParam(url) + resume), { cache: 'no-store' })
             .then(function (r) { return r.json(); })
-            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; return !!(j && j.ok); })
+            .then(function (j) { if (j && j.reason === 'not-installed') vlcInstalled = false; lastVlcReason = (j && j.reason) || ''; if (j && j.ok && track) trackPositions(); return !!(j && j.ok); })
             .catch(function () { lastVlcReason = 'no-answer'; return false; });
     }
     /** The page's own video must not keep downloading behind VLC. */
@@ -425,14 +452,14 @@
         document.querySelectorAll('video,audio').forEach(function (m) { if (m.id !== 'tv-desktop-preview' && !m.hasAttribute('data-tv-desktop')) { try { m.pause(); } catch (e) { /* ignore */ } } });
     }
     function wantsVlc(live) { var m = playerMode(live); return m === 'vlc' || (m === 'auto' && vlcInstalled === true); }
-    function playStream(url, title) {
+    function playStream(url, title, startSeconds) {
         var mode = playerMode(looksLive(url));
         if (mode === 'builtin' || (mode === 'auto' && vlcInstalled === false)) { openFull(url, title); return; }
         var now = Date.now();
         if (lastVlc.url === url && now - lastVlc.at < 4000) { pausePage(); return; } // the page repeats itself
         lastVlc = { url: url, at: now };
         pausePage();
-        openInVlc(url, title).then(function (ok) {
+        openInVlc(url, title, startSeconds).then(function (ok) {
             if (ok) { if (debugTextOn()) toast('Opened in VLC'); return; }
             if (mode === 'auto' || !chosenMode(looksLive(url))) { openFull(url, title); return; }
             if (lastVlcReason === 'start-failed') toast('VLC was found but would not start. Choose the built-in player in Settings > Playback, and tell support (see the log in %LOCALAPPDATA%\\StreamBros).', 10000);
@@ -447,7 +474,7 @@
     // ------------------------------------------------------------------ the bridge tv.js talks to
     function handle(command, args) {
         switch (command) {
-            case 'onSilentPlayback': if (args[0]) playStream(String(args[0]), String(args[1] || '')); break;
+            case 'onSilentPlayback': if (args[0]) playStream(String(args[0]), String(args[1] || ''), +args[2] || 0); break;
             case 'previewStart': if (args[0] && !wantsVlc(true)) openPreview(String(args[0]), +args[1] || 0, +args[2] || 0, +args[3] || 0, +args[4] || 0); break;
             case 'previewStop': closePreview(); break;
             case 'setServers': servers = { active: String(args[0] || ''), other: String(args[1] || '') }; break;

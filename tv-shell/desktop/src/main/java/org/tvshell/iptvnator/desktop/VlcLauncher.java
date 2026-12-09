@@ -141,6 +141,15 @@ final class VlcLauncher {
      *             queued that is not a plain http(s) stream link).
      */
     static boolean open(String url, String title, int cacheMs, String customPath, String options, List<String> more) throws IOException {
+        return open(url, title, cacheMs, customPath, options, more, 0, false);
+    }
+
+    /**
+     * @param startSeconds start this far in (0 = the beginning); applies to the first link only, not the queued ones
+     * @param track        follow how far in the viewer is (movies and episodes), see {@link VlcPositions}
+     */
+    static boolean open(String url, String title, int cacheMs, String customPath, String options, List<String> more,
+                        int startSeconds, boolean track) throws IOException {
         File vlc = findForPlayback(customPath);
         if (vlc == null || !isStreamUrl(url)) return false;
         int cache = Math.max(300, Math.min(30000, cacheMs));
@@ -165,16 +174,39 @@ final class VlcLauncher {
         if (queued.isEmpty() && title != null && !title.trim().isEmpty()) {
             command.add("--meta-title=" + title.replaceAll("[\\r\\n]", " ").trim());
         }
+        int rcPort = track ? freePort() : 0;
+        if (rcPort > 0) {
+            command.add("--extraintf=rc");
+            command.add("--rc-host=127.0.0.1:" + rcPort);
+            if (System.getProperty("os.name", "").toLowerCase().contains("win")) command.add("--rc-quiet");
+        }
         command.addAll(parseOptions(options, null));
         command.add("--");
         command.add(url);
+        // An option after a link belongs to that link only: the queued episodes still start at their beginning.
+        if (startSeconds > 5 && startSeconds < 86400) command.add(":start-time=" + startSeconds);
         command.addAll(queued);
         ProcessBuilder builder = new ProcessBuilder(command);
         builder.redirectErrorStream(true);
         builder.redirectOutput(ProcessBuilder.Redirect.to(new File(System.getProperty("os.name", "").toLowerCase().contains("win") ? "NUL" : "/dev/null")));
         Process started = builder.start();
+        if (rcPort > 0) VlcPositions.track(started, rcPort, VlcPositions.tail(url));
         bringToFront(started);
         return true;
+    }
+
+    /** A free local port for VLC's remote-control interface; 0 when none could be found. */
+    private static int freePort() {
+        try {
+            java.net.ServerSocket probe = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
+            try {
+                return probe.getLocalPort();
+            } finally {
+                probe.close();
+            }
+        } catch (IOException e) {
+            return 0;
+        }
     }
 
     /**
