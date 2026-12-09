@@ -500,7 +500,7 @@ public class NativeLiveActivity extends Activity {
                 try {
                     // Read ahead behind the loading screen (LivePreload); waits for it if it is still reading.
                     LivePreload.Data ready = LivePreload.await(account, 60_000L);
-                    if (ready != null) {
+                    if (ready != null && !ready.channels.isEmpty()) {
                         cats = ready.categories;
                         chans = ready.channels;
                     } else {
@@ -545,8 +545,17 @@ public class NativeLiveActivity extends Activity {
         activeEntry = gridMode ? -1 : allIndex;
         categoryAdapter.notifyDataSetChanged();
         status.setVisibility(chans.isEmpty() ? View.VISIBLE : View.GONE);
-        if (chans.isEmpty()) status.setText("No live channels found.");
-        if (gridMode && !chans.isEmpty()) {
+        if (chans.isEmpty()) {
+            // The server answered with no channels (busy, limited or a wrong login): say so and let OK ask again.
+            failed = true;
+            if (topStrip != null) topStrip.setVisibility(View.GONE);
+            if (grid != null) grid.setVisibility(View.GONE);
+            status.setVisibility(View.VISIBLE);
+            status.setText("The server returned no live channels.\n\nOK to try again, Back to close.");
+            focusResults();
+            return;
+        }
+        if (gridMode) {
             // Nothing is listed until a category is picked.
             awaitingPick = true;
             scope = new ArrayList<LiveTv.Channel>();
