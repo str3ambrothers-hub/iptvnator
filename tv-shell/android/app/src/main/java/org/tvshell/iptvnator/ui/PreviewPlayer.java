@@ -42,9 +42,43 @@ final class PreviewPlayer {
     private int retries;
     private static final int MAX_RETRIES = 4;
 
-    PreviewPlayer(Context context, FrameLayout root) {
+    /** Phone build: a round close button on the picture itself (the page cannot draw over the native view). */
+    private android.widget.Button closeButton;
+    private final Runnable onClose;
+
+    PreviewPlayer(Context context, FrameLayout root, Runnable onClose) {
         this.context = context;
         this.root = root;
+        this.onClose = onClose;
+    }
+
+    private void placeCloseButton(int left, int top, int width) {
+        if (onClose == null) return;
+        float density = context.getResources().getDisplayMetrics().density;
+        int size = (int) (36 * density);
+        if (closeButton == null) {
+            closeButton = new android.widget.Button(context);
+            closeButton.setText("\u2715");
+            closeButton.setTextColor(0xFFFFFFFF);
+            closeButton.setTextSize(16);
+            closeButton.setPadding(0, 0, 0, 0);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            bg.setColor(0xCC000000);
+            bg.setStroke(2, 0x99FFFFFF);
+            closeButton.setBackground(bg);
+            closeButton.setFocusable(false);
+            closeButton.setContentDescription("Close preview");
+            closeButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { onClose.run(); }
+            });
+        }
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
+        lp.leftMargin = left + width - size - (int) (6 * density);
+        lp.topMargin = top + (int) (6 * density);
+        if (closeButton.getParent() == null) root.addView(closeButton, lp);
+        else closeButton.setLayoutParams(lp);
+        closeButton.bringToFront();
     }
 
     /** Pixels of the window; the page converts CSS pixels with its device pixel ratio. */
@@ -70,6 +104,7 @@ final class PreviewPlayer {
         if (view.getParent() == null) root.addView(view, lp);
         else view.setLayoutParams(lp);
         view.setVisibility(View.VISIBLE);
+        placeCloseButton(left, top, width);
         if (same) return; // only moved
         retries = 0;
         open(streamUrl);
@@ -177,6 +212,7 @@ final class PreviewPlayer {
             view.setPlayer(null);
             if (view.getParent() != null) root.removeView(view);
         }
+        if (closeButton != null && closeButton.getParent() != null) root.removeView(closeButton);
     }
 
     boolean isShowing() {
