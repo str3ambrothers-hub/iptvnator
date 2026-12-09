@@ -39,7 +39,6 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.tvshell.iptvnator.Prefs;
-import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.R;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.DiagnosticRedactor;
@@ -659,7 +658,7 @@ public class MainActivity extends Activity {
         top *= scale;
         width *= scale;
         height *= scale;
-        if (preview == null) preview = new PreviewPlayer(this, root, BuildConfig.PHONE ? new Runnable() {
+        if (preview == null) preview = new PreviewPlayer(this, root, org.tvshell.iptvnator.flavor.Extras.isPhone() ? new Runnable() {
             @Override public void run() { closePreviewFromButton(); }
         } : null);
         preview.start(url, (int) Math.round(left), (int) Math.round(top), (int) Math.round(width), (int) Math.round(height));

@@ -174,8 +174,9 @@ pnpm nx build web --configuration=pwa
 # 2. copy it into the shell
 tv-shell/scripts/bundle-pwa.sh dist/apps/web
 # 3. the APK (JDK 17 + Android SDK; Android Studio provides both)
-cd tv-shell/android && ./gradlew :backend:check :app:assembleRelease
-# → app/build/outputs/apk/release/app-release.apk (signed with the debug key)
+cd tv-shell/android && ./gradlew :backend:check :app:assembleTvRelease
+# → app/build/outputs/apk/tv/release/app-tv-release.apk (signed with the debug key)
+# phone app (casting): ./gradlew :cast:check :app:assemblePhoneRelease → app/build/outputs/apk/phone/release/
 ```
 
 ## Installing on a Fire TV stick

@@ -1,4 +1,4 @@
-package org.tvshell.iptvnator.backend;
+package org.tvshell.iptvnator.cast;
 
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
@@ -64,21 +64,21 @@ public class UpnpCastTest {
     public void testSearchAnswersAreRecognised() {
         String answer = "HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nLOCATION: http://192.168.2.40:9197/dmr\r\n"
             + "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\nUSN: uuid:x\r\n\r\n";
-        TestMain.assertEquals("location", "http://192.168.2.40:9197/dmr", UpnpCast.locationOf(answer));
-        TestMain.assertTrue("a router answer is ignored",
+        CastTestMain.assertEquals("location", "http://192.168.2.40:9197/dmr", UpnpCast.locationOf(answer));
+        CastTestMain.assertTrue("a router answer is ignored",
             UpnpCast.locationOf(answer.replace("MediaRenderer", "InternetGatewayDevice")) == null);
-        TestMain.assertTrue("a notify is ignored", UpnpCast.locationOf("NOTIFY * HTTP/1.1\r\nLOCATION: http://x/\r\n\r\n") == null);
-        TestMain.assertTrue("the search asks for media renderers", UpnpCast.searchRequest().contains("ST: " + UpnpCast.SEARCH_TARGET));
+        CastTestMain.assertTrue("a notify is ignored", UpnpCast.locationOf("NOTIFY * HTTP/1.1\r\nLOCATION: http://x/\r\n\r\n") == null);
+        CastTestMain.assertTrue("the search asks for media renderers", UpnpCast.searchRequest().contains("ST: " + UpnpCast.SEARCH_TARGET));
     }
 
     public void testFindsTheTransportAndTheName() throws Exception {
         FakeTv tv = new FakeTv();
         try {
             UpnpCast.Renderer renderer = UpnpCast.describe(tv.location());
-            TestMain.assertTrue("found", renderer != null);
-            TestMain.assertEquals("name is unescaped", "[TV] Living Room & Den", renderer.name);
-            TestMain.assertEquals("id", "uuid:fake-1234", renderer.udn);
-            TestMain.assertTrue("control url points at the AVTransport service", renderer.controlUrl.endsWith("/avt/control"));
+            CastTestMain.assertTrue("found", renderer != null);
+            CastTestMain.assertEquals("name is unescaped", "[TV] Living Room & Den", renderer.name);
+            CastTestMain.assertEquals("id", "uuid:fake-1234", renderer.udn);
+            CastTestMain.assertTrue("control url points at the AVTransport service", renderer.controlUrl.endsWith("/avt/control"));
         } finally {
             tv.stop();
         }
@@ -89,15 +89,15 @@ public class UpnpCastTest {
         try {
             UpnpCast.Renderer renderer = UpnpCast.describe(tv.location());
             String url = "http://provider.test:8080/movie/user/pass/101.mkv?x=1&y=2";
-            TestMain.assertTrue("accepted", UpnpCast.play(renderer, url, "Clay & Face") == null);
+            CastTestMain.assertTrue("accepted", UpnpCast.play(renderer, url, "Clay & Face") == null);
             synchronized (tv.actions) {
-                TestMain.assertEquals("two calls", 2, tv.actions.size());
-                TestMain.assertTrue("first sets the address", tv.actions.get(0).contains("#SetAVTransportURI"));
-                TestMain.assertTrue("then plays", tv.actions.get(1).contains("#Play"));
+                CastTestMain.assertEquals("two calls", 2, tv.actions.size());
+                CastTestMain.assertTrue("first sets the address", tv.actions.get(0).contains("#SetAVTransportURI"));
+                CastTestMain.assertTrue("then plays", tv.actions.get(1).contains("#Play"));
                 String body = tv.bodies.get(0);
-                TestMain.assertTrue("the address is escaped inside the request", body.contains("101.mkv?x=1&amp;y=2"));
-                TestMain.assertTrue("the picture type is given for an mkv", body.contains("video/x-matroska"));
-                TestMain.assertTrue("the title is escaped twice (inside the metadata)", body.contains("Clay &amp;amp; Face"));
+                CastTestMain.assertTrue("the address is escaped inside the request", body.contains("101.mkv?x=1&amp;y=2"));
+                CastTestMain.assertTrue("the picture type is given for an mkv", body.contains("video/x-matroska"));
+                CastTestMain.assertTrue("the title is escaped twice (inside the metadata)", body.contains("Clay &amp;amp; Face"));
             }
         } finally {
             tv.stop();
@@ -109,9 +109,9 @@ public class UpnpCastTest {
         try {
             UpnpCast.Renderer renderer = UpnpCast.describe(tv.location());
             tv.answer = 500;
-            TestMain.assertEquals("reason", "Illegal MIME-type (sent a live .ts link)", UpnpCast.play(renderer, "http://x.test/a.ts", "A"));
+            CastTestMain.assertEquals("reason", "Illegal MIME-type (sent a live .ts link)", UpnpCast.play(renderer, "http://x.test/a.ts", "A"));
             synchronized (tv.actions) {
-                TestMain.assertEquals("it tries three descriptions and does not press play after a refusal", 3, tv.actions.size());
+                CastTestMain.assertEquals("it tries three descriptions and does not press play after a refusal", 3, tv.actions.size());
             }
         } finally {
             tv.stop();
@@ -122,11 +122,11 @@ public class UpnpCastTest {
         FakeTv tv = new FakeTv();
         try {
             UpnpCast.Renderer renderer = UpnpCast.describe(tv.location());
-            TestMain.assertTrue("pause", UpnpCast.pause(renderer) == null);
-            TestMain.assertTrue("stop", UpnpCast.stop(renderer) == null);
+            CastTestMain.assertTrue("pause", UpnpCast.pause(renderer) == null);
+            CastTestMain.assertTrue("stop", UpnpCast.stop(renderer) == null);
             synchronized (tv.actions) {
-                TestMain.assertTrue("pause sent", tv.actions.get(0).contains("#Pause"));
-                TestMain.assertTrue("stop sent", tv.actions.get(1).contains("#Stop"));
+                CastTestMain.assertTrue("pause sent", tv.actions.get(0).contains("#Pause"));
+                CastTestMain.assertTrue("stop sent", tv.actions.get(1).contains("#Stop"));
             }
         } finally {
             tv.stop();
@@ -134,9 +134,9 @@ public class UpnpCastTest {
     }
 
     public void testGuessesThePictureType() {
-        TestMain.assertEquals("mkv", "video/x-matroska", UpnpCast.mimeFor("http://a/b/1.MKV"));
-        TestMain.assertEquals("mp4 with query", "video/mp4", UpnpCast.mimeFor("http://a/1.mp4?token=1"));
-        TestMain.assertEquals("live ts", "video/mpeg", UpnpCast.mimeFor("http://a/live/u/p/55.ts"));
-        TestMain.assertEquals("hls", "application/vnd.apple.mpegurl", UpnpCast.mimeFor("http://a/live/u/p/55.m3u8"));
+        CastTestMain.assertEquals("mkv", "video/x-matroska", UpnpCast.mimeFor("http://a/b/1.MKV"));
+        CastTestMain.assertEquals("mp4 with query", "video/mp4", UpnpCast.mimeFor("http://a/1.mp4?token=1"));
+        CastTestMain.assertEquals("live ts", "video/mpeg", UpnpCast.mimeFor("http://a/live/u/p/55.ts"));
+        CastTestMain.assertEquals("hls", "application/vnd.apple.mpegurl", UpnpCast.mimeFor("http://a/live/u/p/55.m3u8"));
     }
 }

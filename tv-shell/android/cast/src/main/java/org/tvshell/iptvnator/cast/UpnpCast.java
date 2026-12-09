@@ -1,4 +1,4 @@
-package org.tvshell.iptvnator.backend;
+package org.tvshell.iptvnator.cast;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;

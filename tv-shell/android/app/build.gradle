@@ -2,17 +2,15 @@ plugins {
     id 'com.android.application'
 }
 
-// Phone variant (Cast app): ./gradlew -Pphone=true :app:assembleRelease
-def phone = project.hasProperty('phone')
+// Two apps from one project, each with only its own code: `tv` (Fire TV / Android TV) and `phone` (casting).
+// The phone's code, manifest entries and assets live in src/phone; the TV app has none of them.
+//   ./gradlew :app:assembleTvRelease     ./gradlew :app:assemblePhoneRelease
 
 android {
     namespace 'org.tvshell.iptvnator'
     compileSdk 35
 
     defaultConfig {
-        applicationId phone ? 'org.tvshell.iptvnator.phone' : 'org.tvshell.iptvnator'
-        buildConfigField 'boolean', 'PHONE', phone ? 'true' : 'false'
-        manifestPlaceholders = [appLabel: phone ? 'StreamBros Cast' : '@string/app_name']
         minSdk 25          // Fire OS 6 (Android 7.1) and newer
         targetSdk 35
         // CI derives this from the commit time (minutes since the epoch) so every published
@@ -27,6 +25,20 @@ android {
     // non-debuggable APK, and it installs over earlier builds (same signer).
     def keystorePath = System.getenv('TVSHELL_KEYSTORE_PATH')
     def hasReleaseKeystore = keystorePath != null && file(keystorePath).exists()
+    flavorDimensions 'target'
+    productFlavors {
+        tv {
+            dimension 'target'
+            applicationId 'org.tvshell.iptvnator'
+            manifestPlaceholders = [appLabel: '@string/app_name']
+        }
+        phone {
+            dimension 'target'
+            applicationId 'org.tvshell.iptvnator.phone'
+            manifestPlaceholders = [appLabel: 'StreamBros Cast']
+        }
+    }
+
     signingConfigs {
         // The versioned debug key (conventional, not secret) replaces the
         // auto-generated one: CI runners are ephemeral, and a different signer
@@ -81,6 +93,8 @@ android {
 
 dependencies {
     implementation project(':backend')
+    // Casting to a TV (UPnP): phone app only.
+    phoneImplementation project(':cast')
     implementation 'androidx.webkit:webkit:1.13.0'
     // Last published NanoHTTPD. Known advisories do not apply: CVE-2020-13697 is in
     // RouterNanoHTTPD (nanolets, not used); CVE-2022-21230 concerns temp files in a shared

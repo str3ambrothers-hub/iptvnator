@@ -4,14 +4,14 @@ import android.content.Context;
 import android.net.wifi.WifiManager;
 
 import org.tvshell.iptvnator.backend.Json;
-import org.tvshell.iptvnator.backend.UpnpCast;
+import org.tvshell.iptvnator.cast.UpnpCast;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Phone build only: finds DLNA/UPnP TVs on the Wi-Fi and tells one to play a stream address. */
-public final class CastService {
+public final class CastService implements CastHandler {
 
     private static CastService instance;
 
@@ -31,7 +31,8 @@ public final class CastService {
     }
 
     /** @return the JSON answer body for {@code /api/cast/<action>}; never throws. */
-    String handle(String action, String body) {
+    @Override
+    public String handle(String action, String body) {
         try {
             if (action.equals("devices")) return devices();
             Map<String, Object> in = Json.object();

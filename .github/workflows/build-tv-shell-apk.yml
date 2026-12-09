@@ -20,6 +20,10 @@ on:
         description: "Mark it as a pre-release, never Latest (keep this on in the IPTVnator repository itself)"
         type: boolean
         default: true
+      build_phone:
+        description: "Also build (and, with create_release, publish) the phone Cast app. Off: only the TV app is built, and the phone link is left alone"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "tv-shell/**"
@@ -216,8 +220,8 @@ jobs:
           fi
           # Always a release (non-debuggable) build; without the secrets it is
           # signed with the versioned debug key (see app/build.gradle).
-          ./gradlew --no-daemon :app:assembleRelease
-          APK=app/build/outputs/apk/release/app-release.apk
+          ./gradlew --no-daemon :app:assembleTvRelease
+          APK=app/build/outputs/apk/tv/release/app-tv-release.apk
           test -f "$APK"
           VERSION=$(grep -oP "versionName '\K[^']+" app/build.gradle)
           OUT="iptvnator-tv-shell-${VERSION}-${HEAD_SHA::7}.apk"
@@ -226,9 +230,11 @@ jobs:
           echo "name=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      # The phone-only Cast app: same code, package org.tvshell.iptvnator.phone (installs next to the
-      # TV app), phone layout, Cast button. Built second because it reuses the same output path.
+      # The phone-only Cast app: its own flavour (src/phone: the casting code, its permissions and phone.js),
+      # package org.tvshell.iptvnator.phone (installs next to the TV app). The TV APK above contains none of it.
+      # Pull requests and pushes build it too (to catch breakage); a manual run builds it only when asked.
       - name: Build the phone Cast APK
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
         shell: bash
         working-directory: ${{ env.SHELL_DIR }}/android
         env:
@@ -244,11 +250,12 @@ jobs:
             echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
             export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
           fi
-          ./gradlew --no-daemon -Pphone=true :app:assembleRelease
-          test -f app/build/outputs/apk/release/app-release.apk
-          cp app/build/outputs/apk/release/app-release.apk ../../dist/streambros-cast.apk
+          ./gradlew --no-daemon :cast:check :app:assemblePhoneRelease
+          test -f app/build/outputs/apk/phone/release/app-phone-release.apk
+          cp app/build/outputs/apk/phone/release/app-phone-release.apk ../../dist/streambros-cast.apk
 
       - name: Upload the phone Cast APK
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
         uses: actions/upload-artifact@v7
         with:
           name: streambros-cast-apk
@@ -277,6 +284,7 @@ jobs:
           path: dist
 
       - name: Download the phone Cast APK
+        if: ${{ inputs.build_phone }}
         uses: actions/download-artifact@v7
         with:
           name: streambros-cast-apk
@@ -338,6 +346,7 @@ jobs:
       # Fixed link for the phone Cast app:
       # https://github.com/<owner>/<repo>/releases/download/phone-cast-latest/streambros-cast.apk
       - name: Refresh the fixed phone Cast link
+        if: ${{ inputs.build_phone }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

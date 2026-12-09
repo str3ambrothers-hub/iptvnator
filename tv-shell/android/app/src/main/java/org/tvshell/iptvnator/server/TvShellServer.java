@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.util.Log;
 
-import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.Prefs;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.DiagnosticRedactor;
@@ -40,7 +39,7 @@ public final class TvShellServer extends NanoHTTPD {
     private final ShellSite site;
     private final WebBackend backend;
     private final int port;
-    private final CastService cast;
+    private final CastHandler cast;
     /** Same bound as the upstream web backend (express.json limit 16kb): only tiny JSON bodies are legitimate. */
     private static final long MAX_API_BODY_BYTES = 16 * 1024;
     private static final Charset UTF8 = Charset.forName("UTF-8");
@@ -50,7 +49,7 @@ public final class TvShellServer extends NanoHTTPD {
     public TvShellServer(Context context, Prefs prefs, int port) {
         super("127.0.0.1", port);
         this.port = port;
-        this.cast = BuildConfig.PHONE ? CastService.get(context) : null;
+        this.cast = org.tvshell.iptvnator.flavor.Extras.castHandler(context);
         this.assets = context.getApplicationContext().getAssets();
         this.site = new ShellSite(new ShellSite.AssetSource() {
             @Override
@@ -58,7 +57,7 @@ public final class TvShellServer extends NanoHTTPD {
                 return readAsset(relativePath);
             }
         }, "/api", prefs.layoutWidth());
-        this.site.setPhone(BuildConfig.PHONE);
+        this.site.setPhone(org.tvshell.iptvnator.flavor.Extras.isPhone());
         AndroidHttpFetcher fetcher = new AndroidHttpFetcher();
         // Poster cache: the OS may clear the cache folder under storage pressure, which only costs a re-download.
         final ImageCache images = new ImageCache(new File(context.getApplicationContext().getCacheDir(), "posters"),
