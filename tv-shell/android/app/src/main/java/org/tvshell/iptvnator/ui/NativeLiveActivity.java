@@ -222,7 +222,7 @@ public class NativeLiveActivity extends Activity {
         };
         buildScreen();
         setContentView(root);
-        preview = new PreviewPlayer(this, root);
+        preview = new PreviewPlayer(this, root, null); // no close button on the TV screen (the phone app has one)
         load();
     }
 
