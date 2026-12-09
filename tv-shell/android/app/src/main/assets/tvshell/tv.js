@@ -84,6 +84,14 @@
     }
     function native(method) {
         var args = Array.prototype.slice.call(arguments, 1);
+        if (method === 'onSilentPlayback') {
+            try {
+                var od = window.__tvPosDebug = window.__tvPosDebug || { heard: 0, saved: 0 };
+                var tl = String(args[0] || '').split('?')[0].split('/').pop();
+                od.opened = tl + '@' + Math.round(Number(args[2]) || 0) + 's';
+                od.openedCount = (od.openedCount || 0) + 1;
+            } catch (e) { /* ignore */ }
+        }
         if (isAndroid) {
             if (method === 'onSilentPlayback' || method === 'onPlaybackError' || method === 'previewStart') pushServers();
             try {
@@ -1754,7 +1762,7 @@
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
             if (webBuild === null) { webBuild = ''; fetch('/build.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { webBuild = String(t).trim().slice(0, 60); }).catch(function () { /* none */ }); }
             var pdb = window.__tvPosDebug;
-            if (pdb) lines.push('resume: shell reported ' + (pdb.fromShell || 0) + ' | page heard ' + pdb.heard + ' | saved ' + pdb.saved + ' | last ' + (pdb.lastUrl || '-') + ' @ ' + Math.round(pdb.lastSec || 0) + 's | page target ' + (pdb.target || '-') + (pdb.close ? ' | closed: ' + pdb.close : '') + (pdb.err ? ' | ERROR ' + pdb.err : ''));
+            if (pdb) lines.push('resume: shell reported ' + (pdb.fromShell || 0) + ' | page heard ' + pdb.heard + ' | saved ' + pdb.saved + ' | last ' + (pdb.lastUrl || '-') + ' @ ' + Math.round(pdb.lastSec || 0) + 's | page target ' + (pdb.target || '-') + (pdb.openedCount ? ' | opened ' + pdb.openedCount + 'x, last ' + pdb.opened : '') + (pdb.close ? ' | closed: ' + pdb.close : '') + (pdb.err ? ' | ERROR ' + pdb.err : ''));
             lines.push('app build: ' + (webBuild || 'unknown'));
             if (desktop) {
                 var pt = window.__tvPointer;
