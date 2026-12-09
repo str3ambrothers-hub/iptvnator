@@ -18,6 +18,7 @@ public class Prefs {
     public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
     public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
+    public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -103,6 +104,15 @@ public class Prefs {
     /** Native Live TV guide times as 1:30 PM (off: 13:30). */
     public boolean liveClock12() {
         return prefs.getBoolean(KEY_LIVE_CLOCK12, true);
+    }
+
+    /** Native Live TV: holding Back in the full-screen player goes to the channel watched before (off: Back always leaves). */
+    public boolean liveLastChannel() {
+        return prefs.getBoolean(KEY_LIVE_LAST_CHANNEL, true);
+    }
+
+    public void setLiveLastChannel(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_LAST_CHANNEL, value).apply();
     }
 
     public void setLiveClock12(boolean value) {

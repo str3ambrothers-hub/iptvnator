@@ -145,6 +145,15 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        CheckBox lastChannel = findViewById(R.id.native_live_last_channel);
+        lastChannel.setChecked(prefs.liveLastChannel());
+        lastChannel.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveLastChannel(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());

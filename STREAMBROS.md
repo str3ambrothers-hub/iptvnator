@@ -222,3 +222,8 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Workflow `build-tv-shell-apk.yml`: TV APK built with `assembleTvRelease`; the phone APK is built on PR/push (compile check) but on a manual run only when the new input `build_phone` is ticked, so a TV build no longer refreshes the phone link.
 - Still shared on purpose: `ShellSite` in `backend` keeps a small `phone` flag (serves `phone.js`, device-width viewport), `tv.js` (also used by the Windows app) and the Angular app.
 - NOT verified: the Android code cannot be compiled locally (no Android SDK); first proof is a CI build of this branch. Windows separation (phase 2) not started: `desktop/` is already its own Gradle project but shares `backend` and `tv.js`.
+
+### Last channel: hold Back (2026-12-08, owner's request from a client; branch `feat/last-channel-hold-back`, stacked on `refactor/split-builds`)
+- Native Live TV only (the web Live TV is going away). `NativeLiveActivity` remembers `nowPlaying`/`lastPlayed` (`playFullScreen`); the full-screen `NativePlayerActivity` (live, only when the intent carries `canLast`) treats Back held for `HOLD_BACK_MS` (800 ms) as "previous channel": sets `pendingLast`, finishes; `NativeLiveActivity.onResume` swaps and opens the other channel. A short press still leaves (done on key-up).
+- Kill switch: Settings checkbox "hold Back ..." (`Prefs.liveLastChannel()`, default on).
+- NOT verified on a device: Fire TV's remote may or may not send repeat events for a held Back; the 800 ms is time-based on key repeats, so if no repeats arrive the hold does nothing and Back leaves as before. Only the first channel watched has no "previous", so the hold does nothing there (the extra is only set once a previous channel exists).

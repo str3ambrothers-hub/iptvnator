@@ -90,6 +90,24 @@ public class NativePlayerActivity extends android.app.Activity {
 
     /** Channel change asked for in the last live session (-1 previous, +1 next, 0 none); read once by MainActivity. */
     private static volatile int pendingZap;
+    /** Holding Back in the last live session asked for the channel watched before; read once by NativeLiveActivity. */
+    private static volatile boolean pendingLast;
+    private static final String EXTRA_CAN_LAST = "canLast";
+    /** How long Back is held before it means "previous channel" instead of "leave". */
+    private static final long HOLD_BACK_MS = 800;
+    private long backDownAt;
+    private boolean backHoldDone;
+
+    static boolean takeLast() {
+        boolean last = pendingLast;
+        pendingLast = false;
+        return last;
+    }
+
+    /** Marks a live full-screen request as having a channel watched before it (holding Back then switches to it). */
+    static Intent withLastChannel(Intent intent) {
+        return intent.putExtra(EXTRA_CAN_LAST, true);
+    }
 
     static int takeZap() {
         int zap = pendingZap;
@@ -138,6 +156,7 @@ public class NativePlayerActivity extends android.app.Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         live = getIntent().getBooleanExtra(EXTRA_LIVE, false);
         pendingZap = 0;
+        pendingLast = false;
         view = new PlayerView(this);
         view.setKeepScreenOn(true);
         view.setControllerShowTimeoutMs(4000);
@@ -555,6 +574,28 @@ public class NativePlayerActivity extends android.app.Activity {
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
             if (navigation && wasFaded) {
                 nextButton.requestFocus();
+                return true;
+            }
+        }
+        if (live && event.getKeyCode() == KeyEvent.KEYCODE_BACK && getIntent().getBooleanExtra(EXTRA_CAN_LAST, false)) {
+            // Hold Back: the channel watched before. A short press still leaves, as it always did.
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    backDownAt = android.os.SystemClock.uptimeMillis();
+                    backHoldDone = false;
+                    return true;
+                }
+                if (!backHoldDone && android.os.SystemClock.uptimeMillis() - backDownAt >= HOLD_BACK_MS) {
+                    backHoldDone = true;
+                    pendingLast = true;
+                    finish();
+                }
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                if (backHoldDone) return true;
+                backHoldDone = false;
+                finish();
                 return true;
             }
         }

@@ -116,6 +116,9 @@ public class NativeLiveActivity extends Activity {
     private boolean failed;
     private int guideTries;
     private int fullScreenIndex = -1;
+    /** The channel playing full screen now, and the one before it (holding Back in the player switches between them). */
+    private LiveTv.Channel nowPlaying;
+    private LiveTv.Channel lastPlayed;
     private Prefs prefs;
     /** True: the time grid (satellite-guide style); false: the simple channel list (Settings switch). */
     private boolean gridMode;
@@ -232,6 +235,15 @@ public class NativeLiveActivity extends Activity {
         if (account == null || root == null) return;
         hideSystemUi();
         int zap = NativePlayerActivity.takeZap();
+        boolean wantLast = NativePlayerActivity.takeLast();
+        if (wantLast && lastPlayed != null && prefs.liveLastChannel()) {
+            // Back held in the full-screen player: swap with the channel watched before.
+            LiveTv.Channel target = lastPlayed;
+            int at = shown.indexOf(target);
+            if (at >= 0) moveToIndex(at);
+            playFullScreen(target, at);
+            return;
+        }
         if (zap != 0 && fullScreenIndex >= 0 && !shown.isEmpty()) {
             // Channel up/down in the full-screen player: move on here and open the next channel.
             int next = Math.max(0, Math.min(shown.size() - 1, fullScreenIndex + zap));
@@ -843,8 +855,17 @@ public class NativeLiveActivity extends Activity {
         handler.removeCallbacks(previewRun);
         if (preview != null) preview.stop();
         previewId = "";
+        playFullScreen(c, position);
+    }
+
+    /** Opens the full-screen player on {@code c} and remembers it, and the channel it replaces, for the Back hold. */
+    private void playFullScreen(LiveTv.Channel c, int position) {
+        if (nowPlaying != null && !nowPlaying.id.equals(c.id)) lastPlayed = nowPlaying;
+        nowPlaying = c;
         fullScreenIndex = position;
-        startActivity(NativePlayerActivity.intent(this, streamFor(c), c.name));
+        android.content.Intent intent = NativePlayerActivity.intent(this, streamFor(c), c.name);
+        if (lastPlayed != null && prefs.liveLastChannel()) intent = NativePlayerActivity.withLastChannel(intent);
+        startActivity(intent);
     }
 
     // ------------------------------------------------------------------------ keys

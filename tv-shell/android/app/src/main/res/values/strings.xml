@@ -43,6 +43,7 @@
     <string name="setting_native_live">Native Live TV (beta): a faster Live TV screen. Off = the web version</string>
     <string name="setting_native_live_grid">Native Live TV: programme grid with the next hours (like a satellite guide). Off = a simple channel list</string>
     <string name="setting_native_live_preview_ok">Native Live TV: the small picture starts on the first OK, the second OK goes full screen. Off = it starts by itself</string>
+    <string name="setting_native_live_last_channel">Native Live TV: hold Back while watching to jump to the channel you watched before</string>
     <string name="setting_native_live_clock12">Native Live TV: guide times in a 12-hour clock (1:30 PM). Off = 24-hour</string>
     <string name="setting_native_live_hide_categories">Native Live TV: the category list slides away once a category is picked (Back brings it back). Off = it stays</string>
     <string name="setting_web_debug">Allow remote debugging of the web view (chrome://inspect over ADB)</string>
