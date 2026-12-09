@@ -170,3 +170,4 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 
 ### Rule 10: tell the user when builds are done
 - Always tell the user, unprompted, as soon as a build is published (check the release asset timestamp). Do not wait to be asked.
+- **Resume position ~48 s early (2026-12-08)**: tester watched 7:07 -> 9:00 (player bar) but the shell reported 492 s (8:12). The save chain itself works (counters 3 -> 4, Continue moved). Cause not found in code (`remember()` uses `getCurrentPosition()` in `onStop`). Now the position is captured at the Back key press and used if within 5 s; the Stats box line shows `closed: key Ns, player Ns, used Ns` to show which is right.

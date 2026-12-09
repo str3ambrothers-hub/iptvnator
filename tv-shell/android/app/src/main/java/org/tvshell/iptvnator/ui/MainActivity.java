@@ -784,9 +784,11 @@ public class MainActivity extends Activity {
         pauseWebForPlayer = false;
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
+        String closeDebug = NativePlayerActivity.takeCloseDebug();
         for (Object[] stopped : NativePlayerActivity.takeReports()) {
             js("window.__tvNativePosition && window.__tvNativePosition(" + org.json.JSONObject.quote((String) stopped[0])
-                    + "," + ((Long) stopped[1]) / 1000.0 + "," + ((Long) stopped[2]) / 1000.0 + ")");
+                    + "," + ((Long) stopped[1]) / 1000.0 + "," + ((Long) stopped[2]) / 1000.0
+                    + "," + org.json.JSONObject.quote(closeDebug) + ")");
         }
         js("window.__tvNativeClosed && window.__tvNativeClosed(" + NativePlayerActivity.takeZap() + ")");
         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");

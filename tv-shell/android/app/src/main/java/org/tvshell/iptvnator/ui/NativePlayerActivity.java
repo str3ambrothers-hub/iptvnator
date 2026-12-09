@@ -74,6 +74,17 @@ public class NativePlayerActivity extends android.app.Activity {
         reports.put(url, new long[] {positionMs, durationMs});
     }
 
+    /** Positions seen while the player closed (key press / stop / destroy), shown in the page's Stats box. */
+    private static volatile String closeDebug = "";
+    private long backKeyPosMs = -1;
+    private long backKeyAtMs;
+
+    static String takeCloseDebug() {
+        String d = closeDebug;
+        closeDebug = "";
+        return d;
+    }
+
     /** Channel change asked for in the last live session (-1 previous, +1 next, 0 none); read once by MainActivity. */
     private static volatile int pendingZap;
 
@@ -493,6 +504,12 @@ public class NativePlayerActivity extends android.app.Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (!live && player != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0) {
+            // Where the picture really was when Back was pressed.
+            backKeyPosMs = Math.max(0, player.getCurrentPosition());
+            backKeyAtMs = android.os.SystemClock.uptimeMillis();
+        }
         if (nextButton != null && event.getAction() == KeyEvent.ACTION_DOWN && (nextState == 1 || nextState == 2)
                 && event.getKeyCode() != KeyEvent.KEYCODE_BACK) {
             // The remote was used: the button comes back and stays. A direction or OK key only brings it
@@ -563,8 +580,14 @@ public class NativePlayerActivity extends android.app.Activity {
         if (live || player == null || currentUrl == null) return;
         long duration = player.getDuration();
         if (duration < 0) duration = 0;
+        long now = Math.max(0, player.getCurrentPosition());
         long position = (finished || player.getPlaybackState() == Player.STATE_ENDED) && duration > 0
-                ? duration : Math.max(0, player.getCurrentPosition());
+                ? duration : now;
+        // Back was pressed a moment ago: that is the position the viewer left at, whatever the player says after it stopped.
+        boolean fromKey = !finished && backKeyPosMs > 0 && android.os.SystemClock.uptimeMillis() - backKeyAtMs < 5000
+                && player.getPlaybackState() != Player.STATE_ENDED;
+        if (fromKey) position = backKeyPosMs;
+        closeDebug = "key " + (backKeyPosMs / 1000) + "s, player " + (now / 1000) + "s, used " + (position / 1000) + "s";
         report(currentUrl, position, duration);
     }
 
