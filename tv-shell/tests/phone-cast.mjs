@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require('@playwright/test')); } catch { ({ chromium } = require('playwright')); }
 const here = dirname(fileURLToPath(import.meta.url));
-const js = readFileSync(join(here, '..', 'android', 'app', 'src', 'main', 'assets', 'tvshell', 'phone.js'));
+const js = readFileSync(join(here, '..', 'android', 'app', 'src', 'phone', 'assets', 'tvshell', 'phone.js'));
 let failures = 0;
 const check = (c, m) => { if (!c) failures++; console.log((c ? '  ✓ ' : '  ✗ ') + m); };
 
