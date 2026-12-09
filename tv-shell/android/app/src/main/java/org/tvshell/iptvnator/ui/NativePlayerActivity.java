@@ -591,11 +591,20 @@ public class NativePlayerActivity extends android.app.Activity {
         report(currentUrl, position, duration);
     }
 
+    /**
+     * The position is kept here, not in onStop/onDestroy: when this screen closes Android resumes the page's screen
+     * (which asks for the reports) BEFORE this one is stopped, so a report made later reached the page a visit late.
+     */
+    @Override
+    protected void onPause() {
+        remember();
+        super.onPause();
+    }
+
     @Override
     protected void onStop() {
         super.onStop();
         if (player != null) player.pause();
-        remember();
     }
 
     @Override
@@ -603,7 +612,6 @@ public class NativePlayerActivity extends android.app.Activity {
         retryHandler.removeCallbacksAndMessages(null);
         stallHandler.removeCallbacksAndMessages(null);
         nextHandler.removeCallbacksAndMessages(null);
-        remember();
         if (player != null) {
             player.release();
             player = null;
