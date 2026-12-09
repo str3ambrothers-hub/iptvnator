@@ -119,6 +119,7 @@ public class NativeLiveActivity extends Activity {
     /** The channel playing full screen now, and the one before it (holding Back in the player switches between them). */
     private LiveTv.Channel nowPlaying;
     private LiveTv.Channel lastPlayed;
+    private long lastSwapAt;
     private Prefs prefs;
     /** True: the time grid (satellite-guide style); false: the simple channel list (Settings switch). */
     private boolean gridMode;
@@ -238,6 +239,7 @@ public class NativeLiveActivity extends Activity {
         boolean wantLast = NativePlayerActivity.takeLast();
         if (wantLast && lastPlayed != null && prefs.liveLastChannel()) {
             // Back held in the full-screen player: swap with the channel watched before.
+            lastSwapAt = android.os.SystemClock.uptimeMillis();
             LiveTv.Channel target = lastPlayed;
             int at = shown.indexOf(target);
             if (at >= 0) moveToIndex(at);
@@ -1568,6 +1570,8 @@ public class NativeLiveActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // The release of a held Back (it swapped channels) can land here before the next player is up: not a "go back".
+        if (android.os.SystemClock.uptimeMillis() - lastSwapAt < 1500) return;
         // In the grid, Back brings the category list back (as in the web guide); from there it closes the screen.
         if (gridMode && categoriesHidden) {
             showCategories();

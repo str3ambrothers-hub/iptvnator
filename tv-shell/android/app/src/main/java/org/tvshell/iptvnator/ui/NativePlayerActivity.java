@@ -579,13 +579,17 @@ public class NativePlayerActivity extends android.app.Activity {
         }
         if (live && event.getKeyCode() == KeyEvent.KEYCODE_BACK && getIntent().getBooleanExtra(EXTRA_CAN_LAST, false)) {
             // Hold Back: the channel watched before. A short press still leaves, as it always did.
+            // Only a press that STARTED in this screen counts: when the swap opens the next player the finger is
+            // still on the button, and its repeats and its release reach the new screen too (that made it flip back
+            // and forth, and the release would have left the new channel).
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 if (event.getRepeatCount() == 0) {
                     backDownAt = android.os.SystemClock.uptimeMillis();
                     backHoldDone = false;
                     return true;
                 }
-                if (!backHoldDone && android.os.SystemClock.uptimeMillis() - backDownAt >= HOLD_BACK_MS) {
+                if (backDownAt != 0 && !backHoldDone
+                        && android.os.SystemClock.uptimeMillis() - backDownAt >= HOLD_BACK_MS) {
                     backHoldDone = true;
                     pendingLast = true;
                     finish();
@@ -593,9 +597,11 @@ public class NativePlayerActivity extends android.app.Activity {
                 return true;
             }
             if (event.getAction() == KeyEvent.ACTION_UP) {
-                if (backHoldDone) return true;
+                boolean ours = backDownAt != 0;
+                boolean held = backHoldDone;
+                backDownAt = 0;
                 backHoldDone = false;
-                finish();
+                if (ours && !held) finish(); // a short press: leave
                 return true;
             }
         }
