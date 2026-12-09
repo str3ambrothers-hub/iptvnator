@@ -99,3 +99,7 @@ vendor/embedded-mpv/*/runtime-manifest.json
 # MemPalace per-project files (issue #185)
 mempalace.yaml
 entities.json
+
+# iPhone app: the bundled web app is copied in by the build
+/tv-shell/ios/Resources/
+/tv-shell/ios/StreamBros.xcodeproj/

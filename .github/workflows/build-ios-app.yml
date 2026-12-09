@@ -1,25 +1,57 @@
 name: Build iOS app (check)
 
 # Compile check of the iPhone app on a macOS runner. Unsigned, simulator SDK, nothing is published.
+# The web app is built on Linux first (the Mac runners are scarce and slow to start), then handed over.
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["tv-shell/ios/**", ".github/workflows/build-ios-app.yml"]
+    paths: ["tv-shell/ios/**", "tv-shell/scripts/bundle-pwa-ios.sh", ".github/workflows/build-ios-app.yml"]
   push:
     branches: [ios/**]
-    paths: ["tv-shell/ios/**", ".github/workflows/build-ios-app.yml"]
+    paths: ["tv-shell/ios/**", "tv-shell/scripts/bundle-pwa-ios.sh", ".github/workflows/build-ios-app.yml"]
 
 jobs:
-  build:
-    runs-on: macos-15-intel
-    defaults:
-      run:
-        working-directory: tv-shell/ios
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build the PWA
+        env:
+          NX_TASKS_RUNNER_DYNAMIC_OUTPUT: false
+          BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          node tools/build/inject-build-commit.mjs
+          pnpm nx build web --configuration=pwa --skip-nx-cache
+          test -f dist/apps/web/index.html
+          tv-shell/scripts/bundle-pwa-ios.sh dist/apps/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
+          retention-days: 1
+
+  build:
+    needs: web
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
+        working-directory: tv-shell/ios
         run: xcodegen generate
       - name: Build for simulator
+        working-directory: tv-shell/ios
         run: xcodebuild -project StreamBros.xcodeproj -scheme StreamBros -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

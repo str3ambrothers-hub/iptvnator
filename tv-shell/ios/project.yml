@@ -12,7 +12,14 @@ targets:
   StreamBros:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - path: Resources/www
+        type: folder
+        optional: true
+      - path: Resources/tvshell
+        type: folder
+        optional: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.tvshell.iptvnator.phone.ios
