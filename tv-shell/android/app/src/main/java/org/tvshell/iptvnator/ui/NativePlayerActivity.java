@@ -76,6 +76,8 @@ public class NativePlayerActivity extends android.app.Activity {
 
     /** Positions seen while the player closed (key press / stop / destroy), shown in the page's Stats box. */
     private static volatile String closeDebug = "";
+    private final android.os.Handler autoHideHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private long lastKeyAtMs;
     private long backKeyPosMs = -1;
     private long backKeyAtMs;
 
@@ -360,6 +362,24 @@ public class NativePlayerActivity extends android.app.Activity {
         player = builder.build();
         player.addListener(new Player.Listener() {
             @Override
+            public void onIsPlayingChanged(boolean isPlaying) {
+                // The controls shown while the stream was still starting can stay up for good (their own timer only
+                // starts when playing is already true). Once it plays, hide them unless the remote was used just now.
+                autoHideHandler.removeCallbacksAndMessages(null);
+                if (!isPlaying) return;
+                autoHideHandler.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        if (view == null || player == null || !player.isPlaying()) return;
+                        if (android.os.SystemClock.uptimeMillis() - lastKeyAtMs < 3500) {
+                            autoHideHandler.postDelayed(this, 1000);
+                            return;
+                        }
+                        if (view.isControllerFullyVisible()) view.hideController();
+                    }
+                }, 4000);
+            }
+
+            @Override
             public void onPlayerError(PlaybackException error) {
                 boolean decoderFailure = error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
                     || error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
@@ -504,6 +524,7 @@ public class NativePlayerActivity extends android.app.Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        lastKeyAtMs = android.os.SystemClock.uptimeMillis();
         if (!live && player != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getRepeatCount() == 0) {
             // Where the picture really was when Back was pressed.
@@ -612,6 +633,7 @@ public class NativePlayerActivity extends android.app.Activity {
         retryHandler.removeCallbacksAndMessages(null);
         stallHandler.removeCallbacksAndMessages(null);
         nextHandler.removeCallbacksAndMessages(null);
+        autoHideHandler.removeCallbacksAndMessages(null);
         if (player != null) {
             player.release();
             player = null;
