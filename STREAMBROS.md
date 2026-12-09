@@ -110,6 +110,15 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 
 - **Windows VLC resume (2026-12-08, owner's request; branch `win/vlc-resume`, from master)**: owner confirmed VLC never resumed. Cause: `VlcLauncher.open` started VLC and never talked to it again (the Electron VLC code in `apps/electron-backend` is NOT what the Windows app uses). Now: `VlcLauncher` (movies/series only, page sends `track=1`) starts VLC with `--extraintf=rc --rc-host=127.0.0.1:<free port>` (+ `--rc-quiet` on Windows) and `:start-time=N` after the picked link only (so queued episodes start at 0); `VlcPositions` asks it `status/get_time/get_length` every 2 s (which file is playing comes from "new input:", so queued episodes are named correctly) and `/api/desktop-vlc-position` (this PC only) serves them; `desktop-player.js` polls that every 2.5 s and calls `__tvNativePosition(tail, sec, len)` (same path as the Fire TV app) so the page saves it. Page side (`web-player-activity.ts`, `tv.js` `resumeSecondsFor`/`__tvNativePosition`) is the same code as on `feat/fire-native-live-tv` (copied without the Android Java). Kill switch `native-resume`. Limits: the app window must stay open (the page does the saving); only the episode the page opened is saved, not later queued ones (the page ignores other files); the built-in player fallback does not resume; the real VLC answers to `status` were NOT verified (parsing is written from VLC 3 documentation and tested against a sample).
 
+## iPhone app (started 2026-12-09, branch `ios/first-version`, from `master`)
+- Goal (owner): an exact 1 to 1 of the Android phone app. Separate branch from all Android work (rule 9).
+- Decisions: TestFlight delivery; the owner will pay for the Apple developer account ($99/yr) and has an iPhone tester;
+  `.mkv`: unwrap on the phone and feed AVPlayer via a local HLS playlist (no VLC / FFmpeg, option 2). UNVERIFIED: needs the codecs of the
+  provider's movie/episode files (owner to send VLC Codec Information screenshots). AVPlayer cannot open `.mkv` itself.
+- No iPhone simulator in the cloud or on Windows: the Mac runner only compiles; the owner/tester try builds on a real iPhone.
+- Files: `tv-shell/ios/` (XcodeGen `project.yml`, SwiftUI + WKWebView shell), `.github/workflows/build-ios-app.yml` (unsigned compile check).
+- Not yet run on a Mac. Next: signing keys in GitHub secrets once the developer account is approved (never in the repo).
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
 `guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `app-settings-link`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
