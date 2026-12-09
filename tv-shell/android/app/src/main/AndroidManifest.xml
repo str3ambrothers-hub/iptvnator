@@ -63,6 +63,13 @@
             android:theme="@style/Theme.TvShell" />
 
         <activity
+            android:name=".ui.NativeLiveActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TvShell" />
+
+        <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title" />

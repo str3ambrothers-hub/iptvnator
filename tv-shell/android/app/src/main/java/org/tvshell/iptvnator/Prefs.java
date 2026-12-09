@@ -12,6 +12,12 @@ public class Prefs {
     public static final String KEY_EXTERNAL_PLAYER = "externalPlayerPackage";
     public static final String KEY_SERVER_PORT = "serverPort";
     public static final String KEY_DEBUG = "webDebug";
+    public static final String KEY_NATIVE_LIVE = "nativeLive";
+    public static final String KEY_NATIVE_LIVE_GRID = "nativeLiveGrid";
+    public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
+    public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
+    public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
+    public static final String KEY_LIVE_CLOCK12 = "liveClock12";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -69,5 +75,59 @@ public class Prefs {
 
     public void setWebDebug(boolean value) {
         prefs.edit().putBoolean(KEY_DEBUG, value).apply();
+    }
+
+    /** Native Live TV screen instead of the web one (Fire TV app; on unless switched off in Settings). */
+    public boolean nativeLive() {
+        return prefs.getBoolean(KEY_NATIVE_LIVE, true);
+    }
+
+    public void setNativeLive(boolean value) {
+        prefs.edit().putBoolean(KEY_NATIVE_LIVE, value).apply();
+    }
+
+    /** The native Live TV screen shows the time grid (on) or the simple channel list (off). */
+    public boolean nativeLiveGrid() {
+        return prefs.getBoolean(KEY_NATIVE_LIVE_GRID, true);
+    }
+
+    public void setNativeLiveGrid(boolean value) {
+        prefs.edit().putBoolean(KEY_NATIVE_LIVE_GRID, value).apply();
+    }
+
+    /** Native Live TV grid: the category list slides away once a category is picked and comes back with Back (off: it stays). */
+    public boolean liveHideCategories() {
+        return prefs.getBoolean(KEY_LIVE_HIDE_CATEGORIES, true);
+    }
+
+    /** Native Live TV guide times as 1:30 PM (off: 13:30). */
+    public boolean liveClock12() {
+        return prefs.getBoolean(KEY_LIVE_CLOCK12, true);
+    }
+
+    public void setLiveClock12(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_CLOCK12, value).apply();
+    }
+
+    public void setLiveHideCategories(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_HIDE_CATEGORIES, value).apply();
+    }
+
+    /** Native Live TV: the corner picture starts on the first OK and the second OK goes full screen (off: it starts by itself). */
+    public boolean livePreviewOnOk() {
+        return prefs.getBoolean(KEY_LIVE_PREVIEW_ON_OK, true);
+    }
+
+    public void setLivePreviewOnOk(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_PREVIEW_ON_OK, value).apply();
+    }
+
+    /** "Only with EPG" in the native Live TV screen (off by default: every channel is listed). */
+    public boolean liveOnlyEpg() {
+        return prefs.getBoolean(KEY_LIVE_ONLY_EPG, false);
+    }
+
+    public void setLiveOnlyEpg(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_ONLY_EPG, value).apply();
     }
 }

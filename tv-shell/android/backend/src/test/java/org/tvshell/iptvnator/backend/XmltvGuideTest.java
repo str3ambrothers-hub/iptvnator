@@ -43,6 +43,41 @@ public class XmltvGuideTest {
         assertEquals("json", "\"espn.US\":[[1795786200,1795789800,\"Live \\\"game\\\"\",\"A long match\"]]", json);
     }
 
+    public void testTypicalEndAndShortGuideRule() throws Exception {
+        // Three channels end at 14:30, one runs on to the next day: the typical end is 14:30, not the long one.
+        StringBuilder xml = new StringBuilder("<tv>");
+        for (String c : new String[] {"a", "b", "c"}) {
+            xml.append("<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"").append(c).append("\"><title>S</title></programme>");
+        }
+        xml.append("<programme start=\"20261127133000 +0000\" stop=\"20261128133000 +0000\" channel=\"d\"><title>Long</title></programme></tv>");
+        XmltvGuide.Snapshot snapshot = parse(xml.toString(), T - 3_600_000L, T + 30 * 3_600_000L, 1 << 20);
+        assertEquals("typical end", Long.valueOf(1795789800000L), Long.valueOf(snapshot.typicalEndMs()));
+        long builtAt = snapshot.builtAtMs;
+        long farFuture = builtAt + 40L * 24 * 3_600_000L;
+        assertTrue("ended long ago counts as short", XmltvGuideStore.runsShort(snapshot, farFuture, 0));
+        assertTrue("but not before the next check time", !XmltvGuideStore.runsShort(snapshot, farFuture, farFuture + 1));
+        assertTrue("not when it was just built", !XmltvGuideStore.runsShort(snapshot, builtAt + 1000, 0));
+        assertTrue("an unknown end is never short", !XmltvGuideStore.runsShort(null, farFuture, 0));
+        snapshot.truncated = true;
+        assertTrue("a copy cut by the size cap is not re-downloaded", !XmltvGuideStore.runsShort(snapshot, farFuture, 0));
+        snapshot.truncated = false;
+        // Saved and read back, the end is kept.
+        java.io.ByteArrayOutputStream saved = new java.io.ByteArrayOutputStream();
+        snapshot.saveTo(saved);
+        XmltvGuide.Snapshot again = XmltvGuide.Snapshot.loadFrom(new ByteArrayInputStream(saved.toByteArray()));
+        assertEquals("end survives a save", Long.valueOf(1795789800000L), Long.valueOf(again.typicalEndMs()));
+    }
+
+    public void testOnlyNearProgrammesKeepTheirDescription() throws Exception {
+        String xml = "<tv>"
+            + "<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"a\"><title>Now</title><desc>Near text</desc></programme>"
+            + "<programme start=\"20261127233000 +0000\" stop=\"20261128003000 +0000\" channel=\"a\"><title>Late</title><desc>Far text</desc></programme></tv>";
+        XmltvGuide.Snapshot snapshot = parse(xml, T, T + 24 * 3_600_000L, 1 << 20);
+        String json = read(snapshot, "a");
+        assertTrue("near keeps its description: " + json, json.contains("Near text"));
+        assertTrue("far keeps the title only: " + json, json.contains("\"Late\"") && !json.contains("Far text"));
+    }
+
     public void testCapMarksTruncated() throws Exception {
         StringBuilder xml = new StringBuilder("<tv>");
         for (int i = 0; i < 50; i++) {
@@ -99,5 +134,15 @@ public class XmltvGuideTest {
             refused = true;
         }
         assertTrue("an unknown copy is refused", refused);
+    }
+
+    public void testHasNameMatchesAGuideChannelByDisplayName() throws Exception {
+        String xml = "<tv><channel id=\"ESPN.us\"><display-name>ESPN</display-name></channel>"
+            + "<programme start=\"20261127133000 +0000\" stop=\"20261127143000 +0000\" channel=\"ESPN.us\"><title>Game</title></programme>"
+            + "<channel id=\"Empty.us\"><display-name>Empty Channel</display-name></channel></tv>";
+        XmltvGuide.Snapshot snapshot = parse(xml, T, T + 3_600_000L, 1 << 20);
+        assertTrue("by name", snapshot.hasName("ESPN"));
+        assertTrue("a guide channel with no kept programme does not count", !snapshot.hasName("Empty Channel"));
+        assertTrue("unknown", !snapshot.hasName("Some Other Channel"));
     }
 }

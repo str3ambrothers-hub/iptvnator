@@ -45,7 +45,9 @@ final class TvShellBridge {
                 String silentUrl = stringAt(args, 1);
                 String silentTitle = stringAt(args, 2);
                 if (silentUrl == null || silentTitle == null) return;
-                activity.offerForSilence(silentUrl, silentTitle);
+                String queued = stringAt(args, 4);
+                activity.offerForSilence(silentUrl, silentTitle, Math.round(numberAt(args, 3) * 1000),
+                    queued == null || queued.isEmpty() ? null : queued.split("\\n"));
                 break;
             case "previewStart":
                 String previewUrl = stringAt(args, 1);
@@ -81,6 +83,9 @@ final class TvShellBridge {
                 break;
             case "hideKeyboard":
                 activity.hideKeyboard();
+                break;
+            case "openNativeLive":
+                activity.openNativeLive();
                 break;
             case "openSettings":
                 activity.openSettings();

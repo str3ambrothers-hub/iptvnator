@@ -84,6 +84,14 @@
     }
     function native(method) {
         var args = Array.prototype.slice.call(arguments, 1);
+        if (method === 'onSilentPlayback') {
+            try {
+                var od = window.__tvPosDebug = window.__tvPosDebug || { heard: 0, saved: 0 };
+                var tl = String(args[0] || '').split('?')[0].split('/').pop();
+                od.opened = tl + '@' + Math.round(Number(args[2]) || 0) + 's';
+                od.openedCount = (od.openedCount || 0) + 1;
+            } catch (e) { /* ignore */ }
+        }
         if (isAndroid) {
             if (method === 'onSilentPlayback' || method === 'onPlaybackError' || method === 'previewStart') pushServers();
             try {
@@ -1753,6 +1761,8 @@
             if (backendGuide && backendGuide.state) lines.push('guide on this device: ' + backendGuide.state + (backendGuide.channelCount ? ' (' + backendGuide.channelCount + ' channels, ' + Math.round((backendGuide.ageMs || 0) / 60000) + ' min old)' : '') + (backendGuide.error ? ' - ' + backendGuide.error : '') + '   [the line below is what the guide screen has asked for so far]');
             if (b) lines.push('guide file ' + b.state + (b.error ? ' (' + b.error + (b.retryInMs > 0 ? ', retry in ' + Math.ceil(b.retryInMs / 1000) + 's' : '') + ')' : '') + ' | ' + b.channels + ' channels in it | ' + b.kept + ' loaded here | ' + b.absent + ' not in it | ' + b.requests + ' requests' + (b.truncated ? ' | CUT SHORT' : ''));
             if (webBuild === null) { webBuild = ''; fetch('/build.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (t) { webBuild = String(t).trim().slice(0, 60); }).catch(function () { /* none */ }); }
+            var pdb = window.__tvPosDebug;
+            if (pdb) lines.push('resume: shell reported ' + (pdb.fromShell || 0) + ' | page heard ' + pdb.heard + ' | saved ' + pdb.saved + ' | last ' + (pdb.lastUrl || '-') + ' @ ' + Math.round(pdb.lastSec || 0) + 's | page target ' + (pdb.target || '-') + (pdb.openedCount ? ' | opened ' + pdb.openedCount + 'x, last ' + pdb.opened : '') + (pdb.close ? ' | closed: ' + pdb.close : '') + (pdb.err ? ' | ERROR ' + pdb.err : ''));
             lines.push('app build: ' + (webBuild || 'unknown'));
             if (desktop) {
                 var pt = window.__tvPointer;
@@ -1873,6 +1883,20 @@
             nativePlaying = null;
             try { document.dispatchEvent(new CustomEvent('tvshell:native-playing', { detail: { url: n.url } })); } catch (err) { /* ignore */ }
         }
+        /** The built-in player closed a movie or episode: tell the page where it stopped so it can save it. */
+        window.__tvNativePosition = function (url, seconds, duration, closeInfo) {
+            var pd = window.__tvPosDebug = window.__tvPosDebug || { heard: 0, saved: 0 };
+            pd.fromShell = (pd.fromShell || 0) + 1;
+            pd.lastUrl = urlTail(url);
+            pd.lastSec = seconds;
+            pd.close = closeInfo || '';
+            if (killSwitchOff('native-resume')) return;
+            try {
+                document.dispatchEvent(new CustomEvent('tvshell:native-position', {
+                    detail: { url: url, tail: urlTail(url), positionSeconds: seconds, durationSeconds: duration }
+                }));
+            } catch (err) { /* ignore */ }
+        };
         window.__tvNativeClosed = function (zap) {
             announceNativePlaying();
             if (previewActive) previewEnded(); // the app dropped the corner picture when it paused
@@ -1924,10 +1948,40 @@
             var button = next && next.querySelector('.epg-guide-row__channel');
             if (button) button.click();
         }
+        /**
+         * Where the page wants this movie or episode to start (its saved position), 0 for the beginning.
+         * The page names it in window.__tvResumeAt = {tail, seconds} when it opens the item; the stream is
+         * matched by the last part of its address because the page and the shell may spell the rest differently.
+         * Kill switch: localStorage['native-resume'] = 'off'.
+         */
+        function urlTail(u) {
+            return String(u || '').split('?')[0].split('/').pop();
+        }
+        function resumeSecondsFor(url) {
+            try {
+                if (killSwitchOff('native-resume')) return 0;
+                var r = window.__tvResumeAt;
+                if (!r || !r.tail || r.tail !== urlTail(url)) return 0;
+                return r.seconds > 5 ? r.seconds : 0;
+            } catch (err) { return 0; }
+        }
+        /**
+         * The episodes that follow the one being opened (the series page publishes them in window.__tvEpisodeQueue),
+         * one link per line, so the built-in player can offer "Next episode" and play them in turn. Matched to the
+         * opened stream by its file name. Kill switch: localStorage['native-next-episode'] = 'off'.
+         */
+        function nextLinksFor(url) {
+            try {
+                if (killSwitchOff('native-next-episode')) return '';
+                var q = window.__tvEpisodeQueue;
+                if (!q || !q.next || !q.next.length || !q.url || urlTail(q.url) !== urlTail(url)) return '';
+                return q.next.slice(0, 60).filter(function (n) { return typeof n === 'string' && /^https?:\/\//.test(n) && n.indexOf('\n') < 0; }).join('\n');
+            } catch (err) { return ''; }
+        }
         function handOff(v, url) {
             showCover(v);
             try { v.pause(); } catch (err) { /* ignore */ }
-            native('onSilentPlayback', url, document.title || '');
+            native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url), nextLinksFor(url));
             // The page never sees this stream advance (the built-in player has it), so tell the page once
             // the built-in player has stayed open a few seconds: that is when "recently viewed" is saved.
             // Kill switch: localStorage['native-history'] = 'off'.
@@ -1946,6 +2000,27 @@
                 }, 300);
             }
         }
+        /**
+         * The page asks for a movie or episode before it builds any player of its own: the stream goes straight to the
+         * built-in player and the page never loads it. Returns true when the built-in player took it (the page then
+         * mounts no player); false leaves the page to play it as before. Kill switch: localStorage['native-direct'] = 'off'.
+         */
+        window.__tvOpenNative = function (url, title) {
+            try {
+                if (!isAndroid || !foreground || !nativeMoviesOn() || killSwitchOff('native-direct')) return false;
+                url = String(url || '');
+                if (!/\/(movie|series)\//.test(url) || !isVodUrl(url) || !claimNative(url)) return false;
+                showCover(null);
+                native('onSilentPlayback', url, title || document.title || '', resumeSecondsFor(url), nextLinksFor(url));
+                nativePlaying = { url: url, at: Date.now() };
+                setTimeout(function () { if (nativeOpen) announceNativePlaying(); }, 3500);
+                var tries = 0;
+                var poll = setInterval(function () {
+                    if (++tries > 10 || closePagePlayer()) clearInterval(poll);
+                }, 300);
+                return true;
+            } catch (err) { return false; }
+        };
         /** Movie and episode streams hand over as soon as the page names them, before any picture shows. */
         document.addEventListener('loadstart', function (e) {
             var v = e.target;
@@ -1954,6 +2029,33 @@
             if (!url || !/\/(movie|series)\//.test(url) || !isVodUrl(url) || !claimNative(url)) return;
             handOff(v, url);
         }, true);
+        /**
+         * The page's own player never shows for a movie or episode on the Android app: the built-in player plays them,
+         * and the page's player only has to start (hidden) so the hand-over can happen. It used to flash before the hand-over
+         * and when the built-in player closed. If the page's player is still the one playing after a few seconds (a stream
+         * the built-in player did not take), it is shown again, so nothing ever plays out of sight.
+         * Kill switch: localStorage['hide-page-player'] = 'off'.
+         */
+        (function () {
+            if (!isAndroid || killSwitchOff('hide-page-player')) return;
+            var style = document.createElement('style');
+            style.id = 'tv-hide-page-player';
+            style.textContent = 'html.tv-hide-player app-portal-inline-player,html.tv-hide-player app-web-player-view{opacity:0!important;pointer-events:none!important}';
+            (document.head || document.documentElement).appendChild(style);
+            var root = document.documentElement;
+            var revealed = false, playingSince = 0;
+            setInterval(function () {
+                var host = document.querySelector('app-portal-inline-player,app-web-player-view');
+                if (!host) { revealed = false; playingSince = 0; root.classList.remove('tv-hide-player'); return; }
+                if (!nativeMoviesOn() || /\/live(\/|$)/.test(location.pathname)) { root.classList.remove('tv-hide-player'); return; }
+                var v = host.querySelector('video');
+                var playing = !!v && !v.paused && v.readyState > 2 && v.currentTime > 1;
+                if (!playing || nativeOpen) playingSince = 0;
+                else if (!playingSince) playingSince = Date.now();
+                else if (Date.now() - playingSince > 4000) revealed = true;
+                root.classList.toggle('tv-hide-player', !revealed);
+            }, 150);
+        })();
         var silenceChecked = {};
         /** True once per URL per 8 s, so one tap opens the player once but a later tap opens it again. */
         function claimNative(url) {
@@ -1989,7 +2091,7 @@
                 // errors must not raise the old "open in another player?" dialog behind it.
                 if (!foreground || !claimNative(url)) return;
                 showCover(currentVideo);
-                native('onSilentPlayback', url, title || '');
+                native('onSilentPlayback', url, title || '', resumeSecondsFor(url), nextLinksFor(url));
                 return;
             }
             native('onPlaybackError', url, title || '', code);
@@ -2061,7 +2163,7 @@
                 if (!isFinite(v.duration) || v.duration < 120) return; // live TV and short clips: skip
                 var url = api.currentStreamUrl();
                 if (!url || !isVodUrl(url) || !claimNative(url)) return;
-                native('onSilentPlayback', url, document.title || '');
+                native('onSilentPlayback', url, document.title || '', resumeSecondsFor(url), nextLinksFor(url));
             }, 1000);
         }
         // The screen stays on only while something plays (the shell holds no wake lock otherwise).
@@ -2729,6 +2831,83 @@
             }
             shown.textContent = text;
         }, 1000);
+    })();
+
+    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", on unless switched off): picking Live TV in the menu
+    // asks the app to open its own screen. The app answers by opening it, or (switch off, no login known yet, "Full guide")
+    // by calling liveWeb() below, which makes the click the page would have handled. Kill switch: localStorage['native-live-tv'] = 'off'.
+    (function () {
+        if (!isAndroid || killSwitchOff('native-live-tv')) return;
+        var LIVE = /\/xtreams\/[^/]+\/live\/?$/;
+        var bypass = false, lastLink = null;
+        function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
+        document.addEventListener('click', function (e) {
+            if (bypass) return;
+            var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
+            if (!a || !liveHref(a)) return;
+            lastLink = a;
+            e.preventDefault();
+            e.stopPropagation();
+            try { post(JSON.stringify(['openNativeLive'])); } catch (err) { bypass = true; try { a.click(); } finally { bypass = false; } }
+        }, true);
+        api.liveWeb = function () {
+            var a = lastLink && document.contains(lastLink) ? lastLink : null;
+            if (!a) {
+                var links = document.querySelectorAll('.app-rail a');
+                for (var i = 0; i < links.length; i++) if (liveHref(links[i])) { a = links[i]; break; }
+            }
+            if (!a) return;
+            bypass = true;
+            try { a.click(); } finally { bypass = false; }
+        };
+    })();
+
+    // "App settings" entry in the left menu (Fire TV app): the app's own settings screen (Native Live TV switch, page width,
+    // external player...) used to open only by holding Menu/Back, which many remotes and the emulator cannot do.
+    // The entry is a copy of the page's own Settings link, so it looks and focuses like its neighbours.
+    // Kill switch: localStorage['app-settings-link'] = 'off'.
+    (function () {
+        if (!isAndroid || killSwitchOff('app-settings-link')) return;
+        var scheduled = false;
+        function ensure() {
+            scheduled = false;
+            var footer = document.querySelector('.app-rail .rail-footer');
+            if (!footer || footer.querySelector('[data-streambros-settings]')) return;
+            var links = footer.querySelectorAll('a.rail-shortcut');
+            var model = null;
+            for (var i = 0; i < links.length; i++) {
+                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
+            }
+            if (!model) return;
+            var a = model.cloneNode(true);
+            a.setAttribute('data-streambros-settings', '1');
+            a.setAttribute('href', '#');
+            a.removeAttribute('routerLink');
+            a.removeAttribute('data-test-id');
+            a.setAttribute('aria-label', 'App settings');
+            a.classList.remove('is-active');
+            var icon = a.querySelector('mat-icon, .mat-icon');
+            if (icon) icon.textContent = 'tune';
+            var label = a.querySelector('.rail-label');
+            if (label) label.textContent = 'App settings';
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                try { post(JSON.stringify(['openSettings'])); } catch (err) { /* no bridge */ }
+            }, true);
+            footer.insertBefore(a, model);
+        }
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            setTimeout(ensure, 250);
+        }
+        function start() {
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+            schedule();
+        }
+        if (document.body) start();
+        else document.addEventListener('DOMContentLoaded', start);
     })();
 
     window.__tvShell = api;

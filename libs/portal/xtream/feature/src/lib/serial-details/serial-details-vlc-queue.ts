@@ -1,5 +1,7 @@
+import type { PlayerContentInfo } from '@iptvnator/shared/interfaces';
+
 /**
- * Windows app only: tells the app's VLC launcher which episodes follow the one that was just picked, so
+ * Windows and Fire TV apps only: tells the app's VLC launcher which episodes follow the one that was just picked, so
  * VLC can play the rest of the season one after another. The launcher reads `window.__tvEpisodeQueue`
  * when the page's stream is handed to VLC. Kill switch: localStorage['vlc-next-episode'] = 'off'.
  */
@@ -12,13 +14,26 @@ export interface DesktopEpisodeQueue {
 
 const MAX_QUEUED = 60;
 
+/** What the players need to save progress for an episode of the queue. */
+export interface QueuedEpisodeInfo {
+    url: string;
+    title: string;
+    info: PlayerContentInfo;
+}
+
 function enabled(): boolean {
     try {
-        return (
-            !!(window as unknown as { __STREAMBROS_DESKTOP?: boolean })
-                .__STREAMBROS_DESKTOP &&
-            localStorage.getItem('vlc-next-episode') !== 'off'
-        );
+        const w = window as unknown as {
+            __STREAMBROS_DESKTOP?: boolean;
+            TvShell?: { postMessage?: unknown };
+        };
+        // The Windows app (VLC plays the rest of the season) and the Fire TV app (its player offers
+        // "Next episode"); each has its own switch.
+        if (w.__STREAMBROS_DESKTOP)
+            return localStorage.getItem('vlc-next-episode') !== 'off';
+        if (typeof w.TvShell?.postMessage === 'function')
+            return localStorage.getItem('native-next-episode') !== 'off';
+        return false;
     } catch {
         return false;
     }
@@ -45,4 +60,19 @@ export function publishEpisodeQueue(url: string, next: string[]): void {
         url && next.length ? { url, next } : null;
     (window as unknown as { __tvEpisodeQueue?: DesktopEpisodeQueue | null }).__tvEpisodeQueue =
         queue;
+}
+
+/**
+ * The queued episodes' identities, by the last part of their link, for the shell players: when one of them
+ * plays on to the next episode, the page can still save where the viewer is (web-player-activity.ts reads this).
+ */
+export function publishEpisodeInfos(entries: QueuedEpisodeInfo[]): void {
+    if (!enabled()) return;
+    const byTail: Record<string, QueuedEpisodeInfo> = {};
+    for (const entry of entries.slice(0, MAX_QUEUED)) {
+        const tail = (entry.url.split('?')[0].split('/').pop() ?? '').trim();
+        if (tail) byTail[tail] = entry;
+    }
+    (window as unknown as { __tvEpisodeInfos?: unknown }).__tvEpisodeInfos =
+        byTail;
 }

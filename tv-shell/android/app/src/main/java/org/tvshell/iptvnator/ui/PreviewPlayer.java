@@ -83,8 +83,7 @@ final class PreviewPlayer {
                 androidx.media3.common.VideoSize vs = watched.getVideoSize();
                 String msg = "Preview " + state + (watched.isPlaying() ? " playing" : "") + " video " + vs.width + "x" + vs.height
                     + " box " + w + "x" + h + "@" + l + "," + t + " view " + view.getWidth() + "x" + view.getHeight() + (view.isShown() ? " shown" : " hidden");
-                Log.i(ShellApp.TAG, msg);
-                Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_LONG).show();
+                Log.i(ShellApp.TAG, msg); // for the log only: nothing is shown on screen
             }
         };
         handler.postDelayed(report, 5000);

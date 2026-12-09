@@ -143,7 +143,15 @@ public class WebBackend {
             return json(501, error("EPG (XMLTV) is not available in the TV shell", 501));
         }
         if ("GET".equals(method) && path.equals("/image")) return image(query);
-        if ("GET".equals(method) && path.equals("/guide-status")) return json(200, guideStore.state());
+        if ("GET".equals(method) && path.equals("/guide-status")) {
+            Map<String, Object> status = guideStore.state();
+            // The loading screen also waits for the live channel lists the native Live TV screen opens with.
+            if ("loading".equals(LiveTv.listState) && "ready".equals(String.valueOf(status.get("state")))) {
+                status = new LinkedHashMap<String, Object>(status);
+                status.put("state", "building");
+            }
+            return json(200, status);
+        }
         if ("GET".equals(method) && path.equals("/streaming-lists")) {
             byte[] lists = streamingLists.current();
             if (lists == null) return json(404, error("No streaming lists saved yet", 404));
@@ -273,6 +281,9 @@ public class WebBackend {
             // minute) starts reading the provider's guide file at once, in the background, so the guide is
             // ready by the time it is opened.
             if (!connectionTest && action != null && action.startsWith("get_")) startGuide(query, base);
+            if (!connectionTest && action != null && action.startsWith("get_")) {
+                LiveTv.remember(new LiveTv.Account(base, query.get("username"), query.get("password"), query.get("userAgent")));
+            }
             Map<String, String> params = proxyParams(query, "targetId", "connectionTest", "userAgent");
             Map<String, String> headers = new LinkedHashMap<String, String>();
             String userAgent = query.get("userAgent");
@@ -319,11 +330,32 @@ public class WebBackend {
         Map<String, String> headers = new LinkedHashMap<String, String>();
         String userAgent = query.get("userAgent");
         if (userAgent != null) headers.put("User-Agent", userAgent);
+        headers.put("Cache-Control", "no-cache");
         Map<String, String> params = new LinkedHashMap<String, String>();
         params.put("username", username);
         params.put("password", password);
         String url = PortalUrls.withQuery(base.replaceAll("/+$", "") + "/xmltv.php", params);
         return guideStore.start(base + "|" + username, url, headers);
+    }
+
+    /** The kept guide programmes for the native Live TV screen (starts the guide file when it is not loaded yet). */
+    public Map<String, Object> liveGuide(LiveTv.Account account, List<String> ids, List<String> names) {
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("username", account.username);
+        query.put("password", account.password);
+        if (account.userAgent != null) query.put("userAgent", account.userAgent);
+        startGuide(query, account.server);
+        return guideStore.read(ids, names);
+    }
+
+    /** For the native Live TV grid: which channels have guide programmes (null while the guide file is still being read). */
+    public boolean[] liveCoverage(LiveTv.Account account, List<String> ids, List<String> names) {
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("username", account.username);
+        query.put("password", account.password);
+        if (account.userAgent != null) query.put("userAgent", account.userAgent);
+        startGuide(query, account.server);
+        return guideStore.coverage(ids, names);
     }
 
     private Response xmltvGuide(Map<String, String> query, String base, String action) {

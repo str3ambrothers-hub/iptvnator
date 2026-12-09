@@ -10,6 +10,7 @@ import {
 import {
     PORTAL_EXTERNAL_PLAYBACK,
     PORTAL_PLAYBACK_POSITIONS,
+    nativeOwnsPosition,
     PORTAL_PLAYER,
     createExternalPlaybackButtonState,
     createInlinePlaybackPositionWriter,
@@ -141,6 +142,19 @@ export class VodDetailsPlaybackService {
     readonly hasPlaybackPosition = this.positions.hasResumable;
 
     constructor() {
+        // The Fire TV app's own player saved where a movie stopped: the page shows it at once.
+        if (typeof window !== 'undefined') {
+            const onSaved = (event: Event) => {
+                const position = (event as CustomEvent<PlaybackPositionData>)
+                    .detail;
+                if (position?.contentType === 'vod')
+                    this.positions.trackOwned(position);
+            };
+            window.addEventListener('tvshell:position-saved', onSaved);
+            inject(DestroyRef).onDestroy(() =>
+                window.removeEventListener('tvshell:position-saved', onSaved)
+            );
+        }
         const stopActivityUpdates = observeActivityChanges(() => {
             const id = this.xtreamStore.currentPlaylist()?.id;
             const contentId = this.bindings()?.vodId();
@@ -260,11 +274,14 @@ export class VodDetailsPlaybackService {
 
     private readonly positionWriter = createInlinePlaybackPositionWriter({
         playback: this.inlinePlayback,
-        save: (playlistId, position) =>
+        save: (playlistId, position) => {
+            // The Fire TV app's own player reported this movie: the page's silent player must not save over it.
+            if (nativeOwnsPosition({ ...position, playlistId })) return;
             void this.playbackPositions.savePlaybackPosition(
                 playlistId,
                 position
-            ),
+            );
+        },
         onSaved: (position) => this.positions.track(position),
     });
 

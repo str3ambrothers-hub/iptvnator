@@ -1,4 +1,7 @@
-@for (application of renderedApplications(); track application.token) {
+@for (
+    application of nativeTaken() ? [] : renderedApplications();
+    track application.token
+) {
     @if (application.binding; as binding) {
         @if (binding.target === 'videojs') {
             @defer (on immediate) {
@@ -193,7 +196,7 @@
     [enabled]="channelPanelAvailable()"
 />
 
-@if (visiblePlaybackDiagnostic(); as issue) {
+@if (!nativeTaken() && visiblePlaybackDiagnostic(); as issue) {
     <app-playback-diagnostic-panel
         [diagnostic]="issue"
         [recommendations]="recommendations()"

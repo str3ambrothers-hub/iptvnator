@@ -13,6 +13,7 @@ import { ActivatedRoute } from '@angular/router';
 import {
     PORTAL_EXTERNAL_PLAYBACK,
     PORTAL_PLAYBACK_POSITIONS,
+    nativeOwnsPosition,
     PORTAL_PLAYER,
     createLogger,
     getSeriesQuickStartAction,
@@ -55,6 +56,7 @@ import {
 } from './serial-details-external-launch';
 import {
     episodesAfter,
+    publishEpisodeInfos,
     publishEpisodeQueue,
 } from './serial-details-vlc-queue';
 import { SerialDetailsPlaybackPositionState } from './serial-details-playback-position-state';
@@ -165,6 +167,31 @@ export class SerialDetailsPlaybackService {
                     void this.loadSeriesPlaybackPositions(id, seriesId);
             })
         );
+        // The Fire TV app's own player saved where an episode stopped: the page shows it at once.
+        if (typeof window !== 'undefined') {
+            const onSaved = (event: Event) => {
+                const position = (event as CustomEvent<PlaybackPositionData>)
+                    .detail;
+                if (
+                    position?.contentType === 'episode' &&
+                    position.seriesXtreamId ===
+                        Number(this.selectedItem()?.series_id)
+                )
+                {
+                    this.playbackPositionState.update(position);
+                    const playlistId = this.currentPlaylistId();
+                    // The page's other readers (Continue, the dashboard) look at the stored copy too.
+                    if (playlistId)
+                        void this.xtreamStore
+                            .loadAllPositions(playlistId)
+                            .catch(() => undefined);
+                }
+            };
+            window.addEventListener('tvshell:position-saved', onSaved);
+            inject(DestroyRef).onDestroy(() =>
+                window.removeEventListener('tvshell:position-saved', onSaved)
+            );
+        }
         // A launch still closing its predecessor must not outlive the page.
         inject(DestroyRef).onDestroy(() => this.bindings.set(null));
         effect(() => {
@@ -262,11 +289,37 @@ export class SerialDetailsPlaybackService {
 
         // The links of the episodes after this one (for VLC in the Windows app), made first: building a
         // link also remembers it in the store, and the picked episode's must be the one remembered.
-        const following = episodesAfter(selectedItem.episodes, episode)
-            .map((next) => this.xtreamStore.constructEpisodeStreamUrl(next))
-            .filter((link) => !!link);
+        const afterEpisodes = episodesAfter(selectedItem.episodes, episode)
+            .map((next) => ({
+                next,
+                link: this.xtreamStore.constructEpisodeStreamUrl(next),
+            }))
+            .filter((entry) => !!entry.link);
+        const following = afterEpisodes.map((entry) => entry.link);
         const streamUrl = this.xtreamStore.constructEpisodeStreamUrl(episode);
         publishEpisodeQueue(streamUrl, following);
+        // What the TV/Windows players need to save progress for the queued episodes too.
+        const queuedInfos: {
+            url: string;
+            title: string;
+            info: NonNullable<ResolvedPortalPlayback['contentInfo']>;
+        }[] = [];
+        for (const { next, link } of afterEpisodes) {
+            const { playback: queued } = buildSerialEpisodePlayback({
+                playlist,
+                selectedItem,
+                episode: next,
+                streamUrl: link,
+                startTime: 0,
+            });
+            if (queued.contentInfo)
+                queuedInfos.push({
+                    url: link,
+                    title: queued.title,
+                    info: queued.contentInfo,
+                });
+        }
+        publishEpisodeInfos(queuedInfos);
         this.recordRecentItem(streamUrl, {
             xtreamId: this.route.snapshot.params['serialId'],
             contentType: 'series',
@@ -328,6 +381,8 @@ export class SerialDetailsPlaybackService {
         const playback = this.inlinePlayback();
         const now = Date.now();
         if (!playback?.contentInfo || now - this.lastSaveTime <= 15000) return;
+        // The Fire TV app's own player reported this episode: the page's silent player must not save over it.
+        if (nativeOwnsPosition(playback.contentInfo)) return;
         this.lastSaveTime = now;
         const position = inlineProgressPosition(playback.contentInfo, event);
         void this.savePosition(playback.contentInfo.playlistId, position);

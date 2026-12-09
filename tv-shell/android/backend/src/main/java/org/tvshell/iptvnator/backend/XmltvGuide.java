@@ -40,6 +40,31 @@ public final class XmltvGuide {
         /** The kept part hit the cap, so some programmes are missing. */
         public boolean truncated;
         public int programmes;
+        /** Whole-file measures of the last download (not saved): every programme the file held, and its earliest start / latest stop. */
+        public int seen;
+        /** Programme entries in the file (even ones whose time could not be read) and the first start text, for troubleshooting. */
+        public int entries;
+        public String sampleStart = "";
+        public long seenFirstStart = Long.MAX_VALUE;
+        public long seenLastStop = Long.MIN_VALUE;
+        /** The latest programme end kept for each channel (for {@link #typicalEndMs}). */
+        private final Map<String, Long> lastStop = new HashMap<String, Long>();
+        private long typicalEnd;
+
+        /**
+         * How far ahead the guide reaches for a typical channel: the middle of the channels' last programme ends
+         * (one channel with a long schedule does not count for the rest). 0 when unknown (a copy saved by an older app).
+         */
+        public long typicalEndMs() {
+            if (typicalEnd == 0 && !lastStop.isEmpty()) {
+                long[] ends = new long[lastStop.size()];
+                int i = 0;
+                for (Long end : lastStop.values()) ends[i++] = end.longValue();
+                java.util.Arrays.sort(ends);
+                typicalEnd = ends[ends.length / 2];
+            }
+            return typicalEnd;
+        }
 
         Snapshot(long builtAtMs) {
             this.builtAtMs = builtAtMs;
@@ -51,6 +76,12 @@ public final class XmltvGuide {
 
         public boolean has(String channelId) {
             return channels.containsKey(key(channelId));
+        }
+
+        /** True when a kept guide channel matches this playlist channel name (the same matching writeByName uses). */
+        public boolean hasName(String name) {
+            String id = nameIndex.get(normName(name));
+            return id != null && channels.containsKey(key(id));
         }
 
         /** Appends {@code "id":[...]} entries for the ids that were kept, comma separated. */
@@ -89,10 +120,11 @@ public final class XmltvGuide {
         /** Saves the kept guide so a restart of the app does not download the file again. */
         public void saveTo(java.io.OutputStream raw) throws IOException {
             java.io.DataOutputStream out = new java.io.DataOutputStream(new java.io.BufferedOutputStream(raw));
-            out.writeInt(1);
+            out.writeInt(2);
             out.writeLong(builtAtMs);
             out.writeBoolean(truncated);
             out.writeInt(programmes);
+            out.writeLong(typicalEndMs());
             out.writeInt(channels.size());
             for (Map.Entry<String, ByteArrayOutputStream> entry : channels.entrySet()) {
                 byte[] kept = entry.getValue().toByteArray();
@@ -111,10 +143,12 @@ public final class XmltvGuide {
         /** Reads what {@link #saveTo} wrote; throws on anything else. */
         public static Snapshot loadFrom(java.io.InputStream raw) throws IOException {
             java.io.DataInputStream in = new java.io.DataInputStream(new java.io.BufferedInputStream(raw));
-            if (in.readInt() != 1) throw new IOException("unknown guide copy");
+            int version = in.readInt();
+            if (version != 1 && version != 2) throw new IOException("unknown guide copy");
             Snapshot snapshot = new Snapshot(in.readLong());
             snapshot.truncated = in.readBoolean();
             snapshot.programmes = in.readInt();
+            if (version >= 2) snapshot.typicalEnd = in.readLong();
             int count = in.readInt();
             for (int i = 0; i < count; i++) {
                 String id = in.readUTF();
@@ -145,6 +179,8 @@ public final class XmltvGuide {
             item.append(']');
             byte[] encoded = item.toString().getBytes(UTF8);
             String k = key(channelId);
+            Long before = lastStop.get(k);
+            if (before == null || before.longValue() < stopMs) lastStop.put(k, Long.valueOf(stopMs));
             ByteArrayOutputStream kept = channels.get(k);
             if (kept == null) {
                 kept = new ByteArrayOutputStream(512);
@@ -205,8 +241,15 @@ public final class XmltvGuide {
                     nameText = new StringBuilder();
                 } else if ("programme".equals(qName)) {
                     channel = attrs.getValue("channel");
+                    snapshot.entries++;
+                    if (snapshot.sampleStart.isEmpty() && attrs.getValue("start") != null) snapshot.sampleStart = attrs.getValue("start");
                     start = parseTime(attrs.getValue("start"));
                     stop = parseTime(attrs.getValue("stop"));
+                    if (start != Long.MIN_VALUE && stop != Long.MIN_VALUE) {
+                        snapshot.seen++;
+                        if (start < snapshot.seenFirstStart) snapshot.seenFirstStart = start;
+                        if (stop > snapshot.seenLastStop) snapshot.seenLastStop = stop;
+                    }
                     keep = channel != null && start != Long.MIN_VALUE && stop != Long.MIN_VALUE
                         && stop > fromMs && start < toMs && stop > start;
                     title = null;
@@ -240,7 +283,12 @@ public final class XmltvGuide {
                     desc = clip(text.toString(), MAX_DESC);
                     text = null;
                 } else if ("programme".equals(qName)) {
-                    if (keep) snapshot.add(channel, start, stop, title == null ? "" : title, desc == null ? "" : desc, maxBytes);
+                    if (keep) {
+                        // Descriptions are most of the bytes and are only read for what is on now and soon: later
+                        // programmes keep their title only, so a big guide file still fits in the kept part.
+                        boolean soon = start < fromMs + 4L * 3_600_000L;
+                        snapshot.add(channel, start, stop, title == null ? "" : title, desc == null || !soon ? "" : desc, maxBytes);
+                    }
                     keep = false;
                     text = null;
                 }

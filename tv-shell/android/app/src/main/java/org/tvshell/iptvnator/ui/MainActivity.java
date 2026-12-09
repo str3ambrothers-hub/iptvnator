@@ -667,13 +667,23 @@ public class MainActivity extends Activity {
     }
 
     void offerForSilence(final String url, final String title) {
+        offerForSilence(url, title, 0);
+    }
+
+    /** {@code startMs}: where the viewer left off in this movie or episode (0 = the beginning). */
+    void offerForSilence(final String url, final String title, final long startMs) {
+        offerForSilence(url, title, startMs, null);
+    }
+
+    /** {@code next}: links of the episodes after this one (the player offers "Next episode" and plays them in turn). */
+    void offerForSilence(final String url, final String title, final long startMs, final String[] next) {
         if (url == null || url.isEmpty() || webView == null || isFinishing()) return;
         if (externalDialog != null && externalDialog.isShowing()) return;
         previewStop();
         String preferred = prefs.externalPlayerPackage();
         if (preferred == null || preferred.isEmpty() || ExternalPlayer.CHOOSER.equals(preferred)) {
             pauseWebForPlayer = true;
-            startActivity(NativePlayerActivity.intent(this, url, title));
+            startActivity(NativePlayerActivity.intent(this, url, title, startMs, next));
         } else {
             openExternal(url, title);
         }
@@ -747,6 +757,18 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, SettingsActivity.class));
     }
 
+    /**
+     * Live TV was picked in the page: the native screen when it is switched on in Settings (Fire TV app) and the
+     * login is known, otherwise the page's own Live TV (the page opens it when told to).
+     */
+    void openNativeLive() {
+        if (prefs.nativeLive() && org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
+            startActivity(new Intent(this, NativeLiveActivity.class));
+            return;
+        }
+        js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
+    }
+
     // ---------------------------------------------------------- lifecycle
     @Override
     protected void onResume() {
@@ -762,8 +784,16 @@ public class MainActivity extends Activity {
         pauseWebForPlayer = false;
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
+        String closeDebug = NativePlayerActivity.takeCloseDebug();
+        for (Object[] stopped : NativePlayerActivity.takeReports()) {
+            js("window.__tvNativePosition && window.__tvNativePosition(" + org.json.JSONObject.quote((String) stopped[0])
+                    + "," + ((Long) stopped[1]) / 1000.0 + "," + ((Long) stopped[2]) / 1000.0
+                    + "," + org.json.JSONObject.quote(closeDebug) + ")");
+        }
         js("window.__tvNativeClosed && window.__tvNativeClosed(" + NativePlayerActivity.takeZap() + ")");
         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
+        // The native Live TV screen handed over to the web one ("Full guide").
+        if (NativeLiveActivity.takeWantWeb()) js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
         if (errorPanel.getVisibility() != View.VISIBLE) webView.requestFocus(View.FOCUS_DOWN);
         // Give a foreground startup a fresh ready budget.
         if (!pageReady && errorPanel.getVisibility() != View.VISIBLE) armWatchdog();

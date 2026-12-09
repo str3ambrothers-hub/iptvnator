@@ -99,6 +99,52 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // Native Live TV (Fire TV app only)
+        CheckBox nativeLive = findViewById(R.id.native_live);
+        nativeLive.setChecked(prefs.nativeLive());
+        nativeLive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setNativeLive(isChecked);
+            }
+        });
+
+        CheckBox nativeLiveGrid = findViewById(R.id.native_live_grid);
+        nativeLiveGrid.setChecked(prefs.nativeLiveGrid());
+        nativeLiveGrid.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setNativeLiveGrid(isChecked);
+            }
+        });
+
+        CheckBox previewOk = findViewById(R.id.native_live_preview_ok);
+        previewOk.setChecked(prefs.livePreviewOnOk());
+        previewOk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLivePreviewOnOk(isChecked);
+            }
+        });
+
+        CheckBox hideCategories = findViewById(R.id.native_live_hide_categories);
+        hideCategories.setChecked(prefs.liveHideCategories());
+        hideCategories.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveHideCategories(isChecked);
+            }
+        });
+
+        CheckBox clock12 = findViewById(R.id.native_live_clock12);
+        clock12.setChecked(prefs.liveClock12());
+        clock12.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveClock12(isChecked);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());
