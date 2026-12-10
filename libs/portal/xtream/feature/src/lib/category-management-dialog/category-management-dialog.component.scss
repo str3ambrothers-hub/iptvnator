@@ -207,3 +207,10 @@
         background-color: var(--mat-sys-surface-container);
     }
 }
+
+.category-group-header__chevron {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+}

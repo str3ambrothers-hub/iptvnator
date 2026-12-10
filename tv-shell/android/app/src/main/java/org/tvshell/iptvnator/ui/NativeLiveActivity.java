@@ -631,11 +631,19 @@ public class NativeLiveActivity extends Activity {
         final List<LiveTv.CategoryGroup> groups = LiveTv.groupCategories(allCats);
         final java.util.Set<String> shownIds = new java.util.HashSet<String>();
         for (LiveTv.Category c : allCats) if (!hidden.contains(c.id)) shownIds.add(c.id);
+        // Every group starts closed (short list to move through); OK on a group opens or closes it.
+        final java.util.Set<String> open = new java.util.HashSet<String>();
         final List<Object> rows = new ArrayList<Object>();
-        for (LiveTv.CategoryGroup g : groups) {
-            rows.add(g);
-            rows.addAll(g.categories);
-        }
+        final Runnable rebuildRows = new Runnable() {
+            @Override public void run() {
+                rows.clear();
+                for (LiveTv.CategoryGroup g : groups) {
+                    rows.add(g);
+                    if (open.contains(g.label)) rows.addAll(g.categories);
+                }
+            }
+        };
+        rebuildRows.run();
         final Entry cur = activeEntry >= 0 && activeEntry < entries.size() ? entries.get(activeEntry) : null;
         final ListView listView = new ListView(this);
         listView.setBackgroundColor(BG);
@@ -656,7 +664,8 @@ public class NativeLiveActivity extends Activity {
                     int on = 0;
                     for (LiveTv.Category c : g.categories) if (shownIds.contains(c.id)) on++;
                     String mark = on == g.categories.size() ? "\u2611" : on == 0 ? "\u2610" : "\u25A3";
-                    t.setText(mark + "  " + g.label + "  (" + on + "/" + g.categories.size() + ")");
+                    String arrow = open.contains(g.label) ? "\u25BE" : "\u25B8";
+                    t.setText(arrow + "  " + mark + "  " + g.label + "  (" + on + "/" + g.categories.size() + ")");
                     t.setTypeface(Typeface.DEFAULT_BOLD);
                     t.setTextColor(ACCENT);
                     t.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -676,12 +685,8 @@ public class NativeLiveActivity extends Activity {
                 Object row = rows.get(position);
                 if (row instanceof LiveTv.CategoryGroup) {
                     LiveTv.CategoryGroup g = (LiveTv.CategoryGroup) row;
-                    boolean allOn = true;
-                    for (LiveTv.Category c : g.categories) if (!shownIds.contains(c.id)) allOn = false;
-                    for (LiveTv.Category c : g.categories) {
-                        if (allOn) shownIds.remove(c.id);
-                        else shownIds.add(c.id);
-                    }
+                    if (!open.remove(g.label)) open.add(g.label);
+                    rebuildRows.run();
                 } else {
                     LiveTv.Category c = (LiveTv.Category) row;
                     if (!shownIds.remove(c.id)) shownIds.add(c.id);
@@ -689,8 +694,25 @@ public class NativeLiveActivity extends Activity {
                 adapter.notifyDataSetChanged();
             }
         });
+        // OK held on a group ticks or unticks all of it without opening it.
+        listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+                Object row = rows.get(position);
+                if (!(row instanceof LiveTv.CategoryGroup)) return false;
+                LiveTv.CategoryGroup g = (LiveTv.CategoryGroup) row;
+                boolean allOn = true;
+                for (LiveTv.Category c : g.categories) if (!shownIds.contains(c.id)) allOn = false;
+                for (LiveTv.Category c : g.categories) {
+                    if (allOn) shownIds.remove(c.id);
+                    else shownIds.add(c.id);
+                }
+                adapter.notifyDataSetChanged();
+                return true;
+            }
+        });
         final AlertDialog dialog = new AlertDialog.Builder(this)
-            .setTitle("Filter categories: tick the ones to show")
+            .setTitle("Filter categories")
+            .setMessage("OK opens or closes a group. Hold OK on a group to tick or untick all of it.")
             .setView(listView)
             .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int which) {
