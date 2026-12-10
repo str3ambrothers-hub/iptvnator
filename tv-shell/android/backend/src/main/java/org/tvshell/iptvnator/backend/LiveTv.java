@@ -185,6 +185,30 @@ public final class LiveTv {
         return out;
     }
 
+    /** The channels that are not in a hidden category (an empty or null set hides nothing). */
+    public static List<Channel> withoutCategories(List<Channel> all, Set<String> hiddenCategoryIds) {
+        if (hiddenCategoryIds == null || hiddenCategoryIds.isEmpty()) return all;
+        List<Channel> out = new ArrayList<Channel>();
+        for (Channel c : all) if (!hiddenCategoryIds.contains(c.categoryId)) out.add(c);
+        return out;
+    }
+
+    /** The favorite channels, in the order of {@code all} (hidden categories do not matter: a favorite is a deliberate pick). */
+    public static List<Channel> favorites(List<Channel> all, Set<String> favoriteIds) {
+        List<Channel> out = new ArrayList<Channel>();
+        if (favoriteIds == null || favoriteIds.isEmpty()) return out;
+        for (Channel c : all) if (favoriteIds.contains(c.id)) out.add(c);
+        return out;
+    }
+
+    /** The categories that are not hidden, in order. */
+    public static List<Category> visibleCategories(List<Category> cats, Set<String> hiddenCategoryIds) {
+        if (hiddenCategoryIds == null || hiddenCategoryIds.isEmpty()) return cats;
+        List<Category> out = new ArrayList<Category>();
+        for (Category c : cats) if (!hiddenCategoryIds.contains(c.id)) out.add(c);
+        return out;
+    }
+
     /** Channels whose name contains every word of {@code query}, ignoring case. */
     public static List<Channel> search(List<Channel> all, String query) {
         String[] words = query == null ? new String[0] : query.toLowerCase(Locale.ROOT).trim().split("\\s+");

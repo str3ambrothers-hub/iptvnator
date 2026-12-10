@@ -115,6 +115,10 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 - Still shared: the Angular Live TV page itself (the Windows app and TV browsers use it; `tv.js` only changes behaviour with the Android bridge). Not removed from the bundle until the Android bundle can differ (needs the Windows split).
 - Lost on Android: anything only the web guide had (favorites, hidden categories, guide day picker, "recently viewed" channel record). NOT verified on a device; test: `tests/native-live-switch.mjs`.
 
+## Live TV favorites + hidden categories (branch `feat/native-live-favorites`, stacked on `feat/android-no-web-live`, 2026-12-10, owner's request)
+- Owner liked hiding categories in the web Live TV and wanted a "Favorites" category at the top to build their own guide. Native Live TV (`NativeLiveActivity`): "★ Favorites" entry above "All channels"; OK held (0.7 s) on a grid channel (`GuideGridView`, short press now opens on release) or a v1-list channel toggles the favorite (star drawn in the channel cell / before the name); OK held on a category hides it; "Choose categories…" row at the bottom opens a tick list (Save / Show all / Cancel). Hidden categories' channels also leave "All channels" and search; favorites ignore hidden categories. Stored in `Prefs` (`liveHidden:<server|user>`, `liveFavorites:<server|user>`) on this device only. Web-version choices are NOT carried over (the page's data cannot be read by the app).
+- Unit-tested: `LiveTv.withoutCategories/favorites/visibleCategories` (`LiveTvTest`). NOT verified on a device: the long OK press on a real Fire Stick remote (list long-click and the grid's repeat-event timing), the star position, the dialog.
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
 `guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `app-settings-link`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.

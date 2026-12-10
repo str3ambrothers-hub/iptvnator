@@ -69,7 +69,7 @@ public class NativeLiveActivity extends Activity {
     private static final int ACCENT = 0xFF7CC4FF;
     private static final int TEXT = 0xFFF5F5F7;
     private static final int DIM = 0xFF9AA7BD;
-    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_EPG = 4;
+    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_EPG = 4, KIND_FAV = 5, KIND_EDIT = 6;
     private static final long TEN_MINUTES_MS = 10 * 60 * 1000L;
     private static final int GUIDE_BATCH = 600;
     private static final long PREVIEW_DWELL_MS = 700;
@@ -95,6 +95,11 @@ public class NativeLiveActivity extends Activity {
     private List<String> servers = new ArrayList<String>();
     private final List<Entry> entries = new ArrayList<Entry>();
     private List<LiveTv.Channel> all = new ArrayList<LiveTv.Channel>();
+    /** Every category the server lists, the ones the owner hid, the favorite channels (saved per login). */
+    private List<LiveTv.Category> allCats = new ArrayList<LiveTv.Category>();
+    private java.util.Set<String> hidden = new java.util.HashSet<String>();
+    private java.util.Set<String> favs = new java.util.HashSet<String>();
+    private String acctKey = "";
     private List<LiveTv.Channel> shown = new ArrayList<LiveTv.Channel>();
     private final Map<String, LiveTv.NowNext> nowNext = new HashMap<String, LiveTv.NowNext>();
     private int activeEntry = 1;
@@ -207,6 +212,9 @@ public class NativeLiveActivity extends Activity {
             finish();
             return;
         }
+        acctKey = account.server + "|" + account.username;
+        hidden = prefs.liveHidden(acctKey);
+        favs = prefs.liveFavorites(acctKey);
         servers.add(account.server);
         for (String s : ServerPair.servers()) if (!servers.contains(s)) servers.add(s);
         logos = new LruCache<String, Bitmap>(8 * 1024) {
@@ -333,9 +341,18 @@ public class NativeLiveActivity extends Activity {
                 if (awaitingPick) return; // nothing is listed until OK on a category
                 Entry e = entries.get(position);
                 // Not again for the row that is already showing (re-laying out the list reports it as selected once more).
-                if ((e.kind == KIND_ALL || e.kind == KIND_CATEGORY) && !(position == activeEntry && searchText.isEmpty())) chooseEntry(position);
+                if ((e.kind == KIND_ALL || e.kind == KIND_CATEGORY || e.kind == KIND_FAV) && !(position == activeEntry && searchText.isEmpty())) chooseEntry(position);
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
+        });
+        // OK held on a category hides it (the "Choose categories" row brings it back).
+        categoryList.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+            @Override public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+                Entry e = entries.get(position);
+                if (e.kind != KIND_CATEGORY || e.category == null) return false;
+                hideCategory(e.category);
+                return true;
+            }
         });
         categoryList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
@@ -343,6 +360,8 @@ public class NativeLiveActivity extends Activity {
                 if (e.kind == KIND_SEARCH) askSearch();
                 else if (e.kind == KIND_EPG) {
                     toggleOnlyEpg();
+                } else if (e.kind == KIND_EDIT) {
+                    askCategories();
                 } else {
                     chooseEntry(position);
                     focusResults();
@@ -361,6 +380,12 @@ public class NativeLiveActivity extends Activity {
             channelList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
                 @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                     onOk(position);
+                }
+            });
+            channelList.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
+                @Override public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
+                    toggleFavorite(channelAt(position));
+                    return true;
                 }
             });
         }
@@ -524,12 +549,8 @@ public class NativeLiveActivity extends Activity {
     private void onLoaded(List<LiveTv.Category> cats, List<LiveTv.Channel> chans) {
         all = chans;
         allLoadedAt = System.currentTimeMillis();
-        entries.clear();
-        entries.add(new Entry(KIND_SEARCH, "Search…", null));
-        if (gridMode) entries.add(new Entry(KIND_EPG, "", null));
-        allIndex = entries.size();
-        entries.add(new Entry(KIND_ALL, "All channels", null));
-        for (LiveTv.Category c : cats) entries.add(new Entry(KIND_CATEGORY, c.name, c));
+        allCats = cats;
+        rebuildEntries();
         activeEntry = gridMode ? -1 : allIndex;
         categoryAdapter.notifyDataSetChanged();
         status.setVisibility(chans.isEmpty() ? View.VISIBLE : View.GONE);
@@ -556,12 +577,136 @@ public class NativeLiveActivity extends Activity {
         focusResults();
     }
 
+    /** Search, "Only with EPG", Favorites, All channels, the categories that are not hidden, and "Choose categories". */
+    private void rebuildEntries() {
+        entries.clear();
+        entries.add(new Entry(KIND_SEARCH, "Search…", null));
+        if (gridMode) entries.add(new Entry(KIND_EPG, "", null));
+        entries.add(new Entry(KIND_FAV, "\u2605 Favorites", null));
+        allIndex = entries.size();
+        entries.add(new Entry(KIND_ALL, "All channels", null));
+        for (LiveTv.Category c : LiveTv.visibleCategories(allCats, hidden)) entries.add(new Entry(KIND_CATEGORY, c.name, c));
+        entries.add(new Entry(KIND_EDIT, "Choose categories…", null));
+    }
+
+    /** All channels, without the ones in hidden categories. */
+    private List<LiveTv.Channel> visibleAll() {
+        return LiveTv.withoutCategories(all, hidden);
+    }
+
+    private boolean onFavoritesEntry() {
+        return activeEntry >= 0 && activeEntry < entries.size() && entries.get(activeEntry).kind == KIND_FAV;
+    }
+
+    private int indexOfEntry(int kind, String categoryId) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry e = entries.get(i);
+            if (e.kind != kind) continue;
+            if (kind != KIND_CATEGORY || (e.category != null && e.category.id.equals(categoryId))) return i;
+        }
+        return -1;
+    }
+
+    /** The list of entries changed (a category hidden or shown): keep the open one if it is still there. */
+    private void afterEntriesChanged(int kind, String categoryId) {
+        categoryAdapter.notifyDataSetChanged();
+        if (!searchText.isEmpty()) {
+            scope = LiveTv.search(visibleAll(), searchText);
+            applyScope();
+            return;
+        }
+        int index = kind < 0 ? -1 : indexOfEntry(kind, categoryId);
+        if (index >= 0) {
+            chooseEntry(index);
+            return;
+        }
+        activeEntry = -1;
+        if (gridMode) {
+            awaitingPick = true;
+            scope = new ArrayList<LiveTv.Channel>();
+            shown = scope;
+            showResults();
+        } else {
+            chooseEntry(allIndex);
+        }
+    }
+
+    private void hideCategory(LiveTv.Category category) {
+        Entry cur = activeEntry >= 0 && activeEntry < entries.size() ? entries.get(activeEntry) : null;
+        int kind = cur == null ? -1 : cur.kind;
+        String categoryId = cur == null || cur.category == null ? null : cur.category.id;
+        hidden.add(category.id);
+        prefs.setLiveHidden(acctKey, hidden);
+        rebuildEntries();
+        afterEntriesChanged(kind, categoryId);
+        toast("Hidden: " + category.name + ". Bring it back with \"Choose categories\".");
+    }
+
+    /** The list of every category with a tick for the ones that are shown. */
+    private void askCategories() {
+        if (allCats.isEmpty()) return;
+        final String[] names = new String[allCats.size()];
+        final boolean[] shownFlags = new boolean[allCats.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = allCats.get(i).name;
+            shownFlags[i] = !hidden.contains(allCats.get(i).id);
+        }
+        final Entry cur = activeEntry >= 0 && activeEntry < entries.size() ? entries.get(activeEntry) : null;
+        final DialogInterface.OnClickListener save = new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface dialog, int which) {
+                hidden.clear();
+                for (int i = 0; i < shownFlags.length; i++) if (!shownFlags[i]) hidden.add(allCats.get(i).id);
+                prefs.setLiveHidden(acctKey, hidden);
+                rebuildEntries();
+                afterEntriesChanged(cur == null ? -1 : cur.kind, cur == null || cur.category == null ? null : cur.category.id);
+            }
+        };
+        new AlertDialog.Builder(this)
+            .setTitle("Show these categories")
+            .setMultiChoiceItems(names, shownFlags, new DialogInterface.OnMultiChoiceClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which, boolean isChecked) {
+                    shownFlags[which] = isChecked;
+                }
+            })
+            .setPositiveButton("Save", save)
+            .setNeutralButton("Show all", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface dialog, int which) {
+                    java.util.Arrays.fill(shownFlags, true);
+                    save.onClick(dialog, which);
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    /** Adds the channel to the favorites or takes it out (OK held on a channel). */
+    private void toggleFavorite(LiveTv.Channel c) {
+        if (c == null) return;
+        boolean added = favs.add(c.id);
+        if (!added) favs.remove(c.id);
+        prefs.setLiveFavorites(acctKey, favs);
+        toast(added ? "Added to Favorites: " + c.name : "Removed from Favorites: " + c.name);
+        categoryAdapter.notifyDataSetChanged();
+        if (onFavoritesEntry() && !added) {
+            int keep = selectedIndex();
+            scope = LiveTv.favorites(all, favs);
+            applyScope();
+            if (!shown.isEmpty()) moveToIndex(Math.min(keep, shown.size() - 1));
+        } else if (gridMode) {
+            grid.invalidate();
+        } else {
+            channelAdapter.notifyDataSetChanged();
+        }
+    }
+
     private void chooseEntry(int position) {
         if (position < 0 || position >= entries.size()) return;
         Entry e = entries.get(position);
         activeEntry = position;
         searchText = "";
-        scope = e.kind == KIND_CATEGORY ? LiveTv.inCategory(all, e.category.id) : all;
+        if (e.kind == KIND_CATEGORY) scope = LiveTv.inCategory(all, e.category.id);
+        else if (e.kind == KIND_FAV) scope = LiveTv.favorites(all, favs);
+        else scope = visibleAll();
         applyScope();
     }
 
@@ -595,6 +740,7 @@ public class NativeLiveActivity extends Activity {
         if (shown.isEmpty()) {
             if (awaitingPick) status.setText("Select a category");
             else if (!searchText.isEmpty()) status.setText("No channel matches “" + searchText + "”.");
+            else if (onFavoritesEntry()) status.setText("No favorites yet.\n\nHold OK on a channel to add it here.");
             else if (gridMode && onlyEpg && !guideRead) status.setText("Loading the guide…");
             else if (gridMode && onlyEpg) status.setText("No channel has guide information here.");
             else status.setText("No channels here.");
@@ -714,7 +860,7 @@ public class NativeLiveActivity extends Activity {
                     String q = input.getText().toString().trim();
                     if (q.isEmpty()) return;
                     searchText = q;
-                    scope = LiveTv.search(all, q);
+                    scope = LiveTv.search(visibleAll(), q);
                     applyScope();
                     focusResults();
                     hideCategories();
@@ -905,8 +1051,8 @@ public class NativeLiveActivity extends Activity {
             }
             Entry e = entries.get(position);
             boolean active = position == activeEntry;
-            t.setText(e.kind == KIND_EPG ? "Only with EPG: " + (onlyEpg ? "on" : "off") : (position == 0 && !searchText.isEmpty() ? "Search…" : e.label));
-            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_EPG ? DIM : TEXT));
+            t.setText(e.kind == KIND_EPG ? "Only with EPG: " + (onlyEpg ? "on" : "off") : e.kind == KIND_FAV ? "\u2605 Favorites" + (favs.isEmpty() ? "" : " (" + favs.size() + ")") : (position == 0 && !searchText.isEmpty() ? "Search…" : e.label));
+            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_EPG || e.kind == KIND_EDIT ? DIM : TEXT));
             t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             return t;
         }
@@ -974,7 +1120,7 @@ public class NativeLiveActivity extends Activity {
             }
             LiveTv.Channel c = shown.get(position);
             row.number.setText(String.valueOf(c.number));
-            row.name.setText(c.name);
+            row.name.setText((favs.contains(c.id) ? "\u2605 " : "") + c.name);
             LiveTv.NowNext nn = nowNext.get(c.id);
             if (nn != null && nn.now != null) {
                 row.now.setText(nn.now.title);
@@ -997,6 +1143,8 @@ public class NativeLiveActivity extends Activity {
         @Override public Bitmap logo(LiveTv.Channel channel) { return gridLogo(channel.icon); }
         @Override public void onSelected(int row, LiveTv.Programme programme) { gridSelected(row, programme); }
         @Override public void onOpen(int row) { onOk(row); }
+        @Override public void onFavorite(int row) { toggleFavorite(channelAt(row)); }
+        @Override public boolean isFavorite(LiveTv.Channel channel) { return favs.contains(channel.id); }
         @Override public void onRowsShown(int first, int last) { loadRows(first, last); }
     };
 

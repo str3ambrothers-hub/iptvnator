@@ -27,6 +27,23 @@ public class LiveTvTest {
         assertEquals("null", 0, Integer.valueOf(LiveTv.parseCategories(null).size()));
     }
 
+    public void testHiddenCategoriesAndFavorites() {
+        List<LiveTv.Category> cats = LiveTv.parseCategories(CATEGORIES);
+        List<LiveTv.Channel> chans = LiveTv.parseChannels(STREAMS);
+        java.util.Set<String> hidden = new java.util.HashSet<String>(Arrays.asList("5"));
+        assertEquals("a hidden category leaves the category list", 1, Integer.valueOf(LiveTv.visibleCategories(cats, hidden).size()));
+        assertEquals("kept category", "7", LiveTv.visibleCategories(cats, hidden).get(0).id);
+        assertEquals("its channels leave 'All channels'", 1, Integer.valueOf(LiveTv.withoutCategories(chans, hidden).size()));
+        assertEquals("nothing hidden changes nothing", 3, Integer.valueOf(LiveTv.withoutCategories(chans, new java.util.HashSet<String>()).size()));
+        assertEquals("null hides nothing", 3, Integer.valueOf(LiveTv.withoutCategories(chans, null).size()));
+        java.util.Set<String> favs = new java.util.HashSet<String>(Arrays.asList("102", "101", "999"));
+        List<LiveTv.Channel> picked = LiveTv.favorites(chans, favs);
+        assertEquals("favorites that exist", 2, Integer.valueOf(picked.size()));
+        assertEquals("favorites keep the channel order", "101", picked.get(0).id);
+        assertEquals("no favorites", 0, Integer.valueOf(LiveTv.favorites(chans, null).size()));
+        assertEquals("favorites ignore hidden categories", 1, Integer.valueOf(LiveTv.favorites(chans, new java.util.HashSet<String>(Arrays.asList("101"))).size()));
+    }
+
     public void testChannelsParse() {
         List<LiveTv.Channel> list = LiveTv.parseChannels(STREAMS);
         assertEquals("nameless entries skipped", 3, Integer.valueOf(list.size()));

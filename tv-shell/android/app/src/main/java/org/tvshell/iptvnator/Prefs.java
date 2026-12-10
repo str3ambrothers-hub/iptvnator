@@ -77,6 +77,23 @@ public class Prefs {
         prefs.edit().putBoolean(KEY_DEBUG, value).apply();
     }
 
+    /** Live TV categories the owner hid / channels picked as favorites, per login ({@code account} = server|user). */
+    public java.util.Set<String> liveHidden(String account) {
+        return new java.util.HashSet<String>(prefs.getStringSet("liveHidden:" + account, new java.util.HashSet<String>()));
+    }
+
+    public void setLiveHidden(String account, java.util.Set<String> ids) {
+        prefs.edit().putStringSet("liveHidden:" + account, new java.util.HashSet<String>(ids)).apply();
+    }
+
+    public java.util.Set<String> liveFavorites(String account) {
+        return new java.util.HashSet<String>(prefs.getStringSet("liveFavorites:" + account, new java.util.HashSet<String>()));
+    }
+
+    public void setLiveFavorites(String account, java.util.Set<String> ids) {
+        prefs.edit().putStringSet("liveFavorites:" + account, new java.util.HashSet<String>(ids)).apply();
+    }
+
     /** The native Live TV screen shows the time grid (on) or the simple channel list (off). */
     public boolean nativeLiveGrid() {
         return prefs.getBoolean(KEY_NATIVE_LIVE_GRID, true);
