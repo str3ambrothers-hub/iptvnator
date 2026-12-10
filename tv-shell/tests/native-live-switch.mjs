@@ -1,4 +1,4 @@
-/** Fire TV app: picking Live TV in the menu asks the app for its native Live TV screen; liveWeb() is the way back to the page's own. */
+/** Fire TV and phone apps: the page's own Live TV is never opened; picking Live TV (or any route to it) asks the app for its native screen. */
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -41,18 +41,31 @@ await page.click('text=Live TV');
 await page.waitForTimeout(500);
 check(await asked(page), 'Live TV asks the app for the native screen');
 check(page.url().endsWith('/vod'), 'and the page does not open its own Live TV');
-await page.evaluate(() => window.__tvShell.liveWeb());
-await page.waitForURL('**/live');
-check(true, 'liveWeb() opens the page\'s own Live TV');
+check(!(await page.evaluate(() => typeof window.__tvShell.liveWeb === 'function')), 'there is no way back to the page\'s own Live TV');
 await page.evaluate(() => { window.__msgs.length = 0; });
-check(!(await asked(page)), 'liveWeb() itself does not ask the app again');
+await page.evaluate(() => { history.pushState({}, '', '/workspace/xtreams/abc-1/live'); });
+await page.waitForTimeout(600);
+check(await asked(page), 'any other route into the page\'s Live TV also asks the app for the native screen');
+check(page.url().endsWith('/vod'), 'and the page goes back to where it was');
 await page.close();
 
+// The old kill switch no longer brings the page's Live TV back.
 page = await run(() => { try { localStorage.setItem('native-live-tv', 'off'); } catch (e) { /* ignore */ } });
 await page.click('text=Live TV');
-await page.waitForURL('**/live');
-check(!(await asked(page)), 'with the switch off the page opens Live TV itself, no message');
+await page.waitForTimeout(500);
+check(await asked(page) && page.url().endsWith('/vod'), 'the old "native-live-tv = off" switch is gone');
 await page.close();
+
+// Not the Android app (no bridge): the page keeps its own Live TV.
+{
+    const plain = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await plain.goto(base + '/workspace/xtreams/abc-1/vod');
+    await plain.waitForTimeout(800);
+    await plain.click('text=Live TV');
+    await plain.waitForURL('**/live');
+    check(true, 'without the Android bridge (Windows app, TV browsers) the page opens its own Live TV');
+    await plain.close();
+}
 
 await browser.close(); srv.close();
 console.log(failures ? `FAILED (${failures})` : 'all passed');

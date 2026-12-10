@@ -60,25 +60,16 @@ import java.util.concurrent.Executors;
  *
  * <p>The login comes from the page (the web backend remembers it, see LiveTv.lastAccount), the guide from
  * the guide file the app already reads. OK opens the channel full screen in the built-in player; channel
- * up/down there comes back here and moves on. "Full guide" hands over to the web guide.
+ * up/down there comes back here and moves on.
  */
 public class NativeLiveActivity extends Activity {
-
-    /** Set when this screen hands over to the web Live TV; MainActivity reads it once when it is back in front. */
-    private static volatile boolean wantWeb;
-
-    static boolean takeWantWeb() {
-        boolean value = wantWeb;
-        wantWeb = false;
-        return value;
-    }
 
     private static final int BG = 0xFF0B1220;
     private static final int PANEL = 0xFF111B2E;
     private static final int ACCENT = 0xFF7CC4FF;
     private static final int TEXT = 0xFFF5F5F7;
     private static final int DIM = 0xFF9AA7BD;
-    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_WEB = 3, KIND_EPG = 4;
+    private static final int KIND_SEARCH = 0, KIND_ALL = 1, KIND_CATEGORY = 2, KIND_EPG = 4;
     private static final long TEN_MINUTES_MS = 10 * 60 * 1000L;
     private static final int GUIDE_BATCH = 600;
     private static final long PREVIEW_DWELL_MS = 700;
@@ -212,8 +203,7 @@ public class NativeLiveActivity extends Activity {
         clock = new ClockText(prefs.liveClock12());
         account = LiveTv.lastAccount();
         if (account == null) {
-            // Nothing has asked the provider yet (the page has not been used): the web screen does it.
-            wantWeb = true;
+            // Nothing has asked the provider yet (the page has not been used): nothing to show.
             finish();
             return;
         }
@@ -351,10 +341,7 @@ public class NativeLiveActivity extends Activity {
             @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 Entry e = entries.get(position);
                 if (e.kind == KIND_SEARCH) askSearch();
-                else if (e.kind == KIND_WEB) {
-                    wantWeb = true;
-                    finish();
-                } else if (e.kind == KIND_EPG) {
+                else if (e.kind == KIND_EPG) {
                     toggleOnlyEpg();
                 } else {
                     chooseEntry(position);
@@ -543,7 +530,6 @@ public class NativeLiveActivity extends Activity {
         allIndex = entries.size();
         entries.add(new Entry(KIND_ALL, "All channels", null));
         for (LiveTv.Category c : cats) entries.add(new Entry(KIND_CATEGORY, c.name, c));
-        entries.add(new Entry(KIND_WEB, "Full guide (web)", null));
         activeEntry = gridMode ? -1 : allIndex;
         categoryAdapter.notifyDataSetChanged();
         status.setVisibility(chans.isEmpty() ? View.VISIBLE : View.GONE);
@@ -920,7 +906,7 @@ public class NativeLiveActivity extends Activity {
             Entry e = entries.get(position);
             boolean active = position == activeEntry;
             t.setText(e.kind == KIND_EPG ? "Only with EPG: " + (onlyEpg ? "on" : "off") : (position == 0 && !searchText.isEmpty() ? "Search…" : e.label));
-            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_WEB || e.kind == KIND_EPG ? DIM : TEXT));
+            t.setTextColor(active ? ACCENT : (e.kind == KIND_SEARCH || e.kind == KIND_EPG ? DIM : TEXT));
             t.setTypeface(active ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
             return t;
         }

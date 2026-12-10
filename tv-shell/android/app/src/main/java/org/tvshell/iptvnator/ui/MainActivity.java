@@ -768,15 +768,15 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * Live TV was picked in the page: the native screen when it is switched on in Settings (Fire TV app) and the
-     * login is known, otherwise the page's own Live TV (the page opens it when told to).
+     * Live TV was picked in the page: the native screen (the page's own Live TV is not used in this app). When the app
+     * does not know the login yet (nothing has asked the provider since it started) it says so instead.
      */
     void openNativeLive() {
-        if (prefs.nativeLive() && org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
+        if (org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
             startActivity(new Intent(this, NativeLiveActivity.class));
             return;
         }
-        js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
+        toast("Signing in to the server, try Live TV again in a moment.");
     }
 
     // ---------------------------------------------------------- lifecycle
@@ -802,8 +802,6 @@ public class MainActivity extends Activity {
         }
         js("window.__tvNativeClosed && window.__tvNativeClosed(" + NativePlayerActivity.takeZap() + ")");
         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
-        // The native Live TV screen handed over to the web one ("Full guide").
-        if (NativeLiveActivity.takeWantWeb()) js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
         if (errorPanel.getVisibility() != View.VISIBLE) webView.requestFocus(View.FOCUS_DOWN);
         // Give a foreground startup a fresh ready budget.
         if (!pageReady && errorPanel.getVisibility() != View.VISIBLE) armWatchdog();

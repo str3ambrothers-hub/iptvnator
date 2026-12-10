@@ -2834,33 +2834,40 @@
         }, 1000);
     })();
 
-    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", on unless switched off): picking Live TV in the menu
-    // asks the app to open its own screen. The app answers by opening it, or (switch off, no login known yet, "Full guide")
-    // by calling liveWeb() below, which makes the click the page would have handled. Kill switch: localStorage['native-live-tv'] = 'off'.
+    // Native Live TV (Fire TV and phone apps): the page's own Live TV is not used there. Picking Live TV in the menu, or any
+    // route change that lands on it, asks the app for its native screen and the page stays where it was.
+    // (The Windows app and TV browsers have no native screen and keep the page's Live TV: this only runs with the Android bridge.)
     (function () {
-        if (!isAndroid || killSwitchOff('native-live-tv')) return;
+        if (!isAndroid) return;
         var LIVE = /\/xtreams\/[^/]+\/live\/?$/;
-        var bypass = false, lastLink = null;
         function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
+        function openNative() { try { post(JSON.stringify(['openNativeLive'])); } catch (err) { log('openNativeLive failed'); } }
         document.addEventListener('click', function (e) {
-            if (bypass) return;
             var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
             if (!a || !liveHref(a)) return;
-            lastLink = a;
             e.preventDefault();
             e.stopPropagation();
-            try { post(JSON.stringify(['openNativeLive'])); } catch (err) { bypass = true; try { a.click(); } finally { bypass = false; } }
+            openNative();
         }, true);
-        api.liveWeb = function () {
-            var a = lastLink && document.contains(lastLink) ? lastLink : null;
-            if (!a) {
-                var links = document.querySelectorAll('.app-rail a');
-                for (var i = 0; i < links.length; i++) if (liveHref(links[i])) { a = links[i]; break; }
-            }
-            if (!a) return;
-            bypass = true;
-            try { a.click(); } finally { bypass = false; }
-        };
+        // Any other way into the page's Live TV (a saved link, a "recently viewed" channel, history): back out and open the native one.
+        var guard = false;
+        function check() {
+            if (guard || !LIVE.test(location.pathname)) return;
+            guard = true;
+            openNative();
+            try { history.back(); } catch (err) { /* ignore */ }
+            setTimeout(function () { guard = false; }, 1500);
+        }
+        ['pushState', 'replaceState'].forEach(function (name) {
+            var orig = history[name];
+            history[name] = function () {
+                var r = orig.apply(this, arguments);
+                setTimeout(check, 0);
+                return r;
+            };
+        });
+        window.addEventListener('popstate', function () { setTimeout(check, 0); });
+        setTimeout(check, 1500);
     })();
 
     // "App settings" entry in the left menu (Fire TV app): the app's own settings screen (Native Live TV switch, page width,

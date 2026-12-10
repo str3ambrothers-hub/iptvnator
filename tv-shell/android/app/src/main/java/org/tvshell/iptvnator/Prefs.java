@@ -12,7 +12,6 @@ public class Prefs {
     public static final String KEY_EXTERNAL_PLAYER = "externalPlayerPackage";
     public static final String KEY_SERVER_PORT = "serverPort";
     public static final String KEY_DEBUG = "webDebug";
-    public static final String KEY_NATIVE_LIVE = "nativeLive";
     public static final String KEY_NATIVE_LIVE_GRID = "nativeLiveGrid";
     public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
     public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
@@ -76,15 +75,6 @@ public class Prefs {
 
     public void setWebDebug(boolean value) {
         prefs.edit().putBoolean(KEY_DEBUG, value).apply();
-    }
-
-    /** Native Live TV screen instead of the web one (Fire TV app; on unless switched off in Settings). */
-    public boolean nativeLive() {
-        return prefs.getBoolean(KEY_NATIVE_LIVE, true);
-    }
-
-    public void setNativeLive(boolean value) {
-        prefs.edit().putBoolean(KEY_NATIVE_LIVE, value).apply();
     }
 
     /** The native Live TV screen shows the time grid (on) or the simple channel list (off). */

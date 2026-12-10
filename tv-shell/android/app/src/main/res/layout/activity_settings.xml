@@ -79,11 +79,6 @@
             android:text="@string/setting_advanced" />
 
         <CheckBox
-            android:id="@+id/native_live"
-            style="@style/SettingsRadio"
-            android:text="@string/setting_native_live" />
-
-        <CheckBox
             android:id="@+id/native_live_grid"
             style="@style/SettingsRadio"
             android:text="@string/setting_native_live_grid" />
