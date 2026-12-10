@@ -125,6 +125,11 @@ Owner's request: compete with TiviMate, whose Live TV feels smoother than our we
 - SHARED code: this is the Angular app all shells use (the Windows shell and TV browsers also get the checkboxes). Not verified on a device; spec `pwa-hidden-categories.spec.ts` written but the Angular tests could not be run here (no node_modules); the CI build type-checks it.
 - Parental lock already exists upstream (PIN, per-category lock toggles in the same dialog, idle relock); it is a Settings option. Owner plans a parental control on top of it: check what it covers (Xtream categories; Stalker has its own dialog) before building anything new.
 
+## Category groups by country / language (branch `feat/category-groups`, stacked on `feat/native-live-favorites`, 2026-12-10, owner's request)
+- Many categories made hiding slow, and names start with a country / language ("USA", "Canada"). Rule (same in Java `LiveTv.categoryPrefix/groupCategories`, unit-tested, and TS `category-groups.ts`, spec written + logic checked with node): leading symbols ignored; prefix = a word (2-12 letters) followed by a separator `| : / - – — · • » > ] )` ("USA | News", "[EN] Kids", "Canada - Sports") or a short ALL-CAPS word (2-4 letters) followed by a space ("USA Sports"). A prefix shared by one category only is not a group. Groups appear in first-member order, then "Other".
+- Native Live TV "Filter categories": grouped list, OK on a group line ticks/unticks the whole group (☑/☐/▣ with n/total), OK on a category toggles it; "Tick all" keeps the window open. Web "Manage categories": group header rows with a tri-state checkbox (and a group lock toggle while the parental lock is on).
+- UNVERIFIED: the rule against the owner's real category names (the sandbox cannot reach the provider; names with other styles will land in "Other"). Not run on a device; Angular tests not run here.
+
 ## Kill switches (set in the browser's localStorage to `off`)
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
 `guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `native-live-tv`, `app-settings-link`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.

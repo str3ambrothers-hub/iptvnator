@@ -622,41 +622,96 @@ public class NativeLiveActivity extends Activity {
         }
     }
 
-    /** The list of every category with a tick for the ones that are shown. */
+    /**
+     * Every category with a tick for the ones that are shown, grouped by country / language prefix: OK on a group's line
+     * ticks or unticks the whole group, OK on a category does that one.
+     */
     private void askCategories() {
         if (allCats.isEmpty()) return;
-        final String[] names = new String[allCats.size()];
-        final boolean[] shownFlags = new boolean[allCats.size()];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = allCats.get(i).name;
-            shownFlags[i] = !hidden.contains(allCats.get(i).id);
+        final List<LiveTv.CategoryGroup> groups = LiveTv.groupCategories(allCats);
+        final java.util.Set<String> shownIds = new java.util.HashSet<String>();
+        for (LiveTv.Category c : allCats) if (!hidden.contains(c.id)) shownIds.add(c.id);
+        final List<Object> rows = new ArrayList<Object>();
+        for (LiveTv.CategoryGroup g : groups) {
+            rows.add(g);
+            rows.addAll(g.categories);
         }
         final Entry cur = activeEntry >= 0 && activeEntry < entries.size() ? entries.get(activeEntry) : null;
-        final DialogInterface.OnClickListener save = new DialogInterface.OnClickListener() {
-            @Override public void onClick(DialogInterface dialog, int which) {
-                hidden.clear();
-                for (int i = 0; i < shownFlags.length; i++) if (!shownFlags[i]) hidden.add(allCats.get(i).id);
-                prefs.setLiveHidden(acctKey, hidden);
-                rebuildEntries();
-                afterEntriesChanged(cur == null ? -1 : cur.kind, cur == null || cur.category == null ? null : cur.category.id);
+        final ListView listView = new ListView(this);
+        listView.setBackgroundColor(BG);
+        final BaseAdapter adapter = new BaseAdapter() {
+            @Override public int getCount() { return rows.size(); }
+            @Override public Object getItem(int position) { return rows.get(position); }
+            @Override public long getItemId(int position) { return position; }
+
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView t = convertView instanceof TextView ? (TextView) convertView : new TextView(NativeLiveActivity.this);
+                t.setTextSize(17);
+                t.setSingleLine(true);
+                t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                Object row = rows.get(position);
+                if (row instanceof LiveTv.CategoryGroup) {
+                    LiveTv.CategoryGroup g = (LiveTv.CategoryGroup) row;
+                    int on = 0;
+                    for (LiveTv.Category c : g.categories) if (shownIds.contains(c.id)) on++;
+                    String mark = on == g.categories.size() ? "\u2611" : on == 0 ? "\u2610" : "\u25A3";
+                    t.setText(mark + "  " + g.label + "  (" + on + "/" + g.categories.size() + ")");
+                    t.setTypeface(Typeface.DEFAULT_BOLD);
+                    t.setTextColor(ACCENT);
+                    t.setPadding(dp(12), dp(10), dp(12), dp(10));
+                } else {
+                    LiveTv.Category c = (LiveTv.Category) row;
+                    t.setText((shownIds.contains(c.id) ? "\u2611  " : "\u2610  ") + c.name);
+                    t.setTypeface(Typeface.DEFAULT);
+                    t.setTextColor(TEXT);
+                    t.setPadding(dp(36), dp(8), dp(12), dp(8));
+                }
+                return t;
             }
         };
-        new AlertDialog.Builder(this)
+        listView.setAdapter(adapter);
+        listView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                Object row = rows.get(position);
+                if (row instanceof LiveTv.CategoryGroup) {
+                    LiveTv.CategoryGroup g = (LiveTv.CategoryGroup) row;
+                    boolean allOn = true;
+                    for (LiveTv.Category c : g.categories) if (!shownIds.contains(c.id)) allOn = false;
+                    for (LiveTv.Category c : g.categories) {
+                        if (allOn) shownIds.remove(c.id);
+                        else shownIds.add(c.id);
+                    }
+                } else {
+                    LiveTv.Category c = (LiveTv.Category) row;
+                    if (!shownIds.remove(c.id)) shownIds.add(c.id);
+                }
+                adapter.notifyDataSetChanged();
+            }
+        });
+        final AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("Filter categories: tick the ones to show")
-            .setMultiChoiceItems(names, shownFlags, new DialogInterface.OnMultiChoiceClickListener() {
-                @Override public void onClick(DialogInterface dialog, int which, boolean isChecked) {
-                    shownFlags[which] = isChecked;
+            .setView(listView)
+            .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int which) {
+                    hidden.clear();
+                    for (LiveTv.Category c : allCats) if (!shownIds.contains(c.id)) hidden.add(c.id);
+                    prefs.setLiveHidden(acctKey, hidden);
+                    rebuildEntries();
+                    afterEntriesChanged(cur == null ? -1 : cur.kind, cur == null || cur.category == null ? null : cur.category.id);
                 }
             })
-            .setPositiveButton("Save", save)
-            .setNeutralButton("Tick all", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface dialog, int which) {
-                    java.util.Arrays.fill(shownFlags, true);
-                    save.onClick(dialog, which);
-                }
-            })
+            .setNeutralButton("Tick all", null)
             .setNegativeButton("Cancel", null)
-            .show();
+            .create();
+        dialog.show();
+        // "Tick all" keeps the window open.
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                for (LiveTv.Category c : allCats) shownIds.add(c.id);
+                adapter.notifyDataSetChanged();
+            }
+        });
     }
 
     /** Adds the channel to the favorites or takes it out (OK held on a channel). */

@@ -185,6 +185,69 @@ public final class LiveTv {
         return out;
     }
 
+    /** A group of categories that share a country / language prefix ("USA | News", "USA | Sports" -> USA). */
+    public static final class CategoryGroup {
+        public final String label;
+        public final List<Category> categories = new ArrayList<Category>();
+
+        CategoryGroup(String label) {
+            this.label = label;
+        }
+    }
+
+    private static final java.util.regex.Pattern PREFIX_DELIMITED =
+        java.util.regex.Pattern.compile("^\\p{L}{2,12}(?=\\s*[|:/\\-\u2013\u2014\u00b7\u2022\u00bb>\\])])");
+    private static final java.util.regex.Pattern PREFIX_CAPS = java.util.regex.Pattern.compile("^\\p{Lu}{2,4}(?=\\s)");
+
+    /**
+     * The country / language prefix of a category name, or "" when it has none. Leading symbols and brackets are ignored;
+     * the prefix is a word followed by a separator ("USA | News", "CA - Movies", "[EN] Kids") or a short ALL-CAPS word
+     * ("USA Sports"). The first word of an ordinary name ("Premier League") is not a prefix.
+     */
+    public static String categoryPrefix(String name) {
+        if (name == null) return "";
+        String s = name.replaceFirst("^[^\\p{L}\\p{N}]+", "").trim();
+        java.util.regex.Matcher m = PREFIX_DELIMITED.matcher(s);
+        if (m.find()) return m.group();
+        m = PREFIX_CAPS.matcher(s);
+        if (m.find()) return m.group();
+        return "";
+    }
+
+    /**
+     * The categories grouped by prefix, in the order the first member appears. A prefix shared by one category only is not
+     * a group; those go into the last group ("Other").
+     */
+    public static List<CategoryGroup> groupCategories(List<Category> cats) {
+        Map<String, List<Category>> byKey = new LinkedHashMap<String, List<Category>>();
+        Map<String, String> labels = new HashMap<String, String>();
+        for (Category c : cats) {
+            String prefix = categoryPrefix(c.name);
+            String key = prefix.toLowerCase(Locale.ROOT);
+            List<Category> list = byKey.get(key);
+            if (list == null) {
+                list = new ArrayList<Category>();
+                byKey.put(key, list);
+                labels.put(key, prefix.length() <= 4 ? prefix.toUpperCase(Locale.ROOT)
+                    : prefix.substring(0, 1).toUpperCase(Locale.ROOT) + prefix.substring(1).toLowerCase(Locale.ROOT));
+            }
+            list.add(c);
+        }
+        List<CategoryGroup> out = new ArrayList<CategoryGroup>();
+        CategoryGroup other = new CategoryGroup("Other");
+        for (Map.Entry<String, List<Category>> e : byKey.entrySet()) {
+            if (e.getKey().isEmpty() || e.getValue().size() < 2) {
+                other.categories.addAll(e.getValue());
+            } else {
+                CategoryGroup g = new CategoryGroup(labels.get(e.getKey()));
+                g.categories.addAll(e.getValue());
+                out.add(g);
+            }
+        }
+        if (!other.categories.isEmpty()) out.add(other);
+        return out;
+    }
+
     /** The channels that are not in a hidden category (an empty or null set hides nothing). */
     public static List<Channel> withoutCategories(List<Channel> all, Set<String> hiddenCategoryIds) {
         if (hiddenCategoryIds == null || hiddenCategoryIds.isEmpty()) return all;
