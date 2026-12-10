@@ -78,6 +78,11 @@ function searchIndexEnabled(doc: Document | null): boolean {
     }
 }
 import { PwaCollectionStorage } from './pwa-collection-storage';
+import {
+    isHidingEnabled,
+    readHiddenCategories,
+    writeHiddenCategories,
+} from './pwa-hidden-categories';
 import { PwaCollectionCatalog } from './pwa-collection-catalog';
 import type { XtreamCachedContentItem } from './pwa-cached-content';
 
@@ -448,25 +453,31 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
      */
     private withheldCategoryIds(
         playlistId: string,
-        type: CategoryType | StreamType
+        type: CategoryType | StreamType,
+        includeHidden = true
     ): ReadonlySet<string> {
-        if (!this.parentalLock.active()) {
-            return new Set();
-        }
-        if (this.parentalLock.withholdsEverything?.()) {
-            return ALL_CATEGORIES_WITHHELD;
-        }
         const dbType =
             type === 'vod' || type === 'movie'
                 ? 'movies'
                 : type === 'series'
                   ? 'series'
                   : 'live';
-        return new Set(
-            this.parentalLock
-                .lockedXtreamIds(playlistId, dbType)
-                .map((id) => String(id))
-        );
+        // Hidden categories (the owner's own choice) leave the lists and search; the lock adds its own on top.
+        const hidden = includeHidden
+            ? readHiddenCategories(this.document, playlistId, dbType)
+            : new Set<string>();
+        if (!this.parentalLock.active()) {
+            return hidden;
+        }
+        if (this.parentalLock.withholdsEverything?.()) {
+            return ALL_CATEGORIES_WITHHELD;
+        }
+        const locked = this.parentalLock
+            .lockedXtreamIds(playlistId, dbType)
+            .map((id) => String(id));
+        return hidden.size === 0
+            ? new Set(locked)
+            : new Set([...hidden, ...locked]);
     }
 
     private withoutLockedCategories(
@@ -486,9 +497,14 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
     private withoutLockedContent<T extends { category_id?: string | number }>(
         playlistId: string,
         type: StreamType,
-        items: T[]
+        items: T[],
+        includeHidden = true
     ): T[] {
-        const withheld = this.withheldCategoryIds(playlistId, type);
+        const withheld = this.withheldCategoryIds(
+            playlistId,
+            type,
+            includeHidden
+        );
         return withheld.size === 0
             ? items
             : items.filter(
@@ -498,8 +514,7 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
 
     /**
      * The raw category list in the SQLite wire shape, locked ones included:
-     * the lock editor's candidates. Hidden/shown is not tracked in the PWA,
-     * so every row reports `hidden: false`. Reads the session cache and
+     * the category editor's candidates, with the hidden ones marked. Reads the session cache and
      * falls back to the API with the stored credentials on a cold session.
      */
     async getAllCategories(
@@ -528,6 +543,7 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
         const locked = new Set(
             this.parentalLock.lockedXtreamIds(playlistId, type)
         );
+        const hidden = readHiddenCategories(this.document, playlistId, type);
         const rows: XtreamCategoryFromDb[] = [];
         for (const category of categories) {
             const xtreamId = Number(category.category_id);
@@ -540,11 +556,30 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
                 playlist_id: playlistId,
                 type,
                 xtream_id: xtreamId,
-                hidden: false,
+                hidden: hidden.has(String(xtreamId)),
                 locked: locked.has(xtreamId),
             });
         }
         return rows;
+    }
+
+    /** Whether the category editor can offer hide / show here (off with the `category-hide` kill switch). */
+    supportsCategoryVisibility(): boolean {
+        return isHidingEnabled(this.document);
+    }
+
+    /** Saves which categories are hidden (replaces the earlier choice for this playlist and type). */
+    async setHiddenCategories(
+        playlistId: string,
+        type: DbCategoryType,
+        hiddenXtreamIds: ReadonlyArray<number | string>
+    ): Promise<boolean> {
+        return writeHiddenCategories(
+            this.document,
+            playlistId,
+            type,
+            hiddenXtreamIds
+        );
     }
 
     async getCachedCategories(
@@ -1323,8 +1358,13 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
                               ? item.type
                               : 'movie');
                       return (
-                          this.withoutLockedContent(playlistId, kind, [item])
-                              .length > 0
+                          // Hidden is not locked: a favorite stays in Favorites.
+                          this.withoutLockedContent(
+                              playlistId,
+                              kind,
+                              [item],
+                              false
+                          ).length > 0
                       );
                   }
                 : undefined

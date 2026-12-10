@@ -71,7 +71,9 @@ export class CategoryManagementDialogComponent implements OnInit {
      * Hide/show is SQLite-backed and Electron-only; the PWA data source lists
      * its raw categories so the lock toggles still have candidates there.
      */
-    readonly supportsVisibility = this.runtime.supportsXtreamSqliteDataSource;
+    readonly supportsVisibility =
+        this.runtime.supportsXtreamSqliteDataSource ||
+        this.dataSource.supportsCategoryVisibility?.() === true;
     private readonly snackBar = inject(MatSnackBar);
     private readonly translate = inject(TranslateService);
     private readonly dialogRef = inject(
@@ -269,6 +271,21 @@ export class CategoryManagementDialogComponent implements OnInit {
         categories: CategoryWithSelection[]
     ): Promise<void> {
         if (!this.supportsVisibility) {
+            return;
+        }
+        // The PWA keeps the hidden ids itself (no SQLite there).
+        if (
+            !this.runtime.supportsXtreamSqliteDataSource &&
+            this.dataSource.setHiddenCategories
+        ) {
+            const saved = await this.dataSource.setHiddenCategories(
+                this.data.playlistId,
+                this.getDbType(),
+                categories.filter((c) => !c.selected).map((c) => c.xtream_id)
+            );
+            if (!saved) {
+                throw new Error('Saving category visibility failed.');
+            }
             return;
         }
         const toHide = categories.filter((c) => !c.selected).map((c) => c.id);
