@@ -345,15 +345,6 @@ public class NativeLiveActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> parent) { }
         });
-        // OK held on a category hides it (the "Choose categories" row brings it back).
-        categoryList.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
-            @Override public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
-                Entry e = entries.get(position);
-                if (e.kind != KIND_CATEGORY || e.category == null) return false;
-                hideCategory(e.category);
-                return true;
-            }
-        });
         categoryList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             @Override public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 Entry e = entries.get(position);
@@ -577,16 +568,16 @@ public class NativeLiveActivity extends Activity {
         focusResults();
     }
 
-    /** Search, "Only with EPG", Favorites, All channels, the categories that are not hidden, and "Choose categories". */
+    /** Search, "Filter categories", "Only with EPG", Favorites, All channels, then the categories that are not hidden. */
     private void rebuildEntries() {
         entries.clear();
         entries.add(new Entry(KIND_SEARCH, "Search…", null));
+        entries.add(new Entry(KIND_EDIT, "Filter categories…", null));
         if (gridMode) entries.add(new Entry(KIND_EPG, "", null));
         entries.add(new Entry(KIND_FAV, "\u2605 Favorites", null));
         allIndex = entries.size();
         entries.add(new Entry(KIND_ALL, "All channels", null));
         for (LiveTv.Category c : LiveTv.visibleCategories(allCats, hidden)) entries.add(new Entry(KIND_CATEGORY, c.name, c));
-        entries.add(new Entry(KIND_EDIT, "Choose categories…", null));
     }
 
     /** All channels, without the ones in hidden categories. */
@@ -631,17 +622,6 @@ public class NativeLiveActivity extends Activity {
         }
     }
 
-    private void hideCategory(LiveTv.Category category) {
-        Entry cur = activeEntry >= 0 && activeEntry < entries.size() ? entries.get(activeEntry) : null;
-        int kind = cur == null ? -1 : cur.kind;
-        String categoryId = cur == null || cur.category == null ? null : cur.category.id;
-        hidden.add(category.id);
-        prefs.setLiveHidden(acctKey, hidden);
-        rebuildEntries();
-        afterEntriesChanged(kind, categoryId);
-        toast("Hidden: " + category.name + ". Bring it back with \"Choose categories\".");
-    }
-
     /** The list of every category with a tick for the ones that are shown. */
     private void askCategories() {
         if (allCats.isEmpty()) return;
@@ -662,14 +642,14 @@ public class NativeLiveActivity extends Activity {
             }
         };
         new AlertDialog.Builder(this)
-            .setTitle("Show these categories")
+            .setTitle("Filter categories: tick the ones to show")
             .setMultiChoiceItems(names, shownFlags, new DialogInterface.OnMultiChoiceClickListener() {
                 @Override public void onClick(DialogInterface dialog, int which, boolean isChecked) {
                     shownFlags[which] = isChecked;
                 }
             })
             .setPositiveButton("Save", save)
-            .setNeutralButton("Show all", new DialogInterface.OnClickListener() {
+            .setNeutralButton("Tick all", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface dialog, int which) {
                     java.util.Arrays.fill(shownFlags, true);
                     save.onClick(dialog, which);
