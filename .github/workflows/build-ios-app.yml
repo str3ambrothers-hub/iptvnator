@@ -55,3 +55,8 @@ jobs:
       - name: Build for simulator
         working-directory: tv-shell/ios
         run: xcodebuild -project StreamBros.xcodeproj -scheme StreamBros -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      - name: Run the Swift tests on a simulator
+        working-directory: tv-shell/ios
+        run: |
+          DEVICE=$(xcrun simctl list devices available | grep -m1 -o 'iPhone [^(]*' | sed 's/ *$//')
+          xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO

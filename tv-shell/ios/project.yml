@@ -33,3 +33,20 @@ targets:
       properties:
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+  StreamBrosTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: StreamBros
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  StreamBros:
+    build:
+      targets:
+        StreamBros: all
+    test:
+      targets: [StreamBrosTests]
