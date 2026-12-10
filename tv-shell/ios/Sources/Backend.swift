@@ -145,8 +145,9 @@ final class Backend {
 
     /// {"action": ..., "payload": <the provider's JSON, verbatim>} without re-encoding a big catalogue.
     static func wrap(action: String?, body: Data) -> HttpResponse {
-        var text = String(decoding: body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = String(decoding: body, as: UTF8.self)
         if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let isJson = (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) != nil
         var out = Data("{\"action\":".utf8)
         out.append((try? JSONSerialization.data(withJSONObject: action ?? NSNull(), options: [.fragmentsAllowed])) ?? Data("null".utf8))
