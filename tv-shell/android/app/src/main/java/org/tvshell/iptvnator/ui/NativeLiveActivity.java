@@ -694,6 +694,10 @@ public class NativeLiveActivity extends Activity {
                 adapter.notifyDataSetChanged();
             }
         });
+        // The list gets a fixed height: left to itself it fills the whole window and pushes Save off the screen.
+        final android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        int listHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.5f);
+        box.addView(listView, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, listHeight));
         // OK held on a group ticks or unticks all of it without opening it.
         listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {
             @Override public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
@@ -713,7 +717,7 @@ public class NativeLiveActivity extends Activity {
         final AlertDialog dialog = new AlertDialog.Builder(this)
             .setTitle("Filter categories")
             .setMessage("OK opens or closes a group. Hold OK on a group to tick or untick all of it.")
-            .setView(listView)
+            .setView(box)
             .setPositiveButton("Save", new DialogInterface.OnClickListener() {
                 @Override public void onClick(DialogInterface d, int which) {
                     hidden.clear();
