@@ -386,6 +386,7 @@ public class MainActivity extends Activity {
         webView.loadUrl(url);
         webView.requestFocus(View.FOCUS_DOWN);
         armWatchdog();
+        UpdateFlow.startQuiet(this);
     }
 
     private void bindBridge() {

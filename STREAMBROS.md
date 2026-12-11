@@ -169,6 +169,12 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
 `guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `phone-cast`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
+## In-app update (branch feat/in-app-update, unmerged)
+- Settings > "App updates": "Check for updates" button, and a checkbox (on by default) to look when the app opens (at most every 12 h).
+- CI publishes a small note next to each fixed release: `latest-tv.json` on `tv-shell-latest`, `latest-cast.json` on `phone-cast-latest` (versionCode = commit minutes, versionName, apkUrl). The app compares it with its own versionCode (`UpdateFlow`, `backend/UpdateInfo`).
+- Only APK links under `https://github.com/str3ambrothers-hub/iptvnator/releases/download/` are accepted; https only. Download goes to cache/updates, package name is checked, then Android's installer opens via FileProvider (`${applicationId}.updates`). Needs REQUEST_INSTALL_PACKAGES; first time the client allows "install from this source".
+- Unverified on a device. The very first install of this feature still needs the old way (Downloader link); updates after that use the button.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

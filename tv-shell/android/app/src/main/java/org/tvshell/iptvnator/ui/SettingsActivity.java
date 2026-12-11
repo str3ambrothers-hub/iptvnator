@@ -144,6 +144,23 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // App updates
+        CheckBox updateCheck = findViewById(R.id.update_check);
+        updateCheck.setChecked(prefs.updateCheck());
+        updateCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setUpdateCheck(isChecked);
+            }
+        });
+        ((TextView) findViewById(R.id.update_status)).setText(UpdateFlow.installedText(this));
+        findViewById(R.id.update_now).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                UpdateFlow.start(SettingsActivity.this, true);
+            }
+        });
+
         // Remote debugging
         CheckBox debug = findViewById(R.id.web_debug);
         debug.setChecked(prefs.webDebug());

@@ -51,5 +51,8 @@
     <string name="reset_confirm">Erase</string>
     <string name="reset_done">Data erased</string>
     <string name="setting_diagnostics">Diagnostics</string>
+    <string name="setting_updates">App updates</string>
+    <string name="setting_update_check">Look for a newer version when the app opens</string>
+    <string name="update_button">Check for updates</string>
     <string name="diagnostics">WebView (Chrome engine): %1$s %2$s\nDevice: %3$s — Android %4$s\nEmbedded server port: %5$s\nScreen: %6$s</string>
 </resources>

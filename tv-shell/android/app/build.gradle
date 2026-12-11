@@ -31,11 +31,13 @@ android {
             dimension 'target'
             applicationId 'org.tvshell.iptvnator'
             manifestPlaceholders = [appLabel: '@string/app_name']
+            buildConfigField 'String', 'UPDATE_INFO_URL', '"https://github.com/str3ambrothers-hub/iptvnator/releases/download/tv-shell-latest/latest-tv.json"'
         }
         phone {
             dimension 'target'
             applicationId 'org.tvshell.iptvnator.phone'
             manifestPlaceholders = [appLabel: 'StreamBros Cast']
+            buildConfigField 'String', 'UPDATE_INFO_URL', '"https://github.com/str3ambrothers-hub/iptvnator/releases/download/phone-cast-latest/latest-cast.json"'
         }
     }
 

@@ -117,6 +117,26 @@
 
         <TextView
             style="@style/SettingsSection"
+            android:text="@string/setting_updates" />
+
+        <TextView
+            android:id="@+id/update_status"
+            style="@style/SettingsHint" />
+
+        <CheckBox
+            android:id="@+id/update_check"
+            style="@style/SettingsRadio"
+            android:text="@string/setting_update_check" />
+
+        <Button
+            android:id="@+id/update_now"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/update_button" />
+
+        <TextView
+            style="@style/SettingsSection"
             android:text="@string/setting_diagnostics" />
 
         <TextView

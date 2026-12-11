@@ -18,6 +18,8 @@ public class Prefs {
     public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
+    public static final String KEY_UPDATE_CHECK = "updateCheck";
+    public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -116,6 +118,23 @@ public class Prefs {
     /** Native Live TV: holding Back in the full-screen player goes to the channel watched before (off: Back always leaves). */
     public boolean liveLastChannel() {
         return prefs.getBoolean(KEY_LIVE_LAST_CHANNEL, true);
+    }
+
+    /** Look for a newer build when the app opens (on unless switched off in Settings). */
+    public boolean updateCheck() {
+        return prefs.getBoolean(KEY_UPDATE_CHECK, true);
+    }
+
+    public void setUpdateCheck(boolean value) {
+        prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply();
+    }
+
+    public long updateCheckedAt() {
+        return prefs.getLong(KEY_UPDATE_CHECKED_AT, 0);
+    }
+
+    public void setUpdateCheckedAt(long millis) {
+        prefs.edit().putLong(KEY_UPDATE_CHECKED_AT, millis).apply();
     }
 
     public void setLiveLastChannel(boolean value) {

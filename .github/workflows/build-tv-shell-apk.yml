@@ -60,6 +60,7 @@ jobs:
     outputs:
       apk_name: ${{ steps.apk.outputs.name }}
       apk_version: ${{ steps.apk.outputs.version }}
+      version_code: ${{ steps.apk.outputs.version_code }}
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -229,6 +230,7 @@ jobs:
           echo "APK $OUT: versionCode $TVSHELL_VERSION_CODE, signed with the $SIGNER key"
           echo "name=$OUT" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version_code=$TVSHELL_VERSION_CODE" >> "$GITHUB_OUTPUT"
 
       # The phone-only Cast app: its own flavour (src/phone: the casting code, its permissions and phone.js),
       # package org.tvshell.iptvnator.phone (installs next to the TV app). The TV APK above contains none of it.
@@ -324,12 +326,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           APK_NAME: ${{ needs.build.outputs.apk_name }}
           APK_VERSION: ${{ needs.build.outputs.apk_version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
         run: |
           set -euo pipefail
+          # The note the in-app "Update" reads: which build is newest and where to get it.
+          printf '{"versionCode":%s,"versionName":"%s","apkUrl":"https://github.com/%s/releases/download/tv-shell-latest/streambros-tv.apk"}\n' \
+            "$VERSION_CODE" "$APK_VERSION" "$GITHUB_REPOSITORY" > dist/latest-tv.json
           cp "dist/${APK_NAME}" dist/streambros-tv.apk
           cp "dist/${APK_NAME}" dist/iptvnator-tv.apk
           gh release delete tv-shell-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create tv-shell-latest dist/streambros-tv.apk dist/iptvnator-tv.apk \
+          gh release create tv-shell-latest dist/streambros-tv.apk dist/iptvnator-tv.apk dist/latest-tv.json \
             --target "$GITHUB_SHA" \
             --prerelease --latest=false \
             --title "Newest Android TV build (${APK_VERSION}, build ${GITHUB_RUN_NUMBER})" \
@@ -351,10 +357,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          APK_VERSION: ${{ needs.build.outputs.apk_version }}
+          VERSION_CODE: ${{ needs.build.outputs.version_code }}
         run: |
           set -euo pipefail
+          printf '{"versionCode":%s,"versionName":"%s","apkUrl":"https://github.com/%s/releases/download/phone-cast-latest/streambros-cast.apk"}\n' \
+            "$VERSION_CODE" "$APK_VERSION" "$GITHUB_REPOSITORY" > dist/latest-cast.json
           gh release delete phone-cast-latest --cleanup-tag --yes 2>/dev/null || true
-          gh release create phone-cast-latest dist/streambros-cast.apk \
+          gh release create phone-cast-latest dist/streambros-cast.apk dist/latest-cast.json \
             --target "$GITHUB_SHA" \
             --prerelease --latest=false \
             --title "Newest StreamBros Cast (Android phones, build ${GITHUB_RUN_NUMBER})" \
