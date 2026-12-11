@@ -56,6 +56,15 @@ await page.waitForTimeout(500);
 check(await asked(page) && page.url().endsWith('/vod'), 'the old "native-live-tv = off" switch is gone');
 await page.close();
 
+// The phone app (phone.js marks the page): touch + Cast need the page's own Live TV, so nothing is intercepted.
+{
+    const ph = await run(() => { document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('streambros-phone')); });
+    await ph.click('text=Live TV');
+    await ph.waitForURL('**/live');
+    check(!(await asked(ph)), 'phone app: Live TV opens the page\'s own Live TV, not the native screen');
+    await ph.close();
+}
+
 // Not the Android app (no bridge): the page keeps its own Live TV.
 {
     const plain = await browser.newPage({ viewport: { width: 1280, height: 720 } });
