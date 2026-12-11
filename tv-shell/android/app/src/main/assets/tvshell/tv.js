@@ -2834,17 +2834,20 @@
         }, 1000);
     })();
 
-    // Native Live TV (Fire TV and phone apps): the page's own Live TV is not used there. Picking Live TV in the menu, or any
+    // Native Live TV (Fire TV app only): the page's own Live TV is not used there. The phone app keeps the page's Live TV (touch + Cast);
+    // the native screen is built for a remote, not for touch. Picking Live TV in the menu, or any
     // route change that lands on it, asks the app for its native screen and the page stays where it was.
     // (The Windows app and TV browsers have no native screen and keep the page's Live TV: this only runs with the Android bridge.)
     (function () {
         if (!isAndroid) return;
+        // phone.js (loaded after this file) marks the page with this class, so it is looked up each time, not once.
+        function phoneApp() { return document.documentElement.classList.contains('streambros-phone'); }
         var LIVE = /\/xtreams\/[^/]+\/live\/?$/;
         function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
         function openNative() { try { post(JSON.stringify(['openNativeLive'])); } catch (err) { log('openNativeLive failed'); } }
         document.addEventListener('click', function (e) {
             var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
-            if (!a || !liveHref(a)) return;
+            if (!a || !liveHref(a) || phoneApp()) return;
             e.preventDefault();
             e.stopPropagation();
             openNative();
@@ -2852,7 +2855,7 @@
         // Any other way into the page's Live TV (a saved link, a "recently viewed" channel, history): back out and open the native one.
         var guard = false;
         function check() {
-            if (guard || !LIVE.test(location.pathname)) return;
+            if (guard || phoneApp() || !LIVE.test(location.pathname)) return;
             guard = true;
             openNative();
             try { history.back(); } catch (err) { /* ignore */ }
