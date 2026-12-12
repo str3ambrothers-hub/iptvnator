@@ -168,6 +168,7 @@ jobs:
           node "$SHELL_DIR/tests/fire-tv-settings-layer.mjs" || status=1
           node "$SHELL_DIR/tests/native-resume.mjs" || status=1
           node "$SHELL_DIR/tests/phone-cast.mjs" || status=1
+          node "$SHELL_DIR/tests/phone-categories.mjs" || status=1
           if [ "$status" != 0 ]; then
             echo "--- dev server log"
             cat "$LOG"

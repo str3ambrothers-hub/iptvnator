@@ -16,6 +16,46 @@
     document.documentElement.classList.add('tv-shell');
     document.documentElement.classList.add('streambros-phone');
 
+    // Categories: the panel of categories is a drawer on a phone, opened by an icon in the top bar. The icon now says what it is,
+    // and picking Live TV, Movies or Series in the bottom bar opens the drawer straight away (it closes again once a category is picked).
+    // Kill switch: localStorage 'tvshell.off.phone-categories' = '1'.
+    try {
+        if (localStorage.getItem('tvshell.off.phone-categories') !== '1') {
+            var cs = document.createElement('style');
+            cs.setAttribute('data-phone-categories', '');
+            cs.textContent = '@media (max-width:640px){' +
+                'html.streambros-phone .context-drawer-toggle{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:auto!important;min-width:48px!important;padding:0 14px 0 8px!important;border-radius:24px!important}' +
+                'html.streambros-phone .context-drawer-toggle::after{content:"Categories";font-size:14px;font-weight:500;margin-left:2px;white-space:nowrap}' +
+                '}';
+            (document.head || document.documentElement).appendChild(cs);
+
+            var SECTION = /\/xtreams\/[^/]+\/(live|vod|series)\/?$/;
+            document.addEventListener('click', function (e) {
+                var a = e.target && e.target.closest ? e.target.closest('a') : null;
+                if (!a || !a.closest('.app-rail')) return;
+                var path = (a.getAttribute('href') || '').split('?')[0];
+                if (!SECTION.test(path)) return;
+                // The page changes first (and closes the drawer when it has finished changing), then the drawer is opened.
+                // The drawer is shut by the page when a navigation ends, so it is opened only after the address
+                // has been the section's for a moment (a lazy-loaded section can take a while the first time).
+                var tries = 0, since = 0;
+                (function openWhenReady() {
+                    var toggle = document.querySelector('.context-drawer-toggle');
+                    if (SECTION.test(location.pathname) && toggle && toggle.offsetParent !== null) {
+                        if (!since) since = Date.now();
+                        if (Date.now() - since >= 450) {
+                            if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
+                            return;
+                        }
+                    } else {
+                        since = 0;
+                    }
+                    if (++tries < 40) setTimeout(openWhenReady, 150);
+                })();
+            }, true);
+        }
+    } catch (e) { /* ignore */ }
+
     // Phone layout. The guide's keyboard-hint bar is no use on a touch screen. Turned sideways, the screen is only
     // ~400 px tall, so the guide gets what the header, the info strip and the toolbar leave over: compact those.
     // Kill switch: localStorage 'tvshell.off.phone-layout' = '1'.
