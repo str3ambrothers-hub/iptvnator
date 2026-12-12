@@ -363,14 +363,13 @@ export class CategoryManagementDialogComponent implements OnInit {
     /** Ticks the whole group, or unticks it when every category in it is ticked. */
     toggleGroupSelection(items: readonly CategoryWithSelection[]): void {
         // A platform's genres follow the platform when the whole platforms group is ticked or unticked.
-        const withGenres = [
-            ...items,
-            ...items.flatMap((p) =>
-                this.isPlatform(p)
-                    ? this.categories().filter((g) => this.genreOf(g, p))
-                    : []
-            ),
-        ];
+        const withGenres: CategoryWithSelection[] = [...items];
+        for (const platform of items) {
+            if (!this.isPlatform(platform)) continue;
+            for (const genre of this.categories()) {
+                if (this.genreOf(genre, platform)) withGenres.push(genre);
+            }
+        }
         const ids = new Set(withGenres.map((c) => c.id));
         const select = this.groupSelectedCount(withGenres) !== withGenres.length;
         this.categories.update((cats) =>
