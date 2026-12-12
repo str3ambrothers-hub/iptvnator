@@ -129,6 +129,13 @@
             android:text="@string/setting_update_check" />
 
         <Button
+            android:id="@+id/licences"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/licence_button" />
+
+        <Button
             android:id="@+id/update_now"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

@@ -175,6 +175,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Only APK links under `https://github.com/str3ambrothers-hub/iptvnator/releases/download/` are accepted; https only. Download goes to cache/updates, package name is checked, then Android's installer opens via FileProvider (`${applicationId}.updates`). Needs REQUEST_INSTALL_PACKAGES; first time the client allows "install from this source".
 - Unverified on a device. The very first install of this feature still needs the old way (Downloader link); updates after that use the button.
 
+## Licence notice (branch feat/licences, unmerged)
+- IPTVnator is MIT (c) 2019-2026 4gray; MIT requires the notice to travel with the software. Web Settings > About has an "Open-source licences" card (full MIT text), Android Settings has an "Open-source licences" button (dialog, strings `licence_*`). Other libraries (Angular, Material, NgRx, AndroidX, Media3) are only named, not listed one by one: a full third-party list is still to do. Not legal advice.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

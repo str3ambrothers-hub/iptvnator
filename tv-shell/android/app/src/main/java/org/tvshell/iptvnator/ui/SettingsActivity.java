@@ -154,6 +154,16 @@ public class SettingsActivity extends Activity {
             }
         });
         ((TextView) findViewById(R.id.update_status)).setText(UpdateFlow.installedText(this));
+        findViewById(R.id.licences).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(R.string.licence_title)
+                        .setMessage(R.string.licence_text)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+            }
+        });
         findViewById(R.id.update_now).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

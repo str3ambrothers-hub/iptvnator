@@ -261,3 +261,24 @@ app-settings-about-section {
         grid-template-columns: 1fr;
     }
 }
+
+
+.licence-card {
+    padding: 16px;
+
+    h4 {
+        margin: 0 0 8px;
+    }
+
+    p {
+        margin: 0 0 8px;
+        font-size: 0.85rem;
+        line-height: 1.5;
+    }
+
+    summary {
+        cursor: pointer;
+        margin: 4px 0 8px;
+        font-weight: 500;
+    }
+}
