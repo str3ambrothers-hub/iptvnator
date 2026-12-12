@@ -768,6 +768,34 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, SettingsActivity.class));
     }
 
+    /** "Check for updates" in the page's Settings (Fire TV app). */
+    void checkForUpdate() {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing()) UpdateFlow.start(MainActivity.this, true);
+            }
+        });
+    }
+
+    /** The page's "look for a newer version when the app opens" switch. */
+    void setAutoUpdate(boolean on) {
+        prefs.setUpdateCheck(on);
+    }
+
+    /** The page's "Screen size" choice: only the sizes the page offers, then the page is loaded again at that width. */
+    void applyLayoutWidth(final int width) {
+        if (width != 640 && width != 800 && width != 960 && width != 1280 && width != 1600) return;
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || server == null || prefs.layoutWidth() == width) return;
+                prefs.setLayoutWidth(width);
+                load();
+            }
+        });
+    }
+
     /**
      * Live TV was picked in the page: the native screen (the page's own Live TV is not used in this app). When the app
      * does not know the login yet (nothing has asked the provider since it started) it says so instead.

@@ -55,6 +55,7 @@ import {
     SettingsRuntimeUpdateError,
 } from './settings-form.facade';
 import { SettingsAppearanceSectionComponent } from './settings-appearance-section.component';
+import { SettingsFireTvLayoutSectionComponent } from './settings-fire-tv-layout-section.component';
 import { SettingsGeneralSectionComponent } from './settings-general-section.component';
 import { SETTINGS_DEFAULT_SECTION, SettingsSection } from './settings.models';
 import {
@@ -114,6 +115,7 @@ import { SettingsSnackbarService } from './settings-snackbar.service';
         SettingsBackupSectionComponent,
         SettingsDashboardSectionComponent,
         SettingsEpgSectionComponent,
+        SettingsFireTvLayoutSectionComponent,
         SettingsGeneralSectionComponent,
         SettingsAppearanceSectionComponent,
         SettingsParentalLockSectionComponent,

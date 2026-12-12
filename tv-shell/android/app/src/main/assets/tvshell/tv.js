@@ -2873,51 +2873,48 @@
         setTimeout(check, 1500);
     })();
 
-    // "App settings" entry in the left menu (Fire TV app): the app's own settings screen (Native Live TV switch, page width,
-    // external player...) used to open only by holding Menu/Back, which many remotes and the emulator cannot do.
-    // The entry is a copy of the page's own Settings link, so it looks and focuses like its neighbours.
-    // Kill switch: localStorage['app-settings-link'] = 'off'.
+    // Fire TV app only: the page's Settings has a "Layout" page (screen, icon and category-list size) and an "App updates"
+    // card; this is the part that lives here. The phone app (phone.js marks the page later, so it is looked up on each call),
+    // the Windows app and TV browsers have neither. The old "App settings" entry in the left menu is gone: the app's own
+    // settings screen is still opened by holding Menu/Back (it keeps the advanced switches the clients do not need).
+    api.isFireTv = function () {
+        return isAndroid && !document.documentElement.classList.contains('streambros-phone');
+    };
     (function () {
-        if (!isAndroid || killSwitchOff('app-settings-link')) return;
-        var scheduled = false;
-        function ensure() {
-            scheduled = false;
-            var footer = document.querySelector('.app-rail .rail-footer');
-            if (!footer || footer.querySelector('[data-streambros-settings]')) return;
-            var links = footer.querySelectorAll('a.rail-shortcut');
-            var model = null;
-            for (var i = 0; i < links.length; i++) {
-                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
+        if (!isAndroid) return;
+        var ICON = 'streambros-icon-scale', CAT = 'streambros-cat-scale', AUTO = 'streambros-auto-update';
+        function read(key) { try { return parseFloat(localStorage.getItem(key)) || 1; } catch (e) { return 1; } }
+        function apply() {
+            if (!api.isFireTv()) return;
+            var icon = read(ICON), cat = read(CAT);
+            var el = document.getElementById('streambros-scale-style');
+            if (!el) {
+                el = document.createElement('style');
+                el.id = 'streambros-scale-style';
+                (document.head || document.documentElement).appendChild(el);
             }
-            if (!model) return;
-            var a = model.cloneNode(true);
-            a.setAttribute('data-streambros-settings', '1');
-            a.setAttribute('href', '#');
-            a.removeAttribute('routerLink');
-            a.removeAttribute('data-test-id');
-            a.setAttribute('aria-label', 'App settings');
-            a.classList.remove('is-active');
-            var icon = a.querySelector('mat-icon, .mat-icon');
-            if (icon) icon.textContent = 'tune';
-            var label = a.querySelector('.rail-label');
-            if (label) label.textContent = 'App settings';
-            a.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                try { post(JSON.stringify(['openSettings'])); } catch (err) { /* no bridge */ }
-            }, true);
-            footer.insertBefore(a, model);
+            var css = '';
+            // Icons: the side menu and the icon buttons everywhere (the box grows with the icon).
+            if (icon !== 1 && !killSwitchOff('icon-scale')) {
+                css += '.app-rail mat-icon,.app-rail .mat-icon,.mat-mdc-icon-button,.mat-mdc-mini-fab{zoom:' + icon + '}';
+            }
+            // Category lists of Movies/Series and the Manage categories window.
+            if (cat !== 1 && !killSwitchOff('category-scale')) {
+                css += '.category-item,app-workspace-context-category-view .nav-item{zoom:' + cat + '}';
+            }
+            el.textContent = css;
         }
-        function schedule() {
-            if (scheduled) return;
-            scheduled = true;
-            setTimeout(ensure, 250);
-        }
+        api.applyScales = apply;
         function start() {
-            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-            schedule();
+            apply();
+            // The page keeps its own choice of "look for a newer version"; the app is told at every start.
+            try {
+                var auto = localStorage.getItem(AUTO);
+                if (auto === 'off' || auto === 'on') post(JSON.stringify(['setAutoUpdate', auto === 'on']));
+            } catch (e) { /* no storage */ }
         }
-        if (document.body) start();
+        // After phone.js has marked the page (it runs before DOMContentLoaded), so the phone app is never scaled.
+        if (document.readyState === 'complete') setTimeout(start, 0);
         else document.addEventListener('DOMContentLoaded', start);
     })();
 

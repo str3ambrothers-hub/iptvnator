@@ -165,7 +165,7 @@ jobs:
           node "$SHELL_DIR/tests/tv-longlist.mjs" --shots "$SHOTS/longlist" || status=1
           node "$SHELL_DIR/tests/tv-desktop-player.mjs" || status=1
           node "$SHELL_DIR/tests/native-live-switch.mjs" || status=1
-          node "$SHELL_DIR/tests/app-settings-link.mjs" || status=1
+          node "$SHELL_DIR/tests/fire-tv-settings-layer.mjs" || status=1
           node "$SHELL_DIR/tests/native-resume.mjs" || status=1
           node "$SHELL_DIR/tests/phone-cast.mjs" || status=1
           if [ "$status" != 0 ]; then

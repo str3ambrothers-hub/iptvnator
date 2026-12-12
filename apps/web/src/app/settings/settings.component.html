@@ -80,6 +80,9 @@
                             (selectCoverSize)="form.selectCoverSize($event)"
                         />
                     }
+                    @case ('layout') {
+                        <app-settings-fire-tv-layout-section />
+                    }
                     @case ('playback') {
                         <app-settings-playback-section
                             [form]="settingsForm"

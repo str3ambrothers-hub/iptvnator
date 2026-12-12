@@ -42,11 +42,11 @@ public class SettingsActivity extends Activity {
         // Layout width
         RadioGroup widthGroup = findViewById(R.id.width_group);
         int width = prefs.layoutWidth();
-        ((RadioButton) findViewById(width == 960 ? R.id.width_960 : width == 1600 ? R.id.width_1600 : R.id.width_1280)).setChecked(true);
+        ((RadioButton) findViewById(width == 640 ? R.id.width_640 : width == 800 ? R.id.width_800 : width == 960 ? R.id.width_960 : width == 1600 ? R.id.width_1600 : R.id.width_1280)).setChecked(true);
         widthGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
-                prefs.setLayoutWidth(checkedId == R.id.width_960 ? 960 : checkedId == R.id.width_1600 ? 1600 : 1280);
+                prefs.setLayoutWidth(checkedId == R.id.width_640 ? 640 : checkedId == R.id.width_800 ? 800 : checkedId == R.id.width_960 ? 960 : checkedId == R.id.width_1600 ? 1600 : 1280);
             }
         });
 

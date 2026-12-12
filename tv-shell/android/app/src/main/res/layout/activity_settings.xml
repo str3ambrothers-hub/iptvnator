@@ -34,6 +34,16 @@
             android:orientation="horizontal">
 
             <RadioButton
+                android:id="@+id/width_640"
+                style="@style/SettingsRadio"
+                android:text="@string/width_640" />
+
+            <RadioButton
+                android:id="@+id/width_800"
+                style="@style/SettingsRadio"
+                android:text="@string/width_800" />
+
+            <RadioButton
                 android:id="@+id/width_960"
                 style="@style/SettingsRadio"
                 android:text="@string/width_960" />

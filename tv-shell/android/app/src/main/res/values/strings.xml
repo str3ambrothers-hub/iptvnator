@@ -32,6 +32,8 @@
     <string name="external_prompt_cancel">Cancel</string>
     <string name="setting_width">Interface size</string>
     <string name="setting_width_hint">Width of the web layout. Larger text means less content per screen.</string>
+    <string name="width_640">Huge (640)</string>
+    <string name="width_800">Extra large (800)</string>
     <string name="width_960">Large (960)</string>
     <string name="width_1280">Normal (1280)</string>
     <string name="width_1600">Dense (1600)</string>
