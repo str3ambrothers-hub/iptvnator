@@ -451,7 +451,8 @@ export class WorkspaceContextPanelComponent {
             const service = services.find((c) => idOf(c) === selectedServiceId);
             const genres = streamingGroups.genreCategories(
                 selectedId,
-                this.xtreamCategoryItemCounts()
+                this.xtreamCategoryItemCounts(),
+                this.section() === 'series' ? 'series' : 'vod'
             );
             return [
                 entry(STREAMING_BACK_ID, '‹ All platforms'),

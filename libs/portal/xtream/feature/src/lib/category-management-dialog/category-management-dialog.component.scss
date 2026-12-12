@@ -214,3 +214,13 @@
     height: 20px;
     font-size: 20px;
 }
+
+
+// A platform's genres sit under it, indented, and its chevron opens them.
+.category-item--genre {
+    padding-left: 56px;
+}
+
+.platform-chevron {
+    flex: none;
+}

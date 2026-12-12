@@ -388,6 +388,7 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
             playlistId,
             type === 'vod' ? 'movies' : 'series'
         );
+        streamingGroups.setHidden(type, hidden);
         const extra = streamingGroups
             .categories(type)
             .filter((category) => !hidden.has(category.category_id));
@@ -571,6 +572,20 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
                     type,
                     xtream_id: platformId,
                     hidden: hidden.has(String(platformId)),
+                    locked: false,
+                });
+            }
+            // Each platform's genres (the "› Action" entries inside it) can be hidden one by one.
+            for (const genre of streamingGroups.genreEntries(
+                type === 'movies' ? 'vod' : 'series'
+            )) {
+                rows.push({
+                    id: genre.id,
+                    name: genre.name,
+                    playlist_id: playlistId,
+                    type,
+                    xtream_id: genre.id,
+                    hidden: hidden.has(String(genre.id)),
                     locked: false,
                 });
             }

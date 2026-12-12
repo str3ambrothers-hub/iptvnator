@@ -21,6 +21,8 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
     STREAMING_CATEGORY_ID_BASE,
+    STREAMING_GENRE_ID_BASE,
+    STREAMING_GENRE_ID_STRIDE,
     XTREAM_DATA_SOURCE,
 } from '@iptvnator/portal/xtream/data-access';
 import {
@@ -123,7 +125,17 @@ export class CategoryManagementDialogComponent implements OnInit {
         }
         // Movies / Series: the same two parts as the browsing list: the streaming platforms, then the provider's own categories.
         const all = this.filteredCategories();
-        const platforms = all.filter((c) => this.isPlatform(c));
+        // A platform shows when it, or one of its genres, matches the search.
+        const shown = new Set(all.map((c) => c.id));
+        const platforms = this.categories().filter(
+            (c) =>
+                this.isPlatform(c) &&
+                (shown.has(c.id) ||
+                    this.categories().some(
+                        (g) =>
+                            this.genreOf(g, c) && shown.has(g.id)
+                    ))
+        );
         if (platforms.length === 0) {
             return [{ key: '', label: '', items: all }].filter(
                 (group) => group.items.length > 0
@@ -138,14 +150,70 @@ export class CategoryManagementDialogComponent implements OnInit {
             {
                 key: OTHER_GROUP,
                 label: 'Other categories',
-                items: all.filter((c) => !this.isPlatform(c)),
+                items: all.filter(
+                    (c) => !this.isPlatform(c) && !this.isGenre(c)
+                ),
             },
         ].filter((group) => group.items.length > 0);
     });
 
     /** A streaming platform entry (Netflix, ...): hidden or shown here, never locked (its titles follow the provider's categories). */
     isPlatform(category: { xtream_id: number }): boolean {
-        return category.xtream_id >= STREAMING_CATEGORY_ID_BASE;
+        return (
+            category.xtream_id >= STREAMING_CATEGORY_ID_BASE &&
+            category.xtream_id < STREAMING_GENRE_ID_BASE
+        );
+    }
+
+    /** A genre inside a platform ("Action" under Netflix): hidden or shown on its own. */
+    isGenre(category: { xtream_id: number }): boolean {
+        return category.xtream_id >= STREAMING_GENRE_ID_BASE;
+    }
+
+    private genreOf(
+        genre: { xtream_id: number },
+        platform: { xtream_id: number }
+    ): boolean {
+        return (
+            this.isGenre(genre) &&
+            STREAMING_CATEGORY_ID_BASE +
+                Math.floor(
+                    (genre.xtream_id - STREAMING_GENRE_ID_BASE) /
+                        STREAMING_GENRE_ID_STRIDE
+                ) ===
+                platform.xtream_id
+        );
+    }
+
+    /** The platform's genres that match the search (all of them without one). */
+    genresOf(platform: CategoryWithSelection): CategoryWithSelection[] {
+        const shown = new Set(this.filteredCategories().map((c) => c.id));
+        const term = this.searchTerm().trim();
+        const platformMatches = shown.has(platform.id);
+        return this.categories().filter(
+            (g) =>
+                this.genreOf(g, platform) &&
+                (!term || platformMatches || shown.has(g.id))
+        );
+    }
+
+    /** Platforms the owner opened to see their genres. */
+    readonly openPlatforms = signal<ReadonlySet<number>>(new Set());
+
+    isPlatformOpen(platform: CategoryWithSelection): boolean {
+        return (
+            this.searchTerm().trim() !== '' ||
+            this.openPlatforms().has(platform.xtream_id)
+        );
+    }
+
+    togglePlatformOpen(platform: CategoryWithSelection, event?: Event): void {
+        event?.stopPropagation();
+        this.openPlatforms.update((open) => {
+            const next = new Set(open);
+            if (!next.delete(platform.xtream_id)) next.add(platform.xtream_id);
+            return next;
+        });
     }
 
     /** Group header rows of the platforms part carry no lock toggle. */
@@ -294,8 +362,17 @@ export class CategoryManagementDialogComponent implements OnInit {
 
     /** Ticks the whole group, or unticks it when every category in it is ticked. */
     toggleGroupSelection(items: readonly CategoryWithSelection[]): void {
-        const ids = new Set(items.map((c) => c.id));
-        const select = this.groupSelectedCount(items) !== items.length;
+        // A platform's genres follow the platform when the whole platforms group is ticked or unticked.
+        const withGenres = [
+            ...items,
+            ...items.flatMap((p) =>
+                this.isPlatform(p)
+                    ? this.categories().filter((g) => this.genreOf(g, p))
+                    : []
+            ),
+        ];
+        const ids = new Set(withGenres.map((c) => c.id));
+        const select = this.groupSelectedCount(withGenres) !== withGenres.length;
         this.categories.update((cats) =>
             cats.map((c) => (ids.has(c.id) ? { ...c, selected: select } : c))
         );
