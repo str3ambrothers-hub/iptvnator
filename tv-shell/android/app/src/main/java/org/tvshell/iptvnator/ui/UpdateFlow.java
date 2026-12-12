@@ -36,7 +36,9 @@ import java.net.URL;
  */
 final class UpdateFlow {
     private static final String TRUSTED_PREFIX = "https://github.com/str3ambrothers-hub/iptvnator/releases/download/";
-    private static final long QUIET_INTERVAL_MS = 12L * 60 * 60 * 1000;
+    private static final long QUIET_INTERVAL_MS = 15L * 60 * 1000;
+    private static final long SNOOZE_MS = 6L * 60 * 60 * 1000;
+    private static final java.util.concurrent.atomic.AtomicBoolean CHECKING = new java.util.concurrent.atomic.AtomicBoolean(false);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private UpdateFlow() {}
@@ -56,7 +58,7 @@ final class UpdateFlow {
         return "Installed build: " + UpdateInfo.buildDate(code);
     }
 
-    /** On app start: at most every 12 hours, silent unless something newer exists. */
+    /** Whenever the app comes to the front: at most every 15 minutes, silent unless something newer exists. */
     static void startQuiet(Activity a) {
         Prefs prefs = new Prefs(a);
         if (!prefs.updateCheck()) return;
@@ -68,6 +70,7 @@ final class UpdateFlow {
 
     /** {@code verbose}: also say "you are up to date" and report problems (the Settings button). */
     static void start(final Activity a, final boolean verbose) {
+        if (CHECKING.getAndSet(true)) return;
         if (verbose) toast(a, "Checking for updates…");
         new Thread(new Runnable() {
             @Override
@@ -76,18 +79,27 @@ final class UpdateFlow {
                 try {
                     body = fetchText(BuildConfig.UPDATE_INFO_URL);
                 } catch (Exception e) {
+                    CHECKING.set(false);
+                    new Prefs(a).setUpdateCheckedAt(0); // could not look: try again next time
                     if (verbose) toast(a, "Could not reach the update server. Check the internet connection.");
                     return;
                 }
                 final UpdateInfo info = UpdateInfo.parse(body, TRUSTED_PREFIX);
                 if (info == null) {
+                    CHECKING.set(false);
                     if (verbose) toast(a, "The update information could not be read.");
                     return;
                 }
                 if (!info.isNewerThan(installedCode(a))) {
+                    CHECKING.set(false);
                     if (verbose) toast(a, "You already have the newest version.");
                     return;
                 }
+                Prefs p = new Prefs(a);
+                boolean snoozed = !verbose && p.updateSnoozedCode() == info.versionCode
+                        && System.currentTimeMillis() - p.updateSnoozedAt() < SNOOZE_MS;
+                CHECKING.set(false);
+                if (snoozed) return;
                 MAIN.post(new Runnable() {
                     @Override
                     public void run() {
@@ -108,7 +120,12 @@ final class UpdateFlow {
                         download(a, info);
                     }
                 })
-                .setNegativeButton("Later", null)
+                .setNegativeButton("Later", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int w) {
+                        new Prefs(a).snoozeUpdate(info.versionCode, System.currentTimeMillis());
+                    }
+                })
                 .show();
     }
 

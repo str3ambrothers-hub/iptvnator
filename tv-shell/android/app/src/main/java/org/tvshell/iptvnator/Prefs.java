@@ -20,6 +20,8 @@ public class Prefs {
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
     public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
+    public static final String KEY_UPDATE_SNOOZED_AT = "updateSnoozedAt";
+    public static final String KEY_UPDATE_SNOOZED_CODE = "updateSnoozedCode";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -127,6 +129,19 @@ public class Prefs {
 
     public void setUpdateCheck(boolean value) {
         prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply();
+    }
+
+    /** "Later" on the update question: that build is not offered again for a few hours (a newer one is). */
+    public void snoozeUpdate(long code, long millis) {
+        prefs.edit().putLong(KEY_UPDATE_SNOOZED_CODE, code).putLong(KEY_UPDATE_SNOOZED_AT, millis).apply();
+    }
+
+    public long updateSnoozedCode() {
+        return prefs.getLong(KEY_UPDATE_SNOOZED_CODE, 0);
+    }
+
+    public long updateSnoozedAt() {
+        return prefs.getLong(KEY_UPDATE_SNOOZED_AT, 0);
     }
 
     public long updateCheckedAt() {

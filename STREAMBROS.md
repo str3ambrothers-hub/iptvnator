@@ -173,6 +173,7 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Settings > "App updates": "Check for updates" button, and a checkbox (on by default) to look when the app opens (at most every 12 h).
 - CI publishes a small note next to each fixed release: `latest-tv.json` on `tv-shell-latest`, `latest-cast.json` on `phone-cast-latest` (versionCode = commit minutes, versionName, apkUrl). The app compares it with its own versionCode (`UpdateFlow`, `backend/UpdateInfo`).
 - Only APK links under `https://github.com/str3ambrothers-hub/iptvnator/releases/download/` are accepted; https only. Download goes to cache/updates, package name is checked, then Android's installer opens via FileProvider (`${applicationId}.updates`). Needs REQUEST_INSTALL_PACKAGES; first time the client allows "install from this source".
+- Automatic check (branch feat/update-auto-check): MainActivity is `singleTask` and a Fire TV keeps it in memory, so the check at start rarely ran. Now `UpdateFlow.startQuiet` also runs in `onResume`, throttle 15 min (reset after a failed look), "Later" snoozes that build 6 h (`Prefs.snoozeUpdate`). Devices installed before the update feature existed have no check at all.
 - Unverified on a device. The very first install of this feature still needs the old way (Downloader link); updates after that use the button.
 
 ## Licence notice (branch feat/licences, unmerged)

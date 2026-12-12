@@ -793,6 +793,8 @@ public class MainActivity extends Activity {
         webView.onResume();
         webView.resumeTimers();
         pauseWebForPlayer = false;
+        // The app stays in memory on a Fire TV (it is resumed, not started again), so a build published meanwhile is looked for here too.
+        UpdateFlow.startQuiet(this);
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
         String closeDebug = NativePlayerActivity.takeCloseDebug();
