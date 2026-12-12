@@ -70,7 +70,7 @@ jobs:
           echo "${GITHUB_SHA:0:7} ($(date -u +%Y-%m-%d\ %H:%M) UTC)" > stage/app/www/build.txt
           # The Windows app never uses a service worker (updates come with the installer).
           rm -f stage/app/www/ngsw-worker.js stage/app/www/ngsw.json stage/app/www/safety-worker.js stage/app/www/worker-basic.min.js
-          cp tv-shell/android/app/src/main/assets/tvshell/tv.js stage/app/tvshell/
+          cp tv-shell/desktop/web/tv.js stage/app/tvshell/
           # A copy of the weekly platform lists inside the app, so Netflix/Disney+/... grouping works on the
           # very first start, offline; the app then keeps its own newer weekly copy.
           mkdir -p stage/app/www/assets/streaming

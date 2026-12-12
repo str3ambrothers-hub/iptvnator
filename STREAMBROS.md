@@ -147,6 +147,10 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 `native-history`, `guide-keep-scans`, `guide-axis`, `desktop-player-setting`, `guide-scan-parallel`,
 `guide-keep-sparse`, `desktop-lan-setting`, `vlc-next-episode`, `live-refresh`, `guide-name-wrap`, `switcher-status-check`, `tv-browser-remote`, `phone-cast`, `debug-text` (on = show troubleshooting toasts), plus older ones listed in the `.changes` notes.
 
+## Windows has its own tv.js (branch win/own-tv-js, from master, unmerged)
+- Owner's request (2026-12-12): split Windows from `tv.js`. `tv-shell/desktop/web/tv.js` is now the Windows app's own copy (identical to master's Android `tv.js` at the split, so nothing changes for Windows today); `build-streambros-windows.yml` stages it from there instead of from `android/app/src/main/assets/tvshell/tv.js`. From now on Android tv.js changes (native Live TV guard, update, etc.) do not reach Windows, and Windows changes go in `desktop/web/tv.js`.
+- Still shared: the Angular app (web page), `backend` (ShellSite, Xtream passthrough) and `THIRD-PARTY-NOTICES.txt`/`APACHE-2.0.txt` (copied from the Android assets). A push to any `win/**` branch builds AND publishes the Windows installer by default. Windows tests that load `tv.js` (`native-resume.mjs`, `app-settings-link.mjs`, `tv-remote.mjs`) still read the Android copy: they test Android behaviour.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).
