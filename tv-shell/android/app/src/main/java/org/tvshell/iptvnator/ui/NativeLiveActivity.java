@@ -128,6 +128,8 @@ public class NativeLiveActivity extends Activity {
     private int categoriesWidth;
     /** The channel the corner picture is showing ("" when none). */
     private String previewId = "";
+    /** The channel the corner picture is showing now (it can be a different one from the highlighted row). */
+    private LiveTv.Channel previewChannel;
     private GuideGridView grid;
     /** The channels the picked entry offers (before "Only with EPG"); {@code shown} is what the screen lists. */
     private List<LiveTv.Channel> scope = new ArrayList<LiveTv.Channel>();
@@ -421,7 +423,7 @@ public class NativeLiveActivity extends Activity {
         right.addView(infoDesc);
         TextView hint = text(12, DIM, false);
         hint.setPadding(0, dp(12), 0, 0);
-        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Menu: search   •   Back: close" : "OK: full screen   •   Menu: search   •   Back: close");
+        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Play/Pause: picture full screen   •   Menu: search   •   Back: close" : "OK: full screen   •   Menu: search   •   Back: close");
         right.addView(hint);
         content.addView(right, new LinearLayout.LayoutParams(dp(380), ViewGroup.LayoutParams.MATCH_PARENT));
     }
@@ -463,7 +465,7 @@ public class NativeLiveActivity extends Activity {
         info.addView(infoNext);
         TextView hint = text(11, DIM, false);
         hint.setPadding(0, dp(4), 0, 0);
-        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Menu: search   •   Back: categories" : "OK: full screen   •   Menu: search   •   Back: categories");
+        hint.setText(previewOnOk ? "OK: picture   •   OK again: full screen   •   Play/Pause: picture full screen   •   Menu: search   •   Back: categories" : "OK: full screen   •   Menu: search   •   Back: categories");
         info.addView(hint);
         diagView = text(10, DIM, false);
         diagView.setMaxLines(3);
@@ -1038,6 +1040,7 @@ public class NativeLiveActivity extends Activity {
         int[] at = new int[2];
         slot.getLocationInWindow(at);
         previewId = c.id;
+        previewChannel = c;
         preview.start(streamFor(c), at[0], at[1], slot.getWidth(), slot.getHeight());
         if (gridMode && grid != null) gridSelected(selectedIndex(), grid.selectedProgramme());
     }
@@ -1051,6 +1054,28 @@ public class NativeLiveActivity extends Activity {
             return;
         }
         startPreviewFor(c);
+    }
+
+    /**
+     * Play/Pause on the remote: the corner picture goes full screen, whichever row is highlighted now,
+     * so browsing on and then deciding to watch what was in the picture needs no searching for it again.
+     * Does nothing when no picture is showing.
+     */
+    private boolean openPreviewFullScreen() {
+        LiveTv.Channel c = previewChannel;
+        if (c == null || previewId.isEmpty() || preview == null || !preview.isShowing()) return false;
+        int position = -1;
+        for (int i = 0; i < shown.size(); i++) {
+            if (c.id.equals(shown.get(i).id)) {
+                position = i;
+                break;
+            }
+        }
+        handler.removeCallbacks(previewRun);
+        preview.stop();
+        previewId = "";
+        playFullScreen(c, position);
+        return true;
     }
 
     private void openFullScreen(int position) {
@@ -1077,6 +1102,10 @@ public class NativeLiveActivity extends Activity {
     public boolean onKeyDown(int keyCode, KeyEvent event) {
         if (keyCode == KeyEvent.KEYCODE_MENU) {
             askSearch();
+            return true;
+        }
+        if ((keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE || keyCode == KeyEvent.KEYCODE_MEDIA_PLAY)
+                && event.getRepeatCount() == 0 && openPreviewFullScreen()) {
             return true;
         }
         if (keyCode == KeyEvent.KEYCODE_CHANNEL_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
