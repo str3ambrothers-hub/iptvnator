@@ -15,6 +15,7 @@ export * from './xtream-data-source.interface';
 export { ElectronXtreamDataSource } from './electron-xtream-data-source';
 export { PwaXtreamDataSource } from './pwa-xtream-data-source';
 export {
+    STREAMING_CATEGORY_ID_BASE,
     STREAMING_BACK_ID,
     STREAMING_OTHER_ID,
     streamingGroups,

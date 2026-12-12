@@ -382,7 +382,15 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
         if (type !== 'vod' && type !== 'series') return categories;
         if (!isStreamingGroupsEnabled(this.document)) return categories;
         await streamingGroups.load(() => fetchStreamingFile(this.document));
-        const extra = streamingGroups.categories(type);
+        // Platforms the owner hid in "Manage categories" leave the list (their titles stay under the provider's categories).
+        const hidden = readHiddenCategories(
+            this.document,
+            playlistId,
+            type === 'vod' ? 'movies' : 'series'
+        );
+        const extra = streamingGroups
+            .categories(type)
+            .filter((category) => !hidden.has(category.category_id));
         return extra.length ? [...extra, ...categories] : categories;
     }
 
@@ -545,6 +553,28 @@ export class PwaXtreamDataSource implements IXtreamDataSource {
         );
         const hidden = readHiddenCategories(this.document, playlistId, type);
         const rows: XtreamCategoryFromDb[] = [];
+        // Movies and Series also list the streaming platforms (Netflix, ...) the browsing list leads with:
+        // the editor offers the same entries so what it lists matches what the list shows.
+        if (
+            (type === 'movies' || type === 'series') &&
+            isStreamingGroupsEnabled(this.document)
+        ) {
+            await streamingGroups.load(() => fetchStreamingFile(this.document));
+            for (const platform of streamingGroups.categories(
+                type === 'movies' ? 'vod' : 'series'
+            )) {
+                const platformId = Number(platform.category_id);
+                rows.push({
+                    id: platformId,
+                    name: platform.category_name,
+                    playlist_id: playlistId,
+                    type,
+                    xtream_id: platformId,
+                    hidden: hidden.has(String(platformId)),
+                    locked: false,
+                });
+            }
+        }
         for (const category of categories) {
             const xtreamId = Number(category.category_id);
             if (!Number.isFinite(xtreamId)) {

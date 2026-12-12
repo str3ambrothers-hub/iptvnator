@@ -19,7 +19,10 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { XTREAM_DATA_SOURCE } from '@iptvnator/portal/xtream/data-access';
+import {
+    STREAMING_CATEGORY_ID_BASE,
+    XTREAM_DATA_SOURCE,
+} from '@iptvnator/portal/xtream/data-access';
 import {
     DatabaseService,
     ParentalLockService,
@@ -33,6 +36,9 @@ import {
     DialogFooterDirective,
     DialogShellComponent,
 } from '@iptvnator/ui/components';
+
+const PLATFORMS_GROUP = 'platforms';
+const OTHER_GROUP = 'other';
 
 export interface CategoryManagementDialogData {
     playlistId: string;
@@ -111,17 +117,41 @@ export class CategoryManagementDialogComponent implements OnInit {
      * Live TV only: the listed categories grouped by country / language prefix ("USA | News" -> USA). Movies and
      * Series are already sorted by platform, so they stay one plain list.
      */
-    readonly groups = computed(() =>
-        this.data.contentType === 'live'
-            ? groupByPrefix(this.filteredCategories(), (c) => c.name)
-            : [
-                  {
-                      key: '',
-                      label: '',
-                      items: this.filteredCategories(),
-                  },
-              ].filter((group) => group.items.length > 0)
-    );
+    readonly groups = computed(() => {
+        if (this.data.contentType === 'live') {
+            return groupByPrefix(this.filteredCategories(), (c) => c.name);
+        }
+        // Movies / Series: the same two parts as the browsing list: the streaming platforms, then the provider's own categories.
+        const all = this.filteredCategories();
+        const platforms = all.filter((c) => this.isPlatform(c));
+        if (platforms.length === 0) {
+            return [{ key: '', label: '', items: all }].filter(
+                (group) => group.items.length > 0
+            );
+        }
+        return [
+            {
+                key: PLATFORMS_GROUP,
+                label: 'Streaming platforms',
+                items: platforms,
+            },
+            {
+                key: OTHER_GROUP,
+                label: 'Other categories',
+                items: all.filter((c) => !this.isPlatform(c)),
+            },
+        ].filter((group) => group.items.length > 0);
+    });
+
+    /** A streaming platform entry (Netflix, ...): hidden or shown here, never locked (its titles follow the provider's categories). */
+    isPlatform(category: { xtream_id: number }): boolean {
+        return category.xtream_id >= STREAMING_CATEGORY_ID_BASE;
+    }
+
+    /** Group header rows of the platforms part carry no lock toggle. */
+    isPlatformGroup(key: string): boolean {
+        return key === PLATFORMS_GROUP;
+    }
 
     readonly selectedCount = computed(
         () => this.categories().filter((c) => c.selected).length
@@ -234,11 +264,12 @@ export class CategoryManagementDialogComponent implements OnInit {
     }
 
     /** Group lines the user opened (Live TV). Every group starts closed; a search opens the ones with matches. */
-    readonly openGroups = signal<ReadonlySet<string>>(new Set());
+    readonly openGroups = signal<ReadonlySet<string>>(
+        new Set(this.data.contentType === 'live' ? [] : [PLATFORMS_GROUP])
+    );
 
     isGroupOpen(key: string): boolean {
         return (
-            this.data.contentType !== 'live' ||
             (key === '' && this.groups().length === 1) ||
             this.searchTerm().trim() !== '' ||
             this.openGroups().has(key)
