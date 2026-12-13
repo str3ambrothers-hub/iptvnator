@@ -61,33 +61,49 @@ final class DualStream {
         context.startActivity(new Intent(context, DualPickActivity.class));
     }
 
-    // ---- Private sound: one screen's sound goes to headphones / a Bluetooth speaker, the other stays on the TV.
-    /** Screen whose sound goes to the headphones (0 left, 1 right), or -1 for the normal way (sound from the highlighted screen). */
-    private static int privateSide = -1;
+    // ---- Sound per screen: mute it, and/or send it to a Bluetooth speaker / headphones (the other stays on the TV).
+    private static final int[] outId = {-1, -1};
+    private static final boolean[] muted = new boolean[2];
 
-    static int privateSide() { return privateSide; }
+    /** Id of the audio device this screen plays through, or -1 for the TV. */
+    static int outId(int side) { return outId[side]; }
+    static void setOut(int side, int id) { outId[side] = id; }
+    static boolean muted(int side) { return muted[side]; }
+    static void setMuted(int side, boolean value) { muted[side] = value; }
 
-    /** Off -> left -> right -> off. */
-    static void cyclePrivateSide() { privateSide = privateSide >= 1 ? -1 : privateSide + 1; }
-
-    /** A connected Bluetooth, wired or USB headset or speaker, or null. */
-    static android.media.AudioDeviceInfo headphones(Context context) {
+    private static android.media.AudioDeviceInfo[] outputs(Context context) {
         android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (am == null) return null;
-        for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+        if (am == null) return new android.media.AudioDeviceInfo[0];
+        return am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS);
+    }
+
+    /** Connected Bluetooth, wired or USB headphones and speakers. */
+    static java.util.List<android.media.AudioDeviceInfo> externalOutputs(Context context) {
+        java.util.ArrayList<android.media.AudioDeviceInfo> list = new java.util.ArrayList<android.media.AudioDeviceInfo>();
+        for (android.media.AudioDeviceInfo d : outputs(context)) {
             int t = d.getType();
             if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
                     || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
-                    || (android.os.Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)) return d;
+                    || (android.os.Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)) list.add(d);
         }
+        return list;
+    }
+
+    /** The device with this id if it is still connected. */
+    static android.media.AudioDeviceInfo deviceById(Context context, int id) {
+        if (id < 0) return null;
+        for (android.media.AudioDeviceInfo d : outputs(context)) if (d.getId() == id) return d;
         return null;
     }
 
-    /** The TV's own output (HDMI or the built-in speaker), so the other screen is kept off the headphones. */
+    /** True when a screen is sent to a connected device other than the TV. */
+    static boolean anyPrivate(Context context) {
+        return deviceById(context, outId[0]) != null || deviceById(context, outId[1]) != null;
+    }
+
+    /** The TV's own output (HDMI or the built-in speaker), so a screen can be kept off the headphones. */
     static android.media.AudioDeviceInfo tvOutput(Context context) {
-        android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
-        if (am == null) return null;
-        for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+        for (android.media.AudioDeviceInfo d : outputs(context)) {
             int t = d.getType();
             if (t == android.media.AudioDeviceInfo.TYPE_HDMI || t == android.media.AudioDeviceInfo.TYPE_HDMI_ARC
                     || t == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return d;

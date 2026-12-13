@@ -2,8 +2,10 @@ package org.tvshell.iptvnator.ui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -52,6 +54,8 @@ public class DualStreamActivity extends Activity {
         final PlayerView view;
         final TextView label;
         final TextView note;
+        final View border;
+        final TextView soundButton;
         ExoPlayer player;
         int retries;
 
@@ -77,13 +81,38 @@ public class DualStreamActivity extends Activity {
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             label.setBackgroundColor(0xB3000000);
             label.setPadding(16, 8, 16, 8);
-            frame.addView(label, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+            FrameLayout.LayoutParams labelParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+            labelParams.rightMargin = 190;
+            frame.addView(label, labelParams);
             note = new TextView(DualStreamActivity.this);
             note.setTextColor(Color.WHITE);
             note.setTextSize(18);
             note.setGravity(Gravity.CENTER);
             note.setVisibility(View.GONE);
             frame.addView(note, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+            // A button on each screen for its sound (mouse or touch; with the remote, OK opens the same menu).
+            soundButton = new TextView(DualStreamActivity.this);
+            soundButton.setText("\u266A Sound");
+            soundButton.setTextColor(Color.WHITE);
+            soundButton.setTextSize(16);
+            soundButton.setBackgroundColor(0xCC2F6FED);
+            soundButton.setPadding(20, 8, 20, 8);
+            soundButton.setClickable(true);
+            soundButton.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    setActive(Side.this.index);
+                    showSoundMenu(Side.this.index);
+                }
+            });
+            frame.addView(soundButton, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END));
+            // The highlight is a frame around the screen (not a fill, which would colour the bars beside the picture).
+            border = new View(DualStreamActivity.this);
+            GradientDrawable edge = new GradientDrawable();
+            edge.setColor(Color.TRANSPARENT);
+            edge.setStroke(8, 0xFF2F6FED);
+            border.setBackground(edge);
+            border.setVisibility(View.GONE);
+            frame.addView(border, new FrameLayout.LayoutParams(-1, -1));
         }
 
         void open() {
@@ -197,37 +226,118 @@ public class DualStreamActivity extends Activity {
         sides[1].open();
     }
 
-    /** True when one screen's sound goes to headphones and the other stays on the TV. */
-    private boolean privateSound() {
-        return DualStream.privateSide() >= 0 && DualStream.headphones(this) != null;
-    }
-
+    /** Applies mute, output device and the highlight rule to both players. */
     private void applyAudio(Side s, ExoPlayer p) {
         if (p == null) return;
-        if (privateSound()) {
-            // Both play. The chosen screen goes to the headphones, the other is kept on the TV's own output.
-            // (Whether the Fire TV keeps the TV speakers alive while a Bluetooth device is connected is up to its system.)
-            p.setVolume(1f);
-            try {
-                p.setPreferredAudioDevice(s.index == DualStream.privateSide()
-                    ? DualStream.headphones(this) : DualStream.tvOutput(this));
-            } catch (RuntimeException ignored) {
-                // the device went away: normal routing
-            }
-        } else {
-            p.setVolume(s.index == active ? 1f : 0f);
+        boolean anyPrivate = DualStream.anyPrivate(this);
+        float volume;
+        if (DualStream.muted(s.index)) volume = 0f;
+        else if (anyPrivate) volume = 1f; // each person hears their own screen
+        else volume = s.index == active ? 1f : 0f; // one sound at a time: the highlighted screen
+        p.setVolume(volume);
+        try {
+            android.media.AudioDeviceInfo own = DualStream.deviceById(this, DualStream.outId(s.index));
+            // A screen with its own device plays there; with a device in use elsewhere, the others are kept on the TV.
+            p.setPreferredAudioDevice(own != null ? own : (anyPrivate ? DualStream.tvOutput(this) : null));
+        } catch (RuntimeException ignored) {
+            // the device went away: normal routing
         }
     }
 
-    /** The highlighted side has the sound; the other is muted (unless private sound is on). */
+    private void applyAllAudio() {
+        for (Side s : sides) if (s != null) applyAudio(s, s.player);
+        refreshLabels();
+    }
+
+    private void refreshLabels() {
+        boolean anyPrivate = DualStream.anyPrivate(this);
+        for (Side s : sides) {
+            if (s == null) continue;
+            boolean heard = !DualStream.muted(s.index) && (anyPrivate || s.index == active);
+            boolean own = DualStream.deviceById(this, DualStream.outId(s.index)) != null;
+            s.label.setText((DualStream.muted(s.index) ? "\uD83D\uDD07  " : own ? "\uD83C\uDFA7  " : heard ? "\u266A  " : "") + s.title);
+        }
+    }
+
+    /** The highlighted screen has the sound (unless a screen has its own device); the highlight is a frame. */
     private void setActive(int index) {
         active = index;
-        for (Side s : sides) {
-            boolean on = s.index == index;
-            s.frame.setBackgroundColor(on ? 0xFF2F6FED : Color.BLACK);
-            s.label.setText((on ? "♪  " : "") + s.title);
-            if (s.player != null) applyAudio(s, s.player);
+        for (Side s : sides) s.border.setVisibility(s.index == index ? View.VISIBLE : View.GONE);
+        applyAllAudio();
+    }
+
+    // ---- Menus: OK or Menu on the remote opens the menu of the highlighted screen.
+    private boolean leavingForSettings;
+
+    private void showMenu() {
+        final Side s = sides[active];
+        final boolean paused = s.player != null && !s.player.getPlayWhenReady();
+        final String[] items = {
+            paused ? "Play" : "Pause",
+            "Sound and Bluetooth\u2026",
+            "Replace this screen",
+            "Close dual screen"};
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(s.title.isEmpty() ? "This screen" : s.title)
+            .setItems(items, new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int which) {
+                    if (which == 0) {
+                        if (s.player != null) { if (paused) s.player.play(); else s.player.pause(); }
+                    } else if (which == 1) {
+                        showSoundMenu(s.index);
+                    } else if (which == 2) {
+                        Side keep = sides[1 - s.index];
+                        if (DualStream.begin(DualStreamActivity.this, keep.url, keep.title, s.index)) finish();
+                    } else {
+                        finish();
+                    }
+                }
+            })
+            .show();
+    }
+
+    private void showSoundMenu(final int side) {
+        final java.util.List<android.media.AudioDeviceInfo> devices = DualStream.externalOutputs(this);
+        final java.util.ArrayList<String> items = new java.util.ArrayList<String>();
+        boolean muted = DualStream.muted(side);
+        items.add(muted ? "Sound is OFF \u2013 turn it on" : "Sound is ON \u2013 turn it off");
+        boolean onTv = DualStream.deviceById(this, DualStream.outId(side)) == null;
+        items.add((onTv ? "\u2713 " : "") + "Play through the TV");
+        for (android.media.AudioDeviceInfo d : devices) {
+            items.add((d.getId() == DualStream.outId(side) ? "\u2713 " : "") + "Play through " + d.getProductName());
         }
+        items.add("Find a Bluetooth device\u2026");
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(sides[side].title.isEmpty() ? "Sound for this screen" : "Sound: " + sides[side].title)
+            .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
+                @Override public void onClick(DialogInterface d, int which) {
+                    if (which == 0) {
+                        DualStream.setMuted(side, !DualStream.muted(side));
+                    } else if (which == 1) {
+                        DualStream.setOut(side, -1);
+                    } else if (which <= devices.size() + 1) {
+                        DualStream.setOut(side, devices.get(which - 2).getId());
+                        DualStream.setMuted(side, false);
+                    } else {
+                        // Pairing is done in the Fire TV's own Bluetooth screen; the dual screen stays open behind it.
+                        leavingForSettings = true;
+                        android.widget.Toast.makeText(DualStreamActivity.this,
+                            "Pair the speaker or headphones, then come back and open Sound again.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+                        } catch (RuntimeException e) {
+                            leavingForSettings = false;
+                            android.widget.Toast.makeText(DualStreamActivity.this,
+                                "Open the Fire TV settings, Controllers & Bluetooth Devices, to pair a device.",
+                                android.widget.Toast.LENGTH_LONG).show();
+                        }
+                        return;
+                    }
+                    applyAllAudio();
+                }
+            })
+            .show();
     }
 
     @Override
@@ -247,6 +357,9 @@ public class DualStreamActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_MENU:
+                if (event.getRepeatCount() == 0) showMenu();
+                return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 if (event.getRepeatCount() == 0 && s.player != null) {
                     if (s.player.getPlayWhenReady()) s.player.pause(); else s.player.play();
@@ -268,13 +381,6 @@ public class DualStreamActivity extends Activity {
                     setActive(1);
                 } else if (!s.live && s.player != null) s.player.seekTo(Math.max(0, s.player.getCurrentPosition() - 30_000));
                 return true;
-            case KeyEvent.KEYCODE_MENU:
-                if (event.getRepeatCount() == 0) {
-                    // Replace the highlighted one; the other stays and is picked up again next to the new one.
-                    Side keep = sides[1 - active];
-                    if (DualStream.begin(this, keep.url, keep.title, active)) finish();
-                }
-                return true;
             default:
                 return super.dispatchKeyEvent(event);
         }
@@ -284,7 +390,14 @@ public class DualStreamActivity extends Activity {
     protected void onStop() {
         // Nothing keeps playing in the background: both connections are freed.
         super.onStop();
-        if (!isFinishing()) finish();
+        if (!isFinishing() && !leavingForSettings) finish();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        leavingForSettings = false;
+        applyAllAudio(); // a device paired or removed meanwhile
     }
 
     @Override

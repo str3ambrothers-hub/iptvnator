@@ -20,7 +20,6 @@ public class DualPickActivity extends Activity {
 
     private Button[] boxes = new Button[2];
     private Button start;
-    private Button sound;
     private Button layout;
     private LinearLayout row;
 
@@ -108,19 +107,6 @@ public class DualPickActivity extends Activity {
                 finish();
             }
         });
-        sound = button("", 22, 0xFF1B222B);
-        sound.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (DualStream.headphones(DualPickActivity.this) == null) {
-                    android.widget.Toast.makeText(DualPickActivity.this,
-                        "No headphones or Bluetooth speaker connected. Pair one in the Fire TV's own settings (Controllers & Bluetooth Devices), then try again.",
-                        android.widget.Toast.LENGTH_LONG).show();
-                    return;
-                }
-                DualStream.cyclePrivateSide();
-                refresh();
-            }
-        });
         layout = button("", 22, 0xFF1B222B);
         layout.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -144,7 +130,7 @@ public class DualPickActivity extends Activity {
         options.setOrientation(LinearLayout.HORIZONTAL);
         options.setGravity(Gravity.CENTER_HORIZONTAL);
         options.setPadding(0, (int) (12 * d), 0, 0);
-        Button[][] groups = {{start, clear, close}, {layout, sound}};
+        Button[][] groups = {{start, clear, close}, {layout}};
         for (int g = 0; g < groups.length; g++) {
             for (Button b : groups[g]) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, (int) (64 * d));
@@ -187,12 +173,6 @@ public class DualPickActivity extends Activity {
             // One line when stacked (the boxes are short); a block when side by side.
             boxes[i].setText(stacked ? names[i] + ":  " + detail : names[i] + "\n\n" + detail.replace(" \u2013 ", "\n").replace(" (OK", "\n(OK"));
         }
-        android.media.AudioDeviceInfo phones = DualStream.headphones(this);
-        int side = DualStream.privateSide();
-        String label = phones == null ? "Headphones: none connected"
-            : side < 0 ? "Sound: from the screen you highlight"
-            : "Headphones: " + DualStream.sideName(this, side) + " screen (" + phones.getProductName() + ")";
-        sound.setText(label);
         boolean full = DualStream.slotsFull();
         start.setEnabled(full);
         start.setAlpha(full ? 1f : 0.4f);
