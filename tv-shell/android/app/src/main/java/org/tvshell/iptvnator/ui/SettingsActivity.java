@@ -153,6 +153,14 @@ public class SettingsActivity extends Activity {
                 prefs.setUpdateCheck(isChecked);
             }
         });
+        CheckBox englishAudio = findViewById(R.id.english_audio);
+        englishAudio.setChecked(prefs.englishAudio());
+        englishAudio.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setEnglishAudio(isChecked);
+            }
+        });
         CheckBox dualStream = findViewById(R.id.dual_stream);
         dualStream.setChecked(prefs.dualStream());
         dualStream.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

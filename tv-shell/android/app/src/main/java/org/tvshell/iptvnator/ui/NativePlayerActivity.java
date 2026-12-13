@@ -412,6 +412,11 @@ public class NativePlayerActivity extends android.app.Activity {
         androidx.media3.exoplayer.LoadControl buffer = PlayerBuffer.loadControl(live);
         if (buffer != null) builder.setLoadControl(buffer);
         player = builder.build();
+        if (!live && new org.tvshell.iptvnator.Prefs(this).englishAudio()) {
+            // Movies and episodes: the English sound track when the file has one (others stay as they were).
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setPreferredAudioLanguage("en").build());
+        }
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {

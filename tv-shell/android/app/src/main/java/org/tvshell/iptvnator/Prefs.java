@@ -19,6 +19,7 @@ public class Prefs {
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
     public static final String KEY_DUAL_STREAM = "dualStream";
+    public static final String KEY_ENGLISH_AUDIO = "englishAudio";
     public static final String KEY_DUAL_STACKED = "dualStacked";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
     public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
@@ -131,6 +132,15 @@ public class Prefs {
 
     public void setDualStream(boolean value) {
         prefs.edit().putBoolean(KEY_DUAL_STREAM, value).apply();
+    }
+
+    /** Movies and episodes start with the English sound track when they have one (on unless switched off in Settings). */
+    public boolean englishAudio() {
+        return prefs.getBoolean(KEY_ENGLISH_AUDIO, true);
+    }
+
+    public void setEnglishAudio(boolean value) {
+        prefs.edit().putBoolean(KEY_ENGLISH_AUDIO, value).apply();
     }
 
     /** Dual screen layout: false = side by side, true = one above the other. */

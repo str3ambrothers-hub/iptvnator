@@ -200,6 +200,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Kill switch: native Settings checkbox (`Prefs.dualStream`, default on; also hides the entry's action and the player button).
 - Unverified: real Fire Stick decoding of two streams (low-end sticks may struggle), provider max-connections (second stream may be refused), pending request expires after 3 min. Replacing a side restarts the kept stream.
 
+## English audio default (branch feat/dual-stream, 2026-12-13, unmerged)
+- Owner: movies and series should default to the English audio. `NativePlayerActivity` and `DualStreamActivity` set `preferredAudioLanguage("en")` on non-live players (ExoPlayer matches "eng" too). Files with no English or untagged tracks keep their default track. Live untouched. Kill switch: native Settings checkbox (`Prefs.englishAudio`, default on). Unverified on real provider files (depends on how they tag languages). Applies to the phone app's player too (shared code) in the next phone build.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

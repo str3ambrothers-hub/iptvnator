@@ -100,6 +100,10 @@ public class DualStreamActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(DualStreamActivity.this).setDataSourceFactory(http))
                 .build();
             player = p;
+            if (!live && new org.tvshell.iptvnator.Prefs(DualStreamActivity.this).englishAudio()) {
+                p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
+                    .setPreferredAudioLanguage("en").build());
+            }
             p.addListener(new Player.Listener() {
                 @Override public void onIsPlayingChanged(boolean playing) {
                     if (playing) {

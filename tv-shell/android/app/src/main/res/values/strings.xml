@@ -56,6 +56,7 @@
     <string name="setting_updates">App updates</string>
     <string name="setting_update_check">Look for a newer version when the app opens</string>
     <string name="setting_dual_stream">Two streams on one screen (press Menu while watching)</string>
+    <string name="setting_english_audio">Movies and series: start with the English sound track when there is one</string>
     <string name="update_button">Check for updates</string>
     <string name="licence_button">Open-source licences</string>
     <string name="licence_title">Open-source licences</string>

@@ -139,6 +139,11 @@
             android:text="@string/setting_update_check" />
 
         <CheckBox
+            android:id="@+id/english_audio"
+            style="@style/SettingsRadio"
+            android:text="@string/setting_english_audio" />
+
+        <CheckBox
             android:id="@+id/dual_stream"
             style="@style/SettingsRadio"
             android:text="@string/setting_dual_stream" />
