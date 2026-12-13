@@ -18,6 +18,7 @@ public class Prefs {
     public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
+    public static final String KEY_DUAL_STREAM = "dualStream";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
     public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
     public static final String KEY_UPDATE_SNOOZED_AT = "updateSnoozedAt";
@@ -120,6 +121,15 @@ public class Prefs {
     /** Native Live TV: holding Back in the full-screen player goes to the channel watched before (off: Back always leaves). */
     public boolean liveLastChannel() {
         return prefs.getBoolean(KEY_LIVE_LAST_CHANNEL, true);
+    }
+
+    /** Two streams on one screen (Menu key in the full-screen player). On unless switched off in Settings. */
+    public boolean dualStream() {
+        return prefs.getBoolean(KEY_DUAL_STREAM, true);
+    }
+
+    public void setDualStream(boolean value) {
+        prefs.edit().putBoolean(KEY_DUAL_STREAM, value).apply();
     }
 
     /** Look for a newer build when the app opens (on unless switched off in Settings). */

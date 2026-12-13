@@ -153,6 +153,11 @@ public class NativePlayerActivity extends android.app.Activity {
             finish();
             return;
         }
+        // Dual streaming: the first stream was kept (Menu), and this is the second one picked: show both.
+        if (DualStream.complete(this, url, getIntent().getStringExtra(EXTRA_TITLE))) {
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         live = getIntent().getBooleanExtra(EXTRA_LIVE, false);
         pendingZap = 0;
@@ -574,6 +579,15 @@ public class NativePlayerActivity extends android.app.Activity {
                 || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
             if (navigation && wasFaded) {
                 nextButton.requestFocus();
+                return true;
+            }
+        }
+        if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0 && new org.tvshell.iptvnator.Prefs(this).dualStream()) {
+            // Keep this stream and go pick a second one; both then play side by side.
+            String current = getIntent().getStringExtra(EXTRA_URL);
+            if (current != null && DualStream.begin(this, current, getIntent().getStringExtra(EXTRA_TITLE), 1)) {
+                finish();
                 return true;
             }
         }

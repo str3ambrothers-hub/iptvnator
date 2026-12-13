@@ -191,6 +191,12 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Phone app only (all in `phone.js`, so the Fire TV and Windows apps are untouched): CSS labels the top-bar drawer icon `.context-drawer-toggle` "Categories" (<=640 px), and a click on a Live TV / Movies / Series link in `.app-rail` opens the drawer once the address has been the section's for 450 ms (the page shuts the drawer at every navigation end, so opening earlier would be undone). Kill switch `localStorage tvshell.off.phone-categories = 1`. Test: `tests/phone-categories.mjs` (stand-in page, not the real app).
 - Unverified on a real phone: the real header/drawer markup (selectors taken from the source), timing on a slow first load of a section, how the longer icon looks in the top bar.
 
+## Dual streaming (branch feat/dual-stream, 2026-12-13, unmerged)
+- Fire TV first (phone/Windows not done). Menu in the full-screen player keeps that stream (`DualStream.begin`), returns to the page; the NEXT full-screen play (`NativePlayerActivity.onCreate` -> `DualStream.complete`) opens `DualStreamActivity` with both side by side, equal size. Works for live, movies, series since all play through NativePlayerActivity.
+- Remote in dual: Left/Right = sound side, OK/Play-Pause = pause, FF/Rew +-15s, Up/Down +-30s (not live), Menu = replace highlighted side, Back = close. Closing/leaving the app frees both connections.
+- Kill switch: native Settings checkbox (`Prefs.dualStream`, default on).
+- Unverified: real Fire Stick decoding of two streams (low-end sticks may struggle), provider max-connections (second stream may be refused), pending request expires after 3 min. Replacing a side restarts the kept stream.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

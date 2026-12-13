@@ -153,6 +153,14 @@ public class SettingsActivity extends Activity {
                 prefs.setUpdateCheck(isChecked);
             }
         });
+        CheckBox dualStream = findViewById(R.id.dual_stream);
+        dualStream.setChecked(prefs.dualStream());
+        dualStream.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setDualStream(isChecked);
+            }
+        });
         ((TextView) findViewById(R.id.update_status)).setText(UpdateFlow.installedText(this));
         findViewById(R.id.licences).setOnClickListener(new View.OnClickListener() {
             @Override
