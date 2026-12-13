@@ -75,6 +75,7 @@ public class DualPickActivity extends Activity {
 
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setBaselineAligned(false); // otherwise the box with different text sits lower than its neighbour
         for (int i = 0; i < 2; i++) {
             final int side = i;
             boxes[i] = button("", 26, 0xFF1B222B);
