@@ -207,8 +207,26 @@ public class NativePlayerActivity extends android.app.Activity {
                     finish();
                 }
             });
+        // TV app only (the phone has the Cast button there): keep this stream and go pick a second one.
+        final android.widget.Button dual = new android.widget.Button(this);
+        dual.setText("Dual screen");
+        dual.setAllCaps(false);
+        dual.setTextColor(android.graphics.Color.WHITE);
+        dual.setTextSize(18);
+        dual.setBackground(backBg.getConstantState().newDrawable());
+        dual.setFocusable(true);
+        dual.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startDual(); }
+        });
+        android.widget.FrameLayout.LayoutParams dualParams = new android.widget.FrameLayout.LayoutParams(-2, -2,
+            android.view.Gravity.TOP | android.view.Gravity.END);
+        dualParams.setMargins(0, (int) (24 * density), (int) (24 * density), 0);
+        final boolean dualOffered = cast == null && new org.tvshell.iptvnator.Prefs(this).dualStream();
+        if (dualOffered) root.addView(dual, dualParams);
+        dual.setVisibility(View.GONE);
         view.setControllerVisibilityListener(new PlayerView.ControllerVisibilityListener() {
             @Override public void onVisibilityChanged(int visibility) {
+                dual.setVisibility(dualOffered && visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
                 back.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
                 if (cast != null) cast.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
             }
@@ -583,13 +601,9 @@ public class NativePlayerActivity extends android.app.Activity {
             }
         }
         if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN
-                && event.getRepeatCount() == 0 && new org.tvshell.iptvnator.Prefs(this).dualStream()) {
-            // Keep this stream and go pick a second one; both then play side by side.
-            String current = getIntent().getStringExtra(EXTRA_URL);
-            if (current != null && DualStream.begin(this, current, getIntent().getStringExtra(EXTRA_TITLE), 1)) {
-                finish();
-                return true;
-            }
+                && event.getRepeatCount() == 0 && new org.tvshell.iptvnator.Prefs(this).dualStream()
+                && startDual()) {
+            return true;
         }
         if (live && event.getKeyCode() == KeyEvent.KEYCODE_BACK && getIntent().getBooleanExtra(EXTRA_CAN_LAST, false)) {
             // Hold Back: the channel watched before. A short press still leaves, as it always did.
@@ -660,6 +674,14 @@ public class NativePlayerActivity extends android.app.Activity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** Keeps this stream as the first of two and returns to the page to pick the second. */
+    private boolean startDual() {
+        String current = getIntent().getStringExtra(EXTRA_URL);
+        if (current == null || !DualStream.begin(this, current, getIntent().getStringExtra(EXTRA_TITLE), 1)) return false;
+        finish();
+        return true;
     }
 
     /** Keep where a movie or episode stopped (a finished one counts as the whole length). */
