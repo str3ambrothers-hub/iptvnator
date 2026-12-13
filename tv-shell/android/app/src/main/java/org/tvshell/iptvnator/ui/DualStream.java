@@ -52,6 +52,49 @@ final class DualStream {
             Toast.LENGTH_LONG).show();
     }
 
+    /** The player's button: this stream becomes the LEFT screen and the two-box screen opens for the right one. */
+    static void useAsFirst(Context context, String url, String title) {
+        slotUrl[0] = url;
+        slotTitle[0] = title == null ? "" : title;
+        picking = -1;
+        keepUrl = null;
+        context.startActivity(new Intent(context, DualPickActivity.class));
+    }
+
+    // ---- Private sound: one screen's sound goes to headphones / a Bluetooth speaker, the other stays on the TV.
+    /** Screen whose sound goes to the headphones (0 left, 1 right), or -1 for the normal way (sound from the highlighted screen). */
+    private static int privateSide = -1;
+
+    static int privateSide() { return privateSide; }
+
+    /** Off -> left -> right -> off. */
+    static void cyclePrivateSide() { privateSide = privateSide >= 1 ? -1 : privateSide + 1; }
+
+    /** A connected Bluetooth, wired or USB headset or speaker, or null. */
+    static android.media.AudioDeviceInfo headphones(Context context) {
+        android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return null;
+        for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                    || t == android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET || t == android.media.AudioDeviceInfo.TYPE_USB_HEADSET
+                    || (android.os.Build.VERSION.SDK_INT >= 31 && t == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)) return d;
+        }
+        return null;
+    }
+
+    /** The TV's own output (HDMI or the built-in speaker), so the other screen is kept off the headphones. */
+    static android.media.AudioDeviceInfo tvOutput(Context context) {
+        android.media.AudioManager am = (android.media.AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return null;
+        for (android.media.AudioDeviceInfo d : am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == android.media.AudioDeviceInfo.TYPE_HDMI || t == android.media.AudioDeviceInfo.TYPE_HDMI_ARC
+                    || t == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return d;
+        }
+        return null;
+    }
+
     static void cancelPicking() {
         picking = -1;
     }

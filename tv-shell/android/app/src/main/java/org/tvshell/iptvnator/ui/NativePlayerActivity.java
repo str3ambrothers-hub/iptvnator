@@ -676,10 +676,11 @@ public class NativePlayerActivity extends android.app.Activity {
         return super.dispatchKeyEvent(event);
     }
 
-    /** Keeps this stream as the first of two and returns to the page to pick the second. */
+    /** This stream becomes the left screen of a dual screen, and the two-box screen opens for the right one. */
     private boolean startDual() {
         String current = getIntent().getStringExtra(EXTRA_URL);
-        if (current == null || !DualStream.begin(this, current, getIntent().getStringExtra(EXTRA_TITLE), 1)) return false;
+        if (current == null || current.isEmpty()) return false;
+        DualStream.useAsFirst(this, current, getIntent().getStringExtra(EXTRA_TITLE));
         finish();
         return true;
     }

@@ -20,6 +20,7 @@ public class DualPickActivity extends Activity {
 
     private Button[] boxes = new Button[2];
     private Button start;
+    private Button sound;
 
     private static StateListDrawable background(int idle) {
         StateListDrawable bg = new StateListDrawable();
@@ -104,6 +105,19 @@ public class DualPickActivity extends Activity {
                 finish();
             }
         });
+        sound = button("", 22, 0xFF1B222B);
+        sound.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (DualStream.headphones(DualPickActivity.this) == null) {
+                    android.widget.Toast.makeText(DualPickActivity.this,
+                        "No headphones or Bluetooth speaker connected. Pair one in the Fire TV's own settings (Controllers & Bluetooth Devices), then try again.",
+                        android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                DualStream.cyclePrivateSide();
+                refresh();
+            }
+        });
         Button clear = button("Clear both", 22, 0xFF1B222B);
         clear.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -115,7 +129,7 @@ public class DualPickActivity extends Activity {
         close.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
         });
-        for (Button b : new Button[] {start, clear, close}) {
+        for (Button b : new Button[] {start, sound, clear, close}) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, (int) (64 * d));
             lp.setMargins((int) (8 * d), 0, (int) (8 * d), 0);
             b.setPadding((int) (28 * d), 0, (int) (28 * d), 0);
@@ -124,7 +138,7 @@ public class DualPickActivity extends Activity {
         page.addView(actions, new LinearLayout.LayoutParams(-1, -2));
         setContentView(page);
         refresh();
-        boxes[0].requestFocus();
+        boxes[DualStream.slotUrl(0) != null && DualStream.slotUrl(1) == null ? 1 : 0].requestFocus();
     }
 
     private void refresh() {
@@ -135,6 +149,12 @@ public class DualPickActivity extends Activity {
             boxes[i].setText(names[i] + "\n\n" + (url == null ? "Empty\nPress OK to choose"
                 : (t == null || t.isEmpty() ? "Ready" : t) + "\n(OK to change)"));
         }
+        android.media.AudioDeviceInfo phones = DualStream.headphones(this);
+        int side = DualStream.privateSide();
+        String label = phones == null ? "Headphones: none connected"
+            : side < 0 ? "Sound: from the screen you highlight"
+            : "Headphones: " + (side == 0 ? "left" : "right") + " screen (" + phones.getProductName() + ")";
+        sound.setText(label);
         boolean full = DualStream.slotsFull();
         start.setEnabled(full);
         start.setAlpha(full ? 1f : 0.4f);

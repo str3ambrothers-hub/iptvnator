@@ -139,7 +139,7 @@ public class DualStreamActivity extends Activity {
             });
             view.setPlayer(p);
             p.setMediaItem(MediaItem.fromUri(Uri.parse(url)));
-            p.setVolume(index == active ? 1f : 0f);
+            applyAudio(this, p);
             p.setPlayWhenReady(true);
             p.prepare();
         }
@@ -191,14 +191,36 @@ public class DualStreamActivity extends Activity {
         sides[1].open();
     }
 
-    /** The highlighted side has the sound; the other is muted. */
+    /** True when one screen's sound goes to headphones and the other stays on the TV. */
+    private boolean privateSound() {
+        return DualStream.privateSide() >= 0 && DualStream.headphones(this) != null;
+    }
+
+    private void applyAudio(Side s, ExoPlayer p) {
+        if (p == null) return;
+        if (privateSound()) {
+            // Both play. The chosen screen goes to the headphones, the other is kept on the TV's own output.
+            // (Whether the Fire TV keeps the TV speakers alive while a Bluetooth device is connected is up to its system.)
+            p.setVolume(1f);
+            try {
+                p.setPreferredAudioDevice(s.index == DualStream.privateSide()
+                    ? DualStream.headphones(this) : DualStream.tvOutput(this));
+            } catch (RuntimeException ignored) {
+                // the device went away: normal routing
+            }
+        } else {
+            p.setVolume(s.index == active ? 1f : 0f);
+        }
+    }
+
+    /** The highlighted side has the sound; the other is muted (unless private sound is on). */
     private void setActive(int index) {
         active = index;
         for (Side s : sides) {
             boolean on = s.index == index;
             s.frame.setBackgroundColor(on ? 0xFF2F6FED : Color.BLACK);
             s.label.setText((on ? "♪  " : "") + s.title);
-            if (s.player != null) s.player.setVolume(on ? 1f : 0f);
+            if (s.player != null) applyAudio(s, s.player);
         }
     }
 
