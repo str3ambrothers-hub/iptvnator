@@ -194,7 +194,8 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 ## Dual streaming (branch feat/dual-stream, 2026-12-13, unmerged)
 - Fire TV first (phone/Windows not done). A "Dual screen" button (top right, shown with the controls, TV flavour only) or Menu in the full-screen player keeps that stream (`DualStream.begin`), returns to the page; the NEXT full-screen play (`NativePlayerActivity.onCreate` -> `DualStream.complete`) opens `DualStreamActivity` with both side by side, equal size. Works for live, movies, series since all play through NativePlayerActivity.
 - Remote in dual: Left/Right = sound side, OK/Play-Pause = pause, FF/Rew +-15s, Up/Down +-30s (not live), Menu = replace highlighted side, Back = close. Closing/leaving the app frees both connections.
-- Kill switch: native Settings checkbox (`Prefs.dualStream`, default on).
+- "Dual screen" entry in the left menu footer (tv.js, TV only, kill switch localStorage `dual-screen-entry`=off; test `tests/dual-screen-entry.mjs`) -> bridge `openDual` -> `DualPickActivity` (two big boxes, Start both, Clear both). Choosing a box sets `DualStream.startPicking(side)`; the next full-screen play (`DualStream.complete`) fills that box (held, NOT playing), returns to the boxes, and starts both automatically when full. Pick wait 10 min. Slots stay after closing so the pair can be reopened.
+- Kill switch: native Settings checkbox (`Prefs.dualStream`, default on; also hides the entry's action and the player button).
 - Unverified: real Fire Stick decoding of two streams (low-end sticks may struggle), provider max-connections (second stream may be refused), pending request expires after 3 min. Replacing a side restarts the kept stream.
 
 ## Open items waiting on the owner's testing

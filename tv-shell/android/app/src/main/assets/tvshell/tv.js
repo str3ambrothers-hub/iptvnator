@@ -2918,6 +2918,54 @@
         else document.addEventListener('DOMContentLoaded', start);
     })();
 
+    // "Dual screen" entry in the left menu (Fire TV app only): opens the native screen with two boxes (left, right).
+    // A copy of the page's own Settings link so it looks and focuses like its neighbours.
+    // Kill switch: localStorage['dual-screen-entry'] = 'off' (the native Settings also has a switch for the whole feature).
+    (function () {
+        if (!isAndroid || killSwitchOff('dual-screen-entry')) return;
+        var scheduled = false;
+        function ensure() {
+            scheduled = false;
+            if (document.documentElement.classList.contains('streambros-phone')) return;
+            var footer = document.querySelector('.app-rail .rail-footer');
+            if (!footer || footer.querySelector('[data-streambros-dual]')) return;
+            var links = footer.querySelectorAll('a.rail-shortcut');
+            var model = null;
+            for (var i = 0; i < links.length; i++) {
+                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
+            }
+            if (!model) return;
+            var a = model.cloneNode(true);
+            a.setAttribute('data-streambros-dual', '1');
+            a.setAttribute('href', '#');
+            a.removeAttribute('routerLink');
+            a.removeAttribute('data-test-id');
+            a.setAttribute('aria-label', 'Dual screen');
+            a.classList.remove('is-active');
+            var icon = a.querySelector('mat-icon, .mat-icon');
+            if (icon) icon.textContent = 'vertical_split';
+            var label = a.querySelector('.rail-label');
+            if (label) label.textContent = 'Dual screen';
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                try { post(JSON.stringify(['openDual'])); } catch (err) { /* no bridge */ }
+            }, true);
+            footer.insertBefore(a, model);
+        }
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            setTimeout(ensure, 250);
+        }
+        function start() {
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+            schedule();
+        }
+        if (document.body) start();
+        else document.addEventListener('DOMContentLoaded', start);
+    })();
+
     window.__tvShell = api;
     if (document.body) init();
     else document.addEventListener('DOMContentLoaded', init);

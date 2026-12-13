@@ -1,0 +1,142 @@
+package org.tvshell.iptvnator.ui;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The "Dual screen" entry in the left menu: two big boxes, left and right. Choosing a box sends you back to
+ * browse; whatever you play next fills that box instead of starting (see {@link DualStream}). When both are
+ * filled the two streams start side by side. Large type on purpose (older viewers).
+ */
+public class DualPickActivity extends Activity {
+
+    private Button[] boxes = new Button[2];
+    private Button start;
+
+    private static StateListDrawable background(int idle) {
+        StateListDrawable bg = new StateListDrawable();
+        int[][] lit = {{android.R.attr.state_focused}, {android.R.attr.state_hovered}, {android.R.attr.state_pressed}};
+        for (int[] state : lit) {
+            GradientDrawable on = new GradientDrawable();
+            on.setColor(0xFF2F6FED);
+            on.setStroke(6, Color.WHITE);
+            on.setCornerRadius(16);
+            bg.addState(state, on);
+        }
+        GradientDrawable off = new GradientDrawable();
+        off.setColor(idle);
+        off.setStroke(3, 0x66FFFFFF);
+        off.setCornerRadius(16);
+        bg.addState(new int[0], off);
+        return bg;
+    }
+
+    private Button button(String text, int size, int idle) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setText(text);
+        b.setTextColor(Color.WHITE);
+        b.setTextSize(size);
+        b.setBackground(background(idle));
+        b.setFocusable(true);
+        return b;
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        DualStream.cancelPicking(); // coming back here ends any half-done pick
+        float d = getResources().getDisplayMetrics().density;
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFF101418);
+        page.setPadding((int) (40 * d), (int) (28 * d), (int) (40 * d), (int) (28 * d));
+
+        TextView title = new TextView(this);
+        title.setText("Dual screen");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(32);
+        page.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView hint = new TextView(this);
+        hint.setText("Choose a screen, then find a channel, movie or episode and play it. Do the same for the other screen. When both are set they start together.");
+        hint.setTextColor(0xFFB8C0CC);
+        hint.setTextSize(18);
+        hint.setPadding(0, (int) (8 * d), 0, (int) (20 * d));
+        page.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < 2; i++) {
+            final int side = i;
+            boxes[i] = button("", 26, 0xFF1B222B);
+            boxes[i].setGravity(Gravity.CENTER);
+            boxes[i].setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    DualStream.startPicking(DualPickActivity.this, side);
+                    finish();
+                }
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, (int) (200 * d), 1f);
+            lp.setMargins((int) (8 * d), 0, (int) (8 * d), 0);
+            row.addView(boxes[i], lp);
+        }
+        page.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER_HORIZONTAL);
+        actions.setPadding(0, (int) (24 * d), 0, 0);
+        start = button("Start both", 22, 0xFF1F6B3A);
+        start.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (!DualStream.slotsFull()) return;
+                startActivity(DualStreamActivity.intent(DualPickActivity.this,
+                    new String[] {DualStream.slotUrl(0), DualStream.slotUrl(1)},
+                    new String[] {DualStream.slotTitle(0), DualStream.slotTitle(1)}, 0));
+                finish();
+            }
+        });
+        Button clear = button("Clear both", 22, 0xFF1B222B);
+        clear.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                DualStream.clearSlots();
+                refresh();
+            }
+        });
+        Button close = button("Close", 22, 0xFF1B222B);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        });
+        for (Button b : new Button[] {start, clear, close}) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, (int) (64 * d));
+            lp.setMargins((int) (8 * d), 0, (int) (8 * d), 0);
+            b.setPadding((int) (28 * d), 0, (int) (28 * d), 0);
+            actions.addView(b, lp);
+        }
+        page.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(page);
+        refresh();
+        boxes[0].requestFocus();
+    }
+
+    private void refresh() {
+        String[] names = {"Left screen", "Right screen"};
+        for (int i = 0; i < 2; i++) {
+            String url = DualStream.slotUrl(i);
+            String t = DualStream.slotTitle(i);
+            boxes[i].setText(names[i] + "\n\n" + (url == null ? "Empty\nPress OK to choose"
+                : (t == null || t.isEmpty() ? "Ready" : t) + "\n(OK to change)"));
+        }
+        boolean full = DualStream.slotsFull();
+        start.setEnabled(full);
+        start.setAlpha(full ? 1f : 0.4f);
+    }
+}

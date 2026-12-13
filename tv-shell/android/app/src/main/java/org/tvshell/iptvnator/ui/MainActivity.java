@@ -764,6 +764,21 @@ public class MainActivity extends Activity {
         if (imm != null) imm.hideSoftInputFromWindow(inputView.getWindowToken(), 0);
     }
 
+    /** "Dual screen" in the left menu (Fire TV): the two-box screen. */
+    void openDual() {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!prefs.dualStream()) {
+                    android.widget.Toast.makeText(MainActivity.this,
+                        "Dual screen is switched off in Settings", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                startActivity(new Intent(MainActivity.this, DualPickActivity.class));
+            }
+        });
+    }
+
     void openSettings() {
         startActivity(new Intent(this, SettingsActivity.class));
     }

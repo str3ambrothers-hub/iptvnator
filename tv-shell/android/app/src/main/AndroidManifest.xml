@@ -65,6 +65,12 @@
             android:theme="@style/Theme.TvShell" />
 
         <activity
+            android:name=".ui.DualPickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:theme="@style/Theme.TvShell" />
+
+        <activity
             android:name=".ui.DualStreamActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="false"

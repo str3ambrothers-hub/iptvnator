@@ -20,7 +20,40 @@ final class DualStream {
     private static int newSide;
     private static long since;
 
+    // ---- The two boxes of the "Dual screen" entry: left (0) and right (1).
+    private static final String[] slotUrl = new String[2];
+    private static final String[] slotTitle = new String[2];
+    /** Box being filled (the next full-screen play goes there instead of playing), or -1. */
+    private static int picking = -1;
+    private static long pickSince;
+    private static final long PICK_WAIT_MS = 10 * 60_000L;
+
     private DualStream() {
+    }
+
+    static String slotUrl(int side) { return slotUrl[side]; }
+    static String slotTitle(int side) { return slotTitle[side]; }
+    static boolean slotsFull() { return slotUrl[0] != null && slotUrl[1] != null; }
+    static boolean picking() { return picking >= 0 && SystemClock.uptimeMillis() - pickSince < PICK_WAIT_MS; }
+
+    static void clearSlots() {
+        slotUrl[0] = slotUrl[1] = null;
+        slotTitle[0] = slotTitle[1] = null;
+        picking = -1;
+    }
+
+    /** The next play fills this box (0 left, 1 right). */
+    static void startPicking(Context context, int side) {
+        picking = side == 0 ? 0 : 1;
+        pickSince = SystemClock.uptimeMillis();
+        keepUrl = null;
+        Toast.makeText(context.getApplicationContext(),
+            "Choose the " + (picking == 0 ? "left" : "right") + " screen: open a channel, movie or episode and play it.",
+            Toast.LENGTH_LONG).show();
+    }
+
+    static void cancelPicking() {
+        picking = -1;
     }
 
     /** Remembers the stream that stays; the next one picked goes to {@code newSide}. */
@@ -43,6 +76,20 @@ final class DualStream {
 
     /** If a request is open, shows both streams and returns true (the caller then just finishes). */
     static boolean complete(Context context, String pickedUrl, String pickedTitle) {
+        if (picking()) {
+            // A box of the Dual screen is being filled: keep the pick, show the boxes (or start when both are set).
+            slotUrl[picking] = pickedUrl;
+            slotTitle[picking] = pickedTitle == null ? "" : pickedTitle;
+            picking = -1;
+            if (slotsFull()) {
+                context.startActivity(DualStreamActivity.intent(context,
+                    new String[] {slotUrl[0], slotUrl[1]}, new String[] {slotTitle[0], slotTitle[1]}, 0));
+            } else {
+                context.startActivity(new Intent(context, DualPickActivity.class));
+            }
+            return true;
+        }
+        picking = -1;
         if (!waiting()) {
             keepUrl = null;
             return false;

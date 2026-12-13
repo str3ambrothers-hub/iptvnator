@@ -87,6 +87,9 @@ final class TvShellBridge {
             case "openNativeLive":
                 activity.openNativeLive();
                 break;
+            case "openDual":
+                activity.openDual();
+                break;
             case "openSettings":
                 activity.openSettings();
                 break;
