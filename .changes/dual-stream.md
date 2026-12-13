@@ -12,3 +12,5 @@ Fire TV: the "Dual screen" button in the player now makes what you are watching 
 Fire TV Dual screen: choose the layout, side by side or one above the other, with the Layout button on the two-box screen. When stacked, Up/Down choose the top or bottom screen and Left/Right skip back and forward in a movie.
 
 Fire TV Dual screen, sound: the Headphones button on the two-box screen is gone. Each screen now has a "Sound" button (and OK or Menu on the remote opens the menu of the highlighted screen): turn its sound on or off, play it through the TV or a connected Bluetooth speaker or headphones, or open the Fire TV's Bluetooth screen to pair a new one. The highlight is now a frame around the screen, so the bars beside a picture stay black.
+
+Fire TV Dual screen: the screen menu has a Picture option (Fit, Fill, Stretch). Fit shows the whole picture; Fill crops the edges to cover the screen; Stretch covers it and distorts. The English sound track is now picked only when the device can play that track, and each screen's audio is set up explicitly.

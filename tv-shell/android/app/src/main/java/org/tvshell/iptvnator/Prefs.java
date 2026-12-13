@@ -21,6 +21,7 @@ public class Prefs {
     public static final String KEY_DUAL_STREAM = "dualStream";
     public static final String KEY_ENGLISH_AUDIO = "englishAudio";
     public static final String KEY_DUAL_STACKED = "dualStacked";
+    public static final String KEY_DUAL_PICTURE = "dualPicture";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
     public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
     public static final String KEY_UPDATE_SNOOZED_AT = "updateSnoozedAt";
@@ -132,6 +133,16 @@ public class Prefs {
 
     public void setDualStream(boolean value) {
         prefs.edit().putBoolean(KEY_DUAL_STREAM, value).apply();
+    }
+
+    /** Dual screen picture: 0 fit (whole picture), 1 fill (crops the edges), 2 stretch (distorts). */
+    public int dualPicture() {
+        int v = prefs.getInt(KEY_DUAL_PICTURE, 0);
+        return v < 0 || v > 2 ? 0 : v;
+    }
+
+    public void setDualPicture(int value) {
+        prefs.edit().putInt(KEY_DUAL_PICTURE, value).apply();
     }
 
     /** Movies and episodes start with the English sound track when they have one (on unless switched off in Settings). */

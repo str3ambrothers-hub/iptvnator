@@ -70,7 +70,7 @@ public class DualStreamActivity extends Activity {
             view.setUseController(false);
             view.setKeepScreenOn(true);
             view.setFocusable(false);
-            view.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+            view.setResizeMode(pictureMode());
             view.setShutterBackgroundColor(Color.BLACK);
             frame.addView(view, new FrameLayout.LayoutParams(-1, -1));
             label = new TextView(DualStreamActivity.this);
@@ -129,10 +129,11 @@ public class DualStreamActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(DualStreamActivity.this).setDataSourceFactory(http))
                 .build();
             player = p;
-            if (!live && new org.tvshell.iptvnator.Prefs(DualStreamActivity.this).englishAudio()) {
-                p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
-                    .setPreferredAudioLanguage("en").build());
-            }
+            // Said explicitly for both players, and no audio-focus handling, so neither one silences the other.
+            p.setAudioAttributes(new androidx.media3.common.AudioAttributes.Builder()
+                .setUsage(androidx.media3.common.C.USAGE_MEDIA)
+                .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), false);
+            if (!live && new org.tvshell.iptvnator.Prefs(DualStreamActivity.this).englishAudio()) AudioPick.preferEnglish(p);
             p.addListener(new Player.Listener() {
                 @Override public void onIsPlayingChanged(boolean playing) {
                     if (playing) {
@@ -269,12 +270,20 @@ public class DualStreamActivity extends Activity {
     // ---- Menus: OK or Menu on the remote opens the menu of the highlighted screen.
     private boolean leavingForSettings;
 
+    /** Fit keeps the whole picture; Fill crops the edges to cover the screen; Stretch covers it and distorts. */
+    private int pictureMode() {
+        int mode = new org.tvshell.iptvnator.Prefs(this).dualPicture();
+        return mode == 1 ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            : mode == 2 ? AspectRatioFrameLayout.RESIZE_MODE_FILL : AspectRatioFrameLayout.RESIZE_MODE_FIT;
+    }
+
     private void showMenu() {
         final Side s = sides[active];
         final boolean paused = s.player != null && !s.player.getPlayWhenReady();
         final String[] items = {
             paused ? "Play" : "Pause",
             "Sound and Bluetooth\u2026",
+            "Picture: " + new String[] {"Fit (whole picture)", "Fill (crops the edges)", "Stretch (distorts)"}[new org.tvshell.iptvnator.Prefs(this).dualPicture()] + " \u2013 change",
             "Replace this screen",
             "Close dual screen"};
         new android.app.AlertDialog.Builder(this)
@@ -286,6 +295,10 @@ public class DualStreamActivity extends Activity {
                     } else if (which == 1) {
                         showSoundMenu(s.index);
                     } else if (which == 2) {
+                        org.tvshell.iptvnator.Prefs pr = new org.tvshell.iptvnator.Prefs(DualStreamActivity.this);
+                        pr.setDualPicture((pr.dualPicture() + 1) % 3);
+                        for (Side side : sides) side.view.setResizeMode(pictureMode());
+                    } else if (which == 3) {
                         Side keep = sides[1 - s.index];
                         if (DualStream.begin(DualStreamActivity.this, keep.url, keep.title, s.index)) finish();
                     } else {
