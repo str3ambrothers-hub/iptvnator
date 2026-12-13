@@ -61,18 +61,18 @@ public class DualPickActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(0xFF101418);
-        page.setPadding((int) (40 * d), (int) (28 * d), (int) (40 * d), (int) (28 * d));
+        page.setPadding((int) (40 * d), (int) (14 * d), (int) (40 * d), (int) (14 * d));
 
         TextView title = new TextView(this);
         title.setText("Dual screen");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(32);
+        title.setTextSize(28);
         page.addView(title, new LinearLayout.LayoutParams(-1, -2));
         TextView hint = new TextView(this);
         hint.setText("Choose a screen, then find a channel, movie or episode and play it. Do the same for the other screen. When both are set they start together.");
         hint.setTextColor(0xFFB8C0CC);
-        hint.setTextSize(18);
-        hint.setPadding(0, (int) (8 * d), 0, (int) (20 * d));
+        hint.setTextSize(16);
+        hint.setPadding(0, (int) (4 * d), 0, (int) (10 * d));
         page.addView(hint, new LinearLayout.LayoutParams(-1, -2));
 
         row = new LinearLayout(this);
@@ -97,7 +97,7 @@ public class DualPickActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_HORIZONTAL);
-        actions.setPadding(0, (int) (24 * d), 0, 0);
+        actions.setPadding(0, (int) (14 * d), 0, 0);
         start = button("Start both", 22, 0xFF1F6B3A);
         start.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -155,7 +155,12 @@ public class DualPickActivity extends Activity {
         }
         page.addView(actions, new LinearLayout.LayoutParams(-1, -2));
         page.addView(options, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(page);
+        // Scrolls when the screen is short (stacked boxes plus two rows of buttons): nothing runs off the bottom.
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF101418);
+        scroll.addView(page, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        setContentView(scroll);
         refresh();
         boxes[DualStream.slotUrl(0) != null && DualStream.slotUrl(1) == null ? 1 : 0].requestFocus();
     }
@@ -167,17 +172,20 @@ public class DualPickActivity extends Activity {
         float d = getResources().getDisplayMetrics().density;
         for (int i = 0; i < 2; i++) {
             LinearLayout.LayoutParams lp = stacked
-                ? new LinearLayout.LayoutParams(-1, (int) (100 * d))
-                : new LinearLayout.LayoutParams(0, (int) (200 * d), 1f);
+                ? new LinearLayout.LayoutParams(-1, (int) (72 * d))
+                : new LinearLayout.LayoutParams(0, (int) (170 * d), 1f);
             lp.setMargins((int) (8 * d), (int) (stacked ? 4 * d : 0), (int) (8 * d), (int) (stacked ? 4 * d : 0));
             boxes[i].setLayoutParams(lp);
+            boxes[i].setTextSize(stacked ? 22 : 26);
         }
         layout.setText("Layout: " + (stacked ? "one above the other" : "side by side"));
         for (int i = 0; i < 2; i++) {
             String url = DualStream.slotUrl(i);
             String t = DualStream.slotTitle(i);
-            boxes[i].setText(names[i] + "\n\n" + (url == null ? "Empty\nPress OK to choose"
-                : (t == null || t.isEmpty() ? "Ready" : t) + "\n(OK to change)"));
+            String detail = url == null ? "Empty \u2013 press OK to choose"
+                : (t == null || t.isEmpty() ? "Ready" : t) + " (OK to change)";
+            // One line when stacked (the boxes are short); a block when side by side.
+            boxes[i].setText(stacked ? names[i] + ":  " + detail : names[i] + "\n\n" + detail.replace(" \u2013 ", "\n").replace(" (OK", "\n(OK"));
         }
         android.media.AudioDeviceInfo phones = DualStream.headphones(this);
         int side = DualStream.privateSide();
