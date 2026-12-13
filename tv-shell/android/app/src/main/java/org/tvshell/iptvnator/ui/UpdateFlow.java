@@ -68,8 +68,16 @@ final class UpdateFlow {
         start(a, false);
     }
 
+    /** Set on the Settings screen's intent: look for the update and go straight to downloading it. */
+    static final String EXTRA_INSTALL_NOW = "installNow";
+
     /** {@code verbose}: also say "you are up to date" and report problems (the Settings button). */
     static void start(final Activity a, final boolean verbose) {
+        start(a, verbose, false);
+    }
+
+    /** {@code installNow}: no question, download and install a newer build at once (the user already said yes). */
+    static void start(final Activity a, final boolean verbose, final boolean installNow) {
         if (CHECKING.getAndSet(true)) return;
         if (verbose) toast(a, "Checking for updates…");
         new Thread(new Runnable() {
@@ -103,7 +111,9 @@ final class UpdateFlow {
                 MAIN.post(new Runnable() {
                     @Override
                     public void run() {
-                        if (!a.isFinishing()) offer(a, info);
+                        if (a.isFinishing()) return;
+                        if (installNow) download(a, info);
+                        else offer(a, info);
                     }
                 });
             }
@@ -117,7 +127,14 @@ final class UpdateFlow {
                 .setPositiveButton("Update", new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
-                        download(a, info);
+                        // The download and install run from the Settings screen: that is the way that has always worked
+                        // from the Settings button, while the same steps started from the main screen did nothing visible.
+                        toast(a, "Downloading the update\u2026");
+                        try {
+                            a.startActivity(new Intent(a, SettingsActivity.class).putExtra(EXTRA_INSTALL_NOW, true));
+                        } catch (RuntimeException e) {
+                            download(a, info);
+                        }
                     }
                 })
                 .setNegativeButton("Later", new DialogInterface.OnClickListener() {

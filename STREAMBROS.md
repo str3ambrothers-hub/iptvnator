@@ -203,6 +203,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 ## English audio default (branch feat/dual-stream, 2026-12-13, unmerged)
 - Owner: movies and series should default to the English audio. `NativePlayerActivity` and `DualStreamActivity` set `preferredAudioLanguage("en")` on non-live players (ExoPlayer matches "eng" too). Files with no English or untagged tracks keep their default track. Live untouched. Kill switch: native Settings checkbox (`Prefs.englishAudio`, default on). Unverified on real provider files (depends on how they tag languages). Applies to the phone app's player too (shared code) in the next phone build.
 
+## Update popup "Update" did nothing (2026-12-13, branch feat/dual-stream)
+- Owner: the automatic "Update available" question's Update button did nothing; the Settings button worked. Cause NOT found (same code path after the dialog; only the Activity differs: MainActivity vs SettingsActivity). Workaround: Update now starts SettingsActivity with `UpdateFlow.EXTRA_INSTALL_NOW`, which looks up and downloads straight away (`UpdateFlow.start(a, verbose, installNow)`). If it still fails, get what the owner sees (dialog closes? progress bar? toast?).
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

@@ -170,6 +170,10 @@ public class SettingsActivity extends Activity {
             }
         });
         ((TextView) findViewById(R.id.update_status)).setText(UpdateFlow.installedText(this));
+        if (getIntent().getBooleanExtra(UpdateFlow.EXTRA_INSTALL_NOW, false)) {
+            getIntent().removeExtra(UpdateFlow.EXTRA_INSTALL_NOW);
+            UpdateFlow.start(this, true, true);
+        }
         findViewById(R.id.licences).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
