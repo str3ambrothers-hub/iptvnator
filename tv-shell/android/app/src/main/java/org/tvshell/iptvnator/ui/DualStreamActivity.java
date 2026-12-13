@@ -162,6 +162,7 @@ public class DualStreamActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Side[] sides = new Side[2];
     private int active;
+    private boolean stacked;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -175,11 +176,12 @@ public class DualStreamActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         active = getIntent().getIntExtra(EXTRA_ACTIVE, 0) == 1 ? 1 : 0;
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        stacked = new org.tvshell.iptvnator.Prefs(this).dualStacked();
+        row.setOrientation(stacked ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         row.setBackgroundColor(Color.BLACK);
         for (int i = 0; i < 2; i++) {
             sides[i] = new Side(i, urls[i], titles != null && titles.length > i ? titles[i] : "");
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f);
+            LinearLayout.LayoutParams lp = stacked ? new LinearLayout.LayoutParams(-1, 0, 1f) : new LinearLayout.LayoutParams(0, -1, 1f);
             lp.setMargins(4, 4, 4, 4);
             row.addView(sides[i].frame, lp);
         }
@@ -230,10 +232,14 @@ public class DualStreamActivity extends Activity {
         Side s = sides[active];
         switch (event.getKeyCode()) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                setActive(0);
+                if (stacked) {
+                    if (!s.live && s.player != null) s.player.seekTo(Math.max(0, s.player.getCurrentPosition() - 15_000));
+                } else setActive(0);
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                setActive(1);
+                if (stacked) {
+                    if (!s.live && s.player != null) s.player.seekTo(s.player.getCurrentPosition() + 15_000);
+                } else setActive(1);
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -249,10 +255,14 @@ public class DualStreamActivity extends Activity {
                 if (!s.live && s.player != null) s.player.seekTo(Math.max(0, s.player.getCurrentPosition() - 15_000));
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (!s.live && s.player != null) s.player.seekTo(s.player.getCurrentPosition() + 30_000);
+                if (stacked) {
+                    setActive(0);
+                } else if (!s.live && s.player != null) s.player.seekTo(s.player.getCurrentPosition() + 30_000);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (!s.live && s.player != null) s.player.seekTo(Math.max(0, s.player.getCurrentPosition() - 30_000));
+                if (stacked) {
+                    setActive(1);
+                } else if (!s.live && s.player != null) s.player.seekTo(Math.max(0, s.player.getCurrentPosition() - 30_000));
                 return true;
             case KeyEvent.KEYCODE_MENU:
                 if (event.getRepeatCount() == 0) {

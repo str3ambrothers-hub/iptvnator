@@ -48,7 +48,7 @@ final class DualStream {
         pickSince = SystemClock.uptimeMillis();
         keepUrl = null;
         Toast.makeText(context.getApplicationContext(),
-            "Choose the " + (picking == 0 ? "left" : "right") + " screen: open a channel, movie or episode and play it.",
+            "Choose the " + sideName(context, picking) + " screen: open a channel, movie or episode and play it.",
             Toast.LENGTH_LONG).show();
     }
 
@@ -93,6 +93,12 @@ final class DualStream {
                     || t == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return d;
         }
         return null;
+    }
+
+    /** "Left"/"Right" side by side, "Top"/"Bottom" when stacked. */
+    static String sideName(Context context, int side) {
+        boolean stacked = new org.tvshell.iptvnator.Prefs(context).dualStacked();
+        return stacked ? (side == 0 ? "top" : "bottom") : (side == 0 ? "left" : "right");
     }
 
     static void cancelPicking() {

@@ -19,6 +19,7 @@ public class Prefs {
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
     public static final String KEY_DUAL_STREAM = "dualStream";
+    public static final String KEY_DUAL_STACKED = "dualStacked";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
     public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
     public static final String KEY_UPDATE_SNOOZED_AT = "updateSnoozedAt";
@@ -130,6 +131,15 @@ public class Prefs {
 
     public void setDualStream(boolean value) {
         prefs.edit().putBoolean(KEY_DUAL_STREAM, value).apply();
+    }
+
+    /** Dual screen layout: false = side by side, true = one above the other. */
+    public boolean dualStacked() {
+        return prefs.getBoolean(KEY_DUAL_STACKED, false);
+    }
+
+    public void setDualStacked(boolean value) {
+        prefs.edit().putBoolean(KEY_DUAL_STACKED, value).apply();
     }
 
     /** Look for a newer build when the app opens (on unless switched off in Settings). */

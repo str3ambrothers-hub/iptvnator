@@ -8,3 +8,5 @@ Fire TV: two streams on one screen. While watching a channel, movie or episode, 
 Fire TV: a new "Dual screen" entry in the left menu opens two big boxes, Left screen and Right screen. Pick a box, find a channel, movie or episode and play it: it fills that box instead of starting. When both are filled, the two start side by side (or press "Start both"). "Clear both" starts over.
 
 Fire TV: the "Dual screen" button in the player now makes what you are watching the left screen and opens the two-box screen, ready for the right one. On the two-box screen, a "Headphones" button sends one screen's sound to connected headphones or a Bluetooth speaker (paired in the Fire TV's own settings), so two people watching split screen can each hear their own. Whether the TV keeps its own sound at the same time depends on the Fire TV.
+
+Fire TV Dual screen: choose the layout, side by side or one above the other, with the Layout button on the two-box screen. When stacked, Up/Down choose the top or bottom screen and Left/Right skip back and forward in a movie.
