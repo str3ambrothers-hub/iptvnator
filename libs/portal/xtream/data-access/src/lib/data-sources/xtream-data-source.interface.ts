@@ -264,6 +264,18 @@ export interface IXtreamDataSource {
         type: DbCategoryType
     ): Promise<XtreamCategoryFromDb[]>;
 
+    /**
+     * PWA only: the category editor offers hide / show when this answers true. (Electron keeps the flag in SQLite.)
+     */
+    supportsCategoryVisibility?(): boolean;
+
+    /** PWA only: saves which categories are hidden (replaces the earlier choice for this playlist and type). */
+    setHiddenCategories?(
+        playlistId: string,
+        type: DbCategoryType,
+        hiddenXtreamIds: ReadonlyArray<number | string>
+    ): Promise<boolean>;
+
     // =========================================================================
     // Content/Stream Operations
     // =========================================================================
