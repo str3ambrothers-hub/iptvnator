@@ -114,11 +114,19 @@ final class VlcPositions {
             public void run() {
                 String current = firstTail;
                 java.util.Set<String> seen = new java.util.HashSet<String>();
+                int logged = 0;
                 try {
                     Thread.sleep(2500);
                     while (process.isAlive()) {
                         try {
                             String answer = ask(port, "status\nget_time\nget_length\n");
+                            // The first few answers go to the app's log, so a resume that does not work can be diagnosed
+                            // from what a real VLC said (stream addresses are replaced, they hold the account's login).
+                            if (logged < 4) {
+                                logged++;
+                                DesktopMain.log("vlc position answer " + logged + ": "
+                                    + (answer == null ? "" : answer.replaceAll("[a-zA-Z]+://\\S+", "<address>").replaceAll("[\\r\\n]+", " | ")));
+                            }
                             String playing = playingTail(answer);
                             if (playing != null) current = playing;
                             List<Long> n = numbers(answer);

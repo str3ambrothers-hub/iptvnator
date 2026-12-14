@@ -2914,6 +2914,144 @@
         else document.addEventListener('DOMContentLoaded', start);
     })();
 
+    // Updates for the Windows app: a quiet check a few seconds after start (and every 6 hours while it stays open) offers a
+    // newer build; an "Updates" entry in the left menu checks on demand. "Update now" downloads the installer (the app checks
+    // it against the published checksum) and runs it: the app closes, is replaced and opens again by itself.
+    // Kill switch for the automatic check: localStorage['win-update'] = 'off' (the menu entry stays).
+    (function () {
+        if (!desktop) return;
+        var SNOOZE_MS = 6 * 3600 * 1000;
+        var box = null;
+
+        function call(query) {
+            return fetch('/api/desktop-update?' + query, { cache: 'no-store' }).then(function (r) { return r.json(); });
+        }
+        function close() { if (box && box.parentNode) box.parentNode.removeChild(box); box = null; }
+        function show(title, text, buttons) {
+            close();
+            box = document.createElement('div');
+            box.setAttribute('data-streambros-update', '1');
+            box.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);font-family:Roboto,Arial,sans-serif';
+            var card = document.createElement('div');
+            card.style.cssText = 'background:#1b222b;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:24px 28px;min-width:340px;max-width:520px;box-shadow:0 8px 40px rgba(0,0,0,.6)';
+            var h = document.createElement('div'); h.textContent = title; h.style.cssText = 'font-size:22px;margin-bottom:10px';
+            var p = document.createElement('div'); p.textContent = text; p.style.cssText = 'font-size:16px;line-height:1.4;color:#c9d1dc;margin-bottom:18px;white-space:pre-line';
+            var row = document.createElement('div'); row.style.cssText = 'display:flex;gap:12px;justify-content:flex-end';
+            buttons.forEach(function (b) {
+                var el = document.createElement('button');
+                el.textContent = b.label;
+                el.style.cssText = 'font-size:16px;padding:10px 20px;border-radius:8px;border:1px solid rgba(255,255,255,.35);color:#fff;cursor:pointer;background:' + (b.primary ? '#2f6fed' : '#2a323d');
+                el.addEventListener('click', b.run);
+                row.appendChild(el);
+            });
+            card.appendChild(h); card.appendChild(p); card.appendChild(row); box.appendChild(card);
+            document.body.appendChild(box);
+            var first = row.querySelector('button');
+            if (first) try { first.focus(); } catch (e) { /* ignore */ }
+        }
+
+        function snoozed(code) {
+            try { return localStorage.getItem('streambros-win-update-snooze') === code + ':' + Math.floor(Date.now() / SNOOZE_MS); } catch (e) { return false; }
+        }
+        function snooze(code) {
+            try { localStorage.setItem('streambros-win-update-snooze', code + ':' + Math.floor(Date.now() / SNOOZE_MS)); } catch (e) { /* ignore */ }
+        }
+
+        function install() {
+            show('Updating StreamBros', 'Downloading\u2026', []);
+            call('install=1').then(function (r) {
+                if (!r.ok) { show('Update', r.message || 'The update could not be started.', [{ label: 'Close', run: close }]); return; }
+                poll();
+            }).catch(function () { show('Update', 'The update could not be started.', [{ label: 'Close', run: close }]); });
+        }
+        function poll() {
+            call('status=1').then(function (st) {
+                if (st.state === 'downloading') {
+                    show('Updating StreamBros', 'Downloading\u2026 ' + st.percent + '%', []);
+                    setTimeout(poll, 700);
+                } else if (st.state === 'starting') {
+                    show('Updating StreamBros', 'Installing. StreamBros will close and open again by itself.', []);
+                } else if (st.state === 'error') {
+                    show('The update did not work', st.message || 'Please try again later.', [{ label: 'Close', run: close }]);
+                } else {
+                    setTimeout(poll, 700);
+                }
+            }).catch(function () {
+                // The app closed to be replaced.
+                show('Updating StreamBros', 'Installing. StreamBros will close and open again by itself.', []);
+            });
+        }
+
+        function offer(r) {
+            show('Update available', 'A newer StreamBros is ready (built ' + r.date + ').\nThe app will close and open again by itself.', [
+                { label: 'Update now', primary: true, run: install },
+                { label: 'Later', run: function () { snooze(r.latest); close(); } }
+            ]);
+        }
+
+        function check(manual) {
+            if (manual) show('Updates', 'Checking\u2026', []);
+            call('check=1').then(function (r) {
+                if (!r.ok) { if (manual) show('Updates', r.message || 'Could not check for updates.', [{ label: 'Close', run: close }]); return; }
+                if (r.newer) {
+                    if (manual || !snoozed(r.latest)) offer(r);
+                    return;
+                }
+                if (manual) {
+                    show('Updates', r.known ? 'StreamBros is up to date.\nThis copy was built ' + r.currentDate + '.'
+                        : 'This copy does not know its build date, so it cannot compare. Install the latest setup once and updates will work from then on.',
+                        [{ label: 'Close', run: close }]);
+                }
+            }).catch(function () { if (manual) show('Updates', 'Could not check for updates.', [{ label: 'Close', run: close }]); });
+        }
+
+        // "Updates" entry: a copy of the page's own Settings link, so it looks and focuses like its neighbours.
+        var scheduled = false;
+        function ensure() {
+            scheduled = false;
+            var footer = document.querySelector('.app-rail .rail-footer');
+            if (!footer || footer.querySelector('[data-streambros-update-link]')) return;
+            var links = footer.querySelectorAll('a.rail-shortcut');
+            var model = null;
+            for (var i = 0; i < links.length; i++) {
+                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
+            }
+            if (!model) return;
+            var a = model.cloneNode(true);
+            a.setAttribute('data-streambros-update-link', '1');
+            a.setAttribute('href', '#');
+            a.removeAttribute('routerLink');
+            a.removeAttribute('data-test-id');
+            a.setAttribute('aria-label', 'Updates');
+            a.classList.remove('is-active');
+            var icon = a.querySelector('mat-icon, .mat-icon');
+            if (icon) icon.textContent = 'system_update';
+            var label = a.querySelector('.rail-label');
+            if (label) label.textContent = 'Updates';
+            a.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                check(true);
+            }, true);
+            footer.insertBefore(a, model);
+        }
+        function schedule() {
+            if (scheduled) return;
+            scheduled = true;
+            setTimeout(ensure, 250);
+        }
+        function start() {
+            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+            schedule();
+            if (!killSwitchOff('win-update')) {
+                setTimeout(function () { check(false); }, 8000);
+                setInterval(function () { if (!box) check(false); }, SNOOZE_MS);
+            }
+        }
+        if (document.body) start();
+        else document.addEventListener('DOMContentLoaded', start);
+    })();
+
     window.__tvShell = api;
     if (document.body) init();
     else document.addEventListener('DOMContentLoaded', init);

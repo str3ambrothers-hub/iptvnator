@@ -26,9 +26,16 @@ Name: "{autoprograms}\StreamBros"; Filename: "{app}\StreamBros.exe"
 Name: "{autodesktop}\StreamBros"; Filename: "{app}\StreamBros.exe"
 [Run]
 Filename: "{app}\StreamBros.exe"; Description: "Start StreamBros"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\StreamBros.exe"; Flags: nowait; Check: IsUpdateRun
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/C taskkill /F /IM StreamBros.exe"; Flags: runhidden; RunOnceId: "StopStreamBros"
 [Code]
+function IsUpdateRun: Boolean;
+begin
+  { started by the app's own update (/update=1): open the new version when done }
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Code: Integer;

@@ -68,6 +68,8 @@ jobs:
           rm -rf stage && mkdir -p stage/app/www stage/app/tvshell stage/libs
           cp -R dist/apps/web/. stage/app/www/
           echo "${GITHUB_SHA:0:7} ($(date -u +%Y-%m-%d\ %H:%M) UTC)" > stage/app/www/build.txt
+          # The build's number for the app's own update check: the commit time in minutes (a newer commit is a bigger number).
+          echo "$(( $(git show -s --format=%ct "$GITHUB_SHA") / 60 ))" > stage/app/version.txt
           # The Windows app never uses a service worker (updates come with the installer).
           rm -f stage/app/www/ngsw-worker.js stage/app/www/ngsw.json stage/app/www/safety-worker.js stage/app/www/worker-basic.min.js
           cp tv-shell/desktop/web/tv.js stage/app/tvshell/
@@ -146,10 +148,17 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:43329/tvshell-desktop/mpegts.js
           curl -fsS "http://127.0.0.1:43329/api/desktop-vlc?check=1" | grep -q installed
           test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" "http://127.0.0.1:43329/api/desktop-vlc?check=1")" = 403
+          # The app's own update: it knows its build number and refuses a page that is not its own.
+          curl -fsS "http://127.0.0.1:43329/api/desktop-update?status=1" | tee update-status.json; echo
+          grep -Eq '"current":[1-9][0-9]+' update-status.json
+          test "$(curl -s -o /dev/null -w "%{http_code}" -H "Host: evil.example" "http://127.0.0.1:43329/api/desktop-update?install=1")" = 403
           curl -fsS -o /dev/null -w "beat: %{http_code}\n" http://127.0.0.1:43329/api/desktop-beat
           echo "server smoke test passed"
           kill "$SERVER_PID" 2>/dev/null || true
           cat smoke.log
+
+      - name: Test the update window and the 12-hour flag (Microsoft Edge)
+        run: PW_CHANNEL=msedge node tv-shell/tests/windows-update.mjs
 
       - name: Smoke test the network switch (TV on my network)
         run: |
@@ -328,5 +337,12 @@ jobs:
           if [ -n "$EXE" ]; then
             cp "$EXE" streambros-windows-setup.exe
             gh release upload streambros-windows-latest streambros-windows-setup.exe --clobber
+            # The note the app's own update reads: build number, link and checksum of the installer just uploaded.
+            CODE="$(( $(git show -s --format=%ct "$GITHUB_SHA") / 60 ))"
+            SHA="$(sha256sum streambros-windows-setup.exe | awk '{print $1}')"
+            printf '{"versionCode":%s,"versionName":"%s","setupUrl":"https://github.com/%s/releases/download/streambros-windows-latest/streambros-windows-setup.exe","sha256":"%s"}\n' \
+              "$CODE" "${GITHUB_SHA:0:7}" "${GITHUB_REPOSITORY}" "$SHA" > latest-windows.json
+            cat latest-windows.json
+            gh release upload streambros-windows-latest latest-windows.json --clobber
           fi
           gh release upload streambros-windows-latest dist-installer/streambros-windows.zip --clobber

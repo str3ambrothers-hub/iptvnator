@@ -36,6 +36,7 @@ final class DesktopServer extends NanoHTTPD {
     private final WebBackend backend;
     private final int port;
     private final File dataDir;
+    private final WindowsUpdate update;
     private final boolean lan;
     private volatile long lastBeatMs = System.currentTimeMillis();
 
@@ -47,6 +48,7 @@ final class DesktopServer extends NanoHTTPD {
         super(lan ? "0.0.0.0" : "127.0.0.1", port);
         this.port = port;
         this.dataDir = dataDir;
+        this.update = new WindowsUpdate(appDir);
         this.lan = lan;
         this.site = new ShellSite(new FileAssetSource(appDir), "/api", LAYOUT_WIDTH);
         HttpFetcher fetcher = new HttpFetcher();
@@ -141,6 +143,17 @@ final class DesktopServer extends NanoHTTPD {
             }
             if (uri.equals("/api/desktop-vlc")) {
                 return vlc(session);
+            }
+            if (uri.equals("/api/desktop-update")) {
+                // Looks for, downloads and runs a newer installer. This PC and its own page only.
+                String host = session.getHeaders().get("host");
+                if (host == null || !(host.equals("127.0.0.1:" + port) || host.equals("localhost:" + port))) {
+                    return error(Response.Status.FORBIDDEN, "not allowed");
+                }
+                Map<String, List<String>> q = session.getParameters();
+                if (q.containsKey("install")) return json(update.install());
+                if (q.containsKey("check")) return json(update.check());
+                return json(update.status());
             }
             if (uri.equals("/api/desktop-vlc-position")) {
                 if (!LanAccess.isThisPc(session.getRemoteIpAddress())) return error(Response.Status.FORBIDDEN, "not allowed");

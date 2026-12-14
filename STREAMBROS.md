@@ -154,6 +154,10 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 ## Windows 12-hour clock (branch win/own-tv-js, 2026-12-14)
 - Windows `tv.js` sets `window.__tvShell12h` (kill switch localStorage `clock-12h`=`off`); `apps/web/src/app/twelve-hour-clock.ts` (called first in main.ts) swaps 'HH:mm' for 'h:mm a' in `DatePipe.transform`; `gridTime` (libs/tv) and `formatEpgTime` (dashboard rail) read the same flag. No-op on every other build. Not yet seen on a real Windows PC.
 
+## Windows update button (branch win/own-tv-js, 2026-12-14)
+- Build job writes `stage/app/version.txt` (commit time in minutes) and publishes `latest-windows.json` (`versionCode`, `versionName`, `setupUrl`, `sha256`) beside `streambros-windows-setup.exe` on `streambros-windows-latest`. `WindowsUpdate.java` (desktop module): `/api/desktop-update?status|check|install` (this PC + own host only), setup URL must start with the project's releases prefix, https, size >= 10 MB, SHA-256 must match, then runs the installer `/SILENT /update=1`; `installer.iss` `IsUpdateRun` reopens the app after an update. UI in the Windows `tv.js`: quiet check 8 s after start and every 6 h (snooze 6 h per build, kill switch localStorage `win-update`=`off`), "Updates" rail entry, dialogs. Test `tests/windows-update.mjs` (stand-in answers; also checks the 12-hour flag). Copies installed before this build have no `version.txt`, so they must be updated by hand once. The installer step itself (silent run, closing the old app, reopening) is untested on a real PC.
+- VLC resume check: `VlcPositions` now logs the first 4 answers real VLC gives to `%LOCALAPPDATA%\StreamBros\streambros.log` (addresses replaced) so a failing resume can be diagnosed. Owner test steps were given in chat.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).
