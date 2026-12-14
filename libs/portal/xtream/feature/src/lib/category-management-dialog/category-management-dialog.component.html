@@ -138,7 +138,7 @@
                             <span class="item-count"
                                 >({{ group.items.length }})</span
                             >
-                            @if (showLocks()) {
+                            @if (showLocks() && !isPlatformGroup(group.key)) {
                                 <button
                                     type="button"
                                     mat-icon-button
@@ -187,7 +187,7 @@
                         <span class="item-count"
                             >({{ getItemCount(category) }})</span
                         >
-                        @if (showLocks()) {
+                        @if (showLocks() && !isPlatform(category)) {
                             <button
                                 type="button"
                                 mat-icon-button
