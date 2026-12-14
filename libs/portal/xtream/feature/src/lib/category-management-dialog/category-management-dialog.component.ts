@@ -107,9 +107,20 @@ export class CategoryManagementDialogComponent implements OnInit {
         );
     });
 
-    /** The listed categories grouped by country / language prefix ("USA | News" -> USA). */
+    /**
+     * Live TV only: the listed categories grouped by country / language prefix ("USA | News" -> USA). Movies and
+     * Series are already sorted by platform, so they stay one plain list.
+     */
     readonly groups = computed(() =>
-        groupByPrefix(this.filteredCategories(), (c) => c.name)
+        this.data.contentType === 'live'
+            ? groupByPrefix(this.filteredCategories(), (c) => c.name)
+            : [
+                  {
+                      key: '',
+                      label: '',
+                      items: this.filteredCategories(),
+                  },
+              ].filter((group) => group.items.length > 0)
     );
 
     readonly selectedCount = computed(
