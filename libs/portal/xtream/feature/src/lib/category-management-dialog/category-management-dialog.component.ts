@@ -28,6 +28,7 @@ import {
 } from '@iptvnator/services';
 import { createLogger } from '@iptvnator/portal/shared/util';
 import { foldSearchText } from '@iptvnator/shared/interfaces';
+import { groupByPrefix } from './category-groups';
 import {
     DialogFooterDirective,
     DialogShellComponent,
@@ -105,6 +106,11 @@ export class CategoryManagementDialogComponent implements OnInit {
             foldSearchText(c.name).includes(term)
         );
     });
+
+    /** The listed categories grouped by country / language prefix ("USA | News" -> USA). */
+    readonly groups = computed(() =>
+        groupByPrefix(this.filteredCategories(), (c) => c.name)
+    );
 
     readonly selectedCount = computed(
         () => this.categories().filter((c) => c.selected).length
@@ -213,6 +219,36 @@ export class CategoryManagementDialogComponent implements OnInit {
             cats.map((c) =>
                 c.id === category.id ? { ...c, selected: !c.selected } : c
             )
+        );
+    }
+
+    groupSelectedCount(items: readonly CategoryWithSelection[]): number {
+        return items.filter((c) => c.selected).length;
+    }
+
+    groupLockedCount(items: readonly CategoryWithSelection[]): number {
+        return items.filter((c) => c.lockedDraft).length;
+    }
+
+    /** Ticks the whole group, or unticks it when every category in it is ticked. */
+    toggleGroupSelection(items: readonly CategoryWithSelection[]): void {
+        const ids = new Set(items.map((c) => c.id));
+        const select = this.groupSelectedCount(items) !== items.length;
+        this.categories.update((cats) =>
+            cats.map((c) => (ids.has(c.id) ? { ...c, selected: select } : c))
+        );
+    }
+
+    /** Locks the whole group, or unlocks it when every category in it is locked. */
+    toggleGroupLock(
+        items: readonly CategoryWithSelection[],
+        event?: Event
+    ): void {
+        event?.stopPropagation();
+        const ids = new Set(items.map((c) => c.id));
+        const lock = this.groupLockedCount(items) !== items.length;
+        this.categories.update((cats) =>
+            cats.map((c) => (ids.has(c.id) ? { ...c, lockedDraft: lock } : c))
         );
     }
 

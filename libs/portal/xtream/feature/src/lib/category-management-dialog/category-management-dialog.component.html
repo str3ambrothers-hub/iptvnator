@@ -104,7 +104,66 @@
             </label>
 
             <div class="categories-list">
-                @for (category of filteredCategories(); track category.id) {
+                @for (group of groups(); track group.key) {
+                    @if (groups().length > 1 || group.key !== '') {
+                        <div
+                            class="category-group-header"
+                            [attr.data-group-key]="group.key"
+                            (click)="
+                                supportsVisibility
+                                    ? toggleGroupSelection(group.items)
+                                    : null
+                            "
+                        >
+                            @if (supportsVisibility) {
+                                <mat-checkbox
+                                    [checked]="
+                                        groupSelectedCount(group.items) ===
+                                        group.items.length
+                                    "
+                                    [indeterminate]="
+                                        groupSelectedCount(group.items) > 0 &&
+                                        groupSelectedCount(group.items) <
+                                            group.items.length
+                                    "
+                                    [aria-label]="group.label"
+                                    (click)="$event.stopPropagation()"
+                                    (change)="toggleGroupSelection(group.items)"
+                                >
+                                </mat-checkbox>
+                            }
+                            <span class="category-name">{{ group.label }}</span>
+                            <span class="item-count"
+                                >({{ group.items.length }})</span
+                            >
+                            @if (showLocks()) {
+                                <button
+                                    type="button"
+                                    mat-icon-button
+                                    class="lock-toggle"
+                                    [class.lock-toggle--locked]="
+                                        groupLockedCount(group.items) ===
+                                        group.items.length
+                                    "
+                                    [attr.data-test-id]="
+                                        'group-lock-' + group.key
+                                    "
+                                    [attr.aria-label]="
+                                        'PARENTAL_LOCK.LOCK_CATEGORY' | translate
+                                    "
+                                    (click)="toggleGroupLock(group.items, $event)"
+                                >
+                                    <mat-icon>{{
+                                        groupLockedCount(group.items) ===
+                                        group.items.length
+                                            ? 'lock'
+                                            : 'lock_open'
+                                    }}</mat-icon>
+                                </button>
+                            }
+                        </div>
+                    }
+                    @for (category of group.items; track category.id) {
                     <div
                         class="category-item"
                         [attr.data-category-id]="category.xtream_id"
@@ -155,6 +214,7 @@
                             </button>
                         }
                     </div>
+                    }
                 } @empty {
                     <div class="empty-message">
                         @if (searchTerm()) {
