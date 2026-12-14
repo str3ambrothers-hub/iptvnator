@@ -3,8 +3,11 @@ import { resolveRestoredRendererRoute } from '@iptvnator/shared/interfaces';
 import { registerAppDateLocale } from './app/app-date-locales';
 import { AppComponent } from './app/app.component';
 import { appConfig, getInitialLanguage } from './app/app.config';
+import { installTwelveHourClock } from './app/twelve-hour-clock';
 import { prepareSourceConnection } from '@iptvnator/services/source-sync/connection';
 import { preparePlayerLoading } from './player-loading-rollback';
+
+installTwelveHourClock();
 
 const restoredHref = resolveRestoredRendererRoute(
     window.location.href,

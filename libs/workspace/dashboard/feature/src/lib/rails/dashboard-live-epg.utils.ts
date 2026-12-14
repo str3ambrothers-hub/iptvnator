@@ -39,6 +39,11 @@ function epgTimestampMs(
 
 function formatEpgTime(ms: number): string {
     const d = new Date(ms);
+    if ((globalThis as { __tvShell12h?: boolean }).__tvShell12h) {
+        // Windows app: 1:30 PM
+        const h = d.getHours();
+        return `${h % 12 || 12}:${d.getMinutes().toString().padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+    }
     return `${d.getHours().toString().padStart(2, '0')}:${d
         .getMinutes()
         .toString()

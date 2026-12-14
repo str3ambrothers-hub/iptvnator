@@ -42,4 +42,10 @@ export function gridVisiblePrograms(
     return window;
 }
 export const gridTime = (ms: number) =>
-    new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    new Date(ms).toLocaleTimeString(
+        [],
+        // Windows app: 1:30 PM (its shell script sets this flag); everywhere else the device's own style.
+        (globalThis as { __tvShell12h?: boolean }).__tvShell12h
+            ? { hour: 'numeric', minute: '2-digit', hour12: true }
+            : { hour: '2-digit', minute: '2-digit' }
+    );

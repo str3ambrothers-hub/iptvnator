@@ -151,6 +151,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Owner's request (2026-12-12): split Windows from `tv.js`. `tv-shell/desktop/web/tv.js` is now the Windows app's own copy (identical to master's Android `tv.js` at the split, so nothing changes for Windows today); `build-streambros-windows.yml` stages it from there instead of from `android/app/src/main/assets/tvshell/tv.js`. From now on Android tv.js changes (native Live TV guard, update, etc.) do not reach Windows, and Windows changes go in `desktop/web/tv.js`.
 - Still shared: the Angular app (web page), `backend` (ShellSite, Xtream passthrough) and `THIRD-PARTY-NOTICES.txt`/`APACHE-2.0.txt` (copied from the Android assets). A push to any `win/**` branch builds AND publishes the Windows installer by default. Windows tests that load `tv.js` (`native-resume.mjs`, `app-settings-link.mjs`, `tv-remote.mjs`) still read the Android copy: they test Android behaviour.
 
+## Windows 12-hour clock (branch win/own-tv-js, 2026-12-14)
+- Windows `tv.js` sets `window.__tvShell12h` (kill switch localStorage `clock-12h`=`off`); `apps/web/src/app/twelve-hour-clock.ts` (called first in main.ts) swaps 'HH:mm' for 'h:mm a' in `DatePipe.transform`; `gridTime` (libs/tv) and `formatEpgTime` (dashboard rail) read the same flag. No-op on every other build. Not yet seen on a real Windows PC.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

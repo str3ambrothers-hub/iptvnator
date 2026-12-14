@@ -40,6 +40,9 @@
     // The Windows app (tv-shell/desktop): no Android bridge, but a player of its own written in JS
     // (desktop-player.js) that answers the same messages.
     var desktop = !isAndroid && !!window.__STREAMBROS_DESKTOP;
+    // Windows app: the guide and lists show 12-hour times (the page reads this before it starts).
+    // Kill switch: localStorage['clock-12h'] = 'off'.
+    try { if (desktop && localStorage.getItem('tvshell.off.clock-12h') !== '1' && localStorage.getItem('clock-12h') !== 'off') window.__tvShell12h = true; } catch (e) { if (desktop) window.__tvShell12h = true; }
     // On some Windows PCs the system pointer is not drawn over the page, so the app draws its own arrow
     // (kill switch: localStorage['fake-pointer'] = 'off' goes back to the system pointer).
     // A TV's own browser (an LG or Samsung TV opening the Windows app over the home network): its
