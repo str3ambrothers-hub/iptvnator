@@ -174,6 +174,22 @@
                         [attr.data-category-id]="category.xtream_id"
                         (click)="toggleCategory(category)"
                     >
+                        @if (isPlatform(category)) {
+                            <button
+                                type="button"
+                                mat-icon-button
+                                class="platform-chevron"
+                                [attr.aria-expanded]="isPlatformOpen(category)"
+                                [attr.aria-label]="category.name"
+                                (click)="togglePlatformOpen(category, $event)"
+                            >
+                                <mat-icon>{{
+                                    isPlatformOpen(category)
+                                        ? 'expand_more'
+                                        : 'chevron_right'
+                                }}</mat-icon>
+                            </button>
+                        }
                         @if (supportsVisibility) {
                             <mat-checkbox
                                 [checked]="category.selected"
@@ -219,6 +235,31 @@
                             </button>
                         }
                     </div>
+                    @if (isPlatform(category) && isPlatformOpen(category)) {
+                        @for (genre of genresOf(category); track genre.id) {
+                            <div
+                                class="category-item category-item--genre"
+                                [attr.data-category-id]="genre.xtream_id"
+                                (click)="toggleCategory(genre)"
+                            >
+                                @if (supportsVisibility) {
+                                    <mat-checkbox
+                                        [checked]="genre.selected"
+                                        [aria-label]="category.name + ': ' + genre.name"
+                                        (click)="$event.stopPropagation()"
+                                        (change)="toggleCategory(genre)"
+                                    >
+                                    </mat-checkbox>
+                                }
+                                <span class="category-name">{{ genre.name }}</span>
+                                @if (getItemCount(genre) > 0) {
+                                    <span class="item-count"
+                                        >({{ getItemCount(genre) }})</span
+                                    >
+                                }
+                            </div>
+                        }
+                    }
                     }
                 } @empty {
                     <div class="empty-message">

@@ -154,4 +154,20 @@ describe('isStreamingGroupsEnabled', () => {
         localStorage.setItem('streaming-groups', 'off');
         expect(isStreamingGroupsEnabled(document)).toBe(false);
     });
+
+    it('lists a platform\'s genres for the editor and drops the hidden ones from its genre list', () => {
+        const entries = groups.genreEntries('vod');
+        const netflix = entries.filter((e) => e.serviceId === STREAMING_CATEGORY_ID_BASE);
+        expect(netflix.map((e) => e.name)).toEqual(['Kids', 'Action', 'Comedy']);
+        const counts = new Map(entries.map((e) => [e.id, 1]));
+        const comedy = netflix.find((e) => e.name === 'Comedy')!;
+        groups.setHidden('vod', new Set([String(comedy.id)]));
+        expect(
+            groups
+                .genreCategories(STREAMING_CATEGORY_ID_BASE, counts, 'vod')
+                .map((c) => c.category_name)
+        ).toEqual(['› Kids', '› Action']);
+        // Without a type nothing is filtered, and the other type is untouched.
+        expect(groups.genreCategories(STREAMING_CATEGORY_ID_BASE, counts)).toHaveLength(3);
+    });
 });

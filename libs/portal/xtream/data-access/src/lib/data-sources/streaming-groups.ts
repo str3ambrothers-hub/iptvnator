@@ -85,6 +85,41 @@ export class StreamingGroups {
         series: [],
     };
     private loading: Promise<void> | null = null;
+    /** Category ids the owner hid in "Manage categories" (set by the data source whenever it lists categories). */
+    private hidden: Record<StreamingContentType, ReadonlySet<string>> = {
+        vod: new Set(),
+        series: new Set(),
+    };
+
+    setHidden(type: StreamingContentType, ids: ReadonlySet<string>): void {
+        this.hidden[type] = ids;
+    }
+
+    /**
+     * Every service genre of `type` that holds at least one title, in display order, for the category editor
+     * (the browsing list shows the ones that also hold a title in the library).
+     */
+    genreEntries(
+        type: StreamingContentType
+    ): { id: number; serviceId: number; name: string }[] {
+        const result: { id: number; serviceId: number; name: string }[] = [];
+        for (const group of this.groups[type]) {
+            let union = 0;
+            group.members.forEach((mask) => {
+                union |= mask;
+            });
+            for (const bit of GENRE_DISPLAY_ORDER) {
+                if (union & (1 << bit)) {
+                    result.push({
+                        id: this.genreId(group.id, bit),
+                        serviceId: group.id,
+                        name: STREAMING_GENRES[bit],
+                    });
+                }
+            }
+        }
+        return result;
+    }
 
     /** Replaces the groups with those of `file`; services with no titles are dropped. */
     apply(file: StreamingServiceFile | null | undefined): void {
@@ -218,14 +253,16 @@ export class StreamingGroups {
      */
     genreCategories(
         selectedCategoryId: number | null | undefined,
-        counts: ReadonlyMap<number, number>
+        counts: ReadonlyMap<number, number>,
+        type?: StreamingContentType
     ) {
+        const hidden = type ? this.hidden[type] : null;
         const serviceId = this.serviceIdOf(selectedCategoryId);
         if (serviceId === null) return [];
         const result: { category_id: string; category_name: string; parent_id: number }[] = [];
         for (const bit of GENRE_DISPLAY_ORDER) {
             const id = this.genreId(serviceId, bit);
-            if ((counts.get(id) ?? 0) > 0) {
+            if ((counts.get(id) ?? 0) > 0 && !hidden?.has(String(id))) {
                 result.push({
                     category_id: String(id),
                     category_name: `› ${STREAMING_GENRES[bit]}`,
