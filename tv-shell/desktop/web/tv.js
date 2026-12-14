@@ -2915,9 +2915,9 @@
     })();
 
     // Updates for the Windows app: a quiet check a few seconds after start (and every 6 hours while it stays open) offers a
-    // newer build; an "Updates" entry in the left menu checks on demand. "Update now" downloads the installer (the app checks
+    // newer build; Settings > General ("Check for updates") checks on demand. "Update now" downloads the installer (the app checks
     // it against the published checksum) and runs it: the app closes, is replaced and opens again by itself.
-    // Kill switch for the automatic check: localStorage['win-update'] = 'off' (the menu entry stays).
+    // Kill switch for the automatic check: localStorage['win-update'] = 'off' (the Settings button stays).
     (function () {
         if (!desktop) return;
         var SNOOZE_MS = 6 * 3600 * 1000;
@@ -3005,44 +3005,10 @@
             }).catch(function () { if (manual) show('Updates', 'Could not check for updates.', [{ label: 'Close', run: close }]); });
         }
 
-        // "Updates" entry: a copy of the page's own Settings link, so it looks and focuses like its neighbours.
-        var scheduled = false;
-        function ensure() {
-            scheduled = false;
-            var footer = document.querySelector('.app-rail .rail-footer');
-            if (!footer || footer.querySelector('[data-streambros-update-link]')) return;
-            var links = footer.querySelectorAll('a.rail-shortcut');
-            var model = null;
-            for (var i = 0; i < links.length; i++) {
-                if (/\/workspace\/settings\/?$/.test((links[i].getAttribute('href') || '').split('?')[0])) model = links[i];
-            }
-            if (!model) return;
-            var a = model.cloneNode(true);
-            a.setAttribute('data-streambros-update-link', '1');
-            a.setAttribute('href', '#');
-            a.removeAttribute('routerLink');
-            a.removeAttribute('data-test-id');
-            a.setAttribute('aria-label', 'Updates');
-            a.classList.remove('is-active');
-            var icon = a.querySelector('mat-icon, .mat-icon');
-            if (icon) icon.textContent = 'system_update';
-            var label = a.querySelector('.rail-label');
-            if (label) label.textContent = 'Updates';
-            a.addEventListener('click', function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                check(true);
-            }, true);
-            footer.insertBefore(a, model);
-        }
-        function schedule() {
-            if (scheduled) return;
-            scheduled = true;
-            setTimeout(ensure, 250);
-        }
+        // Settings > General has the "Check for updates" button (the page calls this).
+        api.checkUpdate = function () { check(true); };
+
         function start() {
-            new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
-            schedule();
             if (!killSwitchOff('win-update')) {
                 setTimeout(function () { check(false); }, 8000);
                 setInterval(function () { if (!box) check(false); }, SNOOZE_MS);

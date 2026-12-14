@@ -1,4 +1,4 @@
-/** Windows app: the "Updates" menu entry, the quiet offer, and the 12-hour flag (stand-in page, stand-in app answers). */
+/** Windows app: the check asked for from Settings, the quiet offer, and the 12-hour flag (stand-in page, stand-in app answers). */
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -43,9 +43,9 @@ answers = { check: same, status: { current: 200, state: 'idle', percent: 0, mess
 let page = await open();
 await page.waitForTimeout(800);
 check(await page.evaluate(() => window.__tvShell12h === true), 'Windows app: the 12-hour flag is set');
-check(await page.locator('[data-streambros-update-link]').count() === 1, 'an "Updates" entry is added to the menu footer');
-check((await page.locator('[data-streambros-update-link] .rail-label').textContent()) === 'Updates', 'it is labelled "Updates"');
-await page.click('[data-streambros-update-link]');
+check(await page.locator('[data-streambros-update-link]').count() === 0, 'no extra "Updates" entry in the left menu (it lives in Settings)');
+check(await page.evaluate(() => typeof window.__tvShell.checkUpdate === 'function'), 'the Settings button can ask for a check');
+await page.evaluate(() => window.__tvShell.checkUpdate());
 await page.waitForSelector('[data-streambros-update]');
 await page.waitForFunction(() => /up to date/.test(document.querySelector('[data-streambros-update]').textContent));
 check(true, 'clicking it, when up to date, says so');
@@ -68,7 +68,7 @@ answers = {
 };
 page = await open();
 await page.waitForTimeout(500);
-await page.click('[data-streambros-update-link]');
+await page.evaluate(() => window.__tvShell.checkUpdate());
 await page.waitForFunction(() => /Update available/.test(document.body.textContent));
 check(await page.evaluate(() => /2026-12-14 13:05 UTC/.test(document.querySelector('[data-streambros-update]').textContent)), 'a newer build is offered with its date');
 await page.getByText('Update now').click();
@@ -92,7 +92,7 @@ await page.close();
 answers = { check: newer, install: { ok: true }, status: { current: 100, state: 'error', percent: 0, message: 'The download does not match its checksum, so it was not installed.' } };
 page = await open();
 await page.waitForTimeout(400);
-await page.click('[data-streambros-update-link]');
+await page.evaluate(() => window.__tvShell.checkUpdate());
 await page.getByText('Update now').click();
 await page.waitForFunction(() => /checksum/.test(document.body.textContent), null, { timeout: 8000 });
 check(true, 'a failed download is shown with its reason');

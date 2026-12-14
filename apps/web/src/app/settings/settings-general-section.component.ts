@@ -10,6 +10,10 @@ import {
     StartupBehaviorOption,
     StartupWindowModeOption,
 } from './settings.models';
+import {
+    isWindowsApp,
+    SettingsWindowsUpdatesCardComponent,
+} from './settings-windows-updates-card.component';
 import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
 import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
 
@@ -22,6 +26,7 @@ import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-de
         MatSelectModule,
         MatSlideToggleModule,
         ReactiveFormsModule,
+        SettingsWindowsUpdatesCardComponent,
         TranslateModule,
     ],
     templateUrl: './settings-general-section.component.html',
@@ -44,4 +49,6 @@ export class SettingsGeneralSectionComponent {
     /** Desktop only: the window-mode select needs the main-process mirror and F11 */
     readonly supportsStartupWindowMode = input(false);
     readonly supportsPortalConnectivityGuard = input(false);
+    /** The Windows app only: its own "App updates" card. */
+    readonly windowsApp = isWindowsApp();
 }
