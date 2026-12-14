@@ -109,12 +109,14 @@
                         <div
                             class="category-group-header"
                             [attr.data-group-key]="group.key"
-                            (click)="
-                                supportsVisibility
-                                    ? toggleGroupSelection(group.items)
-                                    : null
-                            "
+                            (click)="toggleGroupOpen(group.key)"
+                            [attr.aria-expanded]="isGroupOpen(group.key)"
                         >
+                            <mat-icon class="category-group-header__chevron">{{
+                                isGroupOpen(group.key)
+                                    ? 'expand_more'
+                                    : 'chevron_right'
+                            }}</mat-icon>
                             @if (supportsVisibility) {
                                 <mat-checkbox
                                     [checked]="
@@ -163,7 +165,10 @@
                             }
                         </div>
                     }
-                    @for (category of group.items; track category.id) {
+                    @for (
+                        category of isGroupOpen(group.key) ? group.items : [];
+                        track category.id
+                    ) {
                     <div
                         class="category-item"
                         [attr.data-category-id]="category.xtream_id"

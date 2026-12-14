@@ -233,6 +233,26 @@ export class CategoryManagementDialogComponent implements OnInit {
         );
     }
 
+    /** Group lines the user opened (Live TV). Every group starts closed; a search opens the ones with matches. */
+    readonly openGroups = signal<ReadonlySet<string>>(new Set());
+
+    isGroupOpen(key: string): boolean {
+        return (
+            this.data.contentType !== 'live' ||
+            (key === '' && this.groups().length === 1) ||
+            this.searchTerm().trim() !== '' ||
+            this.openGroups().has(key)
+        );
+    }
+
+    toggleGroupOpen(key: string): void {
+        this.openGroups.update((open) => {
+            const next = new Set(open);
+            if (!next.delete(key)) next.add(key);
+            return next;
+        });
+    }
+
     groupSelectedCount(items: readonly CategoryWithSelection[]): number {
         return items.filter((c) => c.selected).length;
     }
