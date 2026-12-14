@@ -137,6 +137,7 @@ final class DesktopServer extends NanoHTTPD {
                 // A newer build is taking over: leave right after answering.
                 new Thread(() -> {
                     try { Thread.sleep(300); } catch (InterruptedException ignored) { /* leaving anyway */ }
+                    DesktopMain.closeWindow();
                     System.exit(0);
                 }).start();
                 return json("ok");

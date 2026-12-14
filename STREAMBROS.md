@@ -161,6 +161,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 ## Windows categories (branch win/own-tv-js, 2026-12-14)
 - Owner asked for the Fire TV/phone category customization on Windows. The Angular-only parts of 2181de8 (hide/show), b684bb8+3377b1a+327c78f (country groups, Live only, collapsible), 150e982+75bbda4+9a804ec (Movies/Series platforms + genres) were cherry-picked onto this branch WITHOUT the tv-shell/android parts (native Live TV stays Android-only). Same kill switches (`category-hide`, `streaming-groups`). Merge note: these Angular files will also come in via the Android stack, so the same changes arrive twice (git should treat identical hunks as already applied; check on merge). Not yet seen on a real Windows PC.
 
+## Windows update left old windows open (fixed 2026-12-14, branch win/own-tv-js)
+- Owner: after the in-app update finished, the OLD app window stayed open next to the new one. Cause: the installer only ran `taskkill /IM StreamBros.exe`; the Edge/Chrome window the app opened (`--app`, profile `%LOCALAPPDATA%\StreamBros\browser`) is a separate process and kept running. Fix: installer `PrepareToInstall` (and uninstall) also stops browser processes whose command line has `--user-data-dir=*StreamBros*browser*` (PowerShell); the app keeps its window `Process` and `DesktopMain.closeWindow()` runs on `/api/desktop-quit`. The fix is in the NEW installer, so the update that installs this build from an older one benefits too (the installer that runs is the new one). Untested on a real PC.
+
 ## Open items waiting on the owner's testing
 - Fire TV stats box output ("guide on this device", "guide file") if the guide still does not load.
 - Recently viewed on the real Stick (emulator works).

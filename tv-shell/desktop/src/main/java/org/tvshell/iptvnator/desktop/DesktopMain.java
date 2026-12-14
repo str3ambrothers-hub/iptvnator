@@ -36,6 +36,21 @@ public final class DesktopMain {
         if (out != null) out.println(line);
     }
 
+    /** The window this copy opened (Edge or Chrome), so quitting can close it too. */
+    private static volatile Process windowProcess;
+
+    /** Closes the window this copy opened; ending only the app would leave an empty window behind. */
+    static void closeWindow() {
+        Process w = windowProcess;
+        if (w == null) return;
+        try {
+            w.descendants().forEach(ProcessHandle::destroyForcibly);
+            w.destroyForcibly();
+        } catch (RuntimeException ignored) {
+            // leaving anyway
+        }
+    }
+
     private static File dataDir() {
         String local = System.getenv("LOCALAPPDATA");
         File base = local != null && !local.isEmpty() ? new File(local) : new File(System.getProperty("user.home"), ".local/share");
@@ -85,6 +100,7 @@ public final class DesktopMain {
         }
 
         Process window = BrowserLauncher.open(server.baseUrl(), new File(data, "browser"));
+        windowProcess = window;
         if (window == null) {
             log("no Edge or Chrome found; opening the default browser");
             try {
