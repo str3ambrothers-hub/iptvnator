@@ -86,6 +86,28 @@
             <mat-icon>{{ passwordToggle.icon() }}</mat-icon>
         </button>
     </mat-form-field>
+    @if (simple && ownServerAllowed) {
+    <mat-checkbox
+        class="own-server-box"
+        data-test-id="own-server-checkbox"
+        [checked]="ownServer()"
+        (change)="setOwnServer($event.checked)"
+        >Use my own server</mat-checkbox
+    >
+    @if (ownServer()) {
+    <mat-form-field class="w-full" subscriptSizing="dynamic">
+        <mat-label for="ownServerUrl">Server address</mat-label>
+        <input matInput type="text" id="ownServerUrl" formControlName="serverUrl" />
+        <mat-hint>Example: http://yourserver.com:8080</mat-hint>
+        <mat-error>Enter the full address, starting with http:// or https://</mat-error>
+    </mat-form-field>
+    <mat-form-field class="w-full" subscriptSizing="dynamic">
+        <mat-label for="ownBackupServerUrl">Backup server (optional)</mat-label>
+        <input matInput type="text" id="ownBackupServerUrl" formControlName="backupServerUrl" />
+        <mat-error>Enter the full address, starting with http:// or https://</mat-error>
+    </mat-form-field>
+    }
+    }
     @if (!simple) {
     <details
         class="app-dialog-disclosure"
