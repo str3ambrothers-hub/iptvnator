@@ -33,8 +33,8 @@ cd "$WORK/ffmpeg"
   --extra-cflags="-Os -fPIE" --extra-ldflags="-pie -Wl,-z,max-page-size=16384" \
   --enable-protocol=pipe,file \
   --enable-demuxer=mpegts,matroska,mov,avi,flv,mpegps \
-  --enable-parser=h264,hevc,aac,aac_latm,ac3,dca,mpegaudio,mpeg4video,mpegvideo,vc1,vp9,av1 \
-  --enable-decoder=dca,ac3,eac3,aac,mp3 \
+  --enable-parser=h264,hevc,aac,aac_latm,ac3,dca,mlp,mpegaudio,mpeg4video,mpegvideo,vc1,vp9,av1 \
+  --enable-decoder=dca,truehd,mlp,ac3,eac3,aac,mp3 \
   --enable-encoder=aac \
   --enable-muxer=mpegts,null \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,null \

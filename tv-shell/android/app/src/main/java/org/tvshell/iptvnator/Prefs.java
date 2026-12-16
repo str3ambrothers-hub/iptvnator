@@ -20,6 +20,7 @@ public class Prefs {
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
     public static final String KEY_DUAL_STREAM = "dualStream";
     public static final String KEY_ENGLISH_AUDIO = "englishAudio";
+    public static final String KEY_DTS_CONVERT = "dtsConvert";
     public static final String KEY_DUAL_STACKED = "dualStacked";
     public static final String KEY_DUAL_PICTURE = "dualPicture";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
@@ -143,6 +144,15 @@ public class Prefs {
 
     public void setDualPicture(int value) {
         prefs.edit().putInt(KEY_DUAL_PICTURE, value).apply();
+    }
+
+    /** Phone app: a cast whose sound is DTS goes through the phone, which turns the sound into AAC (on unless switched off). */
+    public boolean dtsConvert() {
+        return prefs.getBoolean(KEY_DTS_CONVERT, true);
+    }
+
+    public void setDtsConvert(boolean value) {
+        prefs.edit().putBoolean(KEY_DTS_CONVERT, value).apply();
     }
 
     /** Movies and episodes start with the English sound track when they have one (on unless switched off in Settings). */

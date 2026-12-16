@@ -74,6 +74,22 @@ public final class CastService implements CastHandler {
      * (the TV then only talks to the phone). @return null when the TV accepted it, otherwise a short reason.
      */
     public String playOn(UpnpCast.Renderer tv, String url, String title) {
+        // A stream whose first sound track is DTS plays silently on many TVs (they accept it and then play no
+        // sound): go through the phone straight away and turn the sound into AAC. Kill switch: Settings.
+        java.io.File converter = new org.tvshell.iptvnator.Prefs(context).dtsConvert() ? DtsConverter.program(context) : null;
+        if (converter != null && DtsConverter.needsConverting(converter, url)) {
+            String converted = relayUrl(url, converter);
+            if (converted != null) {
+                String errConverted = UpnpCast.play(tv, converted, title);
+                if (errConverted == null) {
+                    current = tv;
+                    CastKeepAliveService.start(context);
+                    CastKeepAliveService.status(context, "DTS sound is being converted for the TV");
+                    return null;
+                }
+            }
+            // The conversion route failed: fall through to the normal routes below.
+        }
         String err = UpnpCast.play(tv, url, title);
         if (err == null) {
             current = tv;
@@ -91,6 +107,10 @@ public final class CastService implements CastHandler {
     }
 
     private synchronized String relayUrl(String url) {
+        return relayUrl(url, null);
+    }
+
+    private synchronized String relayUrl(String url, java.io.File converter) {
         if (relay == null) {
             relay = new CastRelay();
             relay.setListener(new CastRelay.Listener() {
@@ -99,7 +119,7 @@ public final class CastService implements CastHandler {
                 }
             });
         }
-        return relay.urlFor(url);
+        return relay.urlFor(url, converter);
     }
 
     /** Ends the cast on the TV and the keep-alive service; @return null or a reason. */

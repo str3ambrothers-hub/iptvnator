@@ -1,0 +1,120 @@
+package org.tvshell.iptvnator.server;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.concurrent.atomic.AtomicReference;
+
+/**
+ * Phone build only: turns a stream's DTS (or TrueHD) sound into AAC for TVs that cannot play it, using a small
+ * FFmpeg program (LGPL build, tv-shell/android/ffmpeg-cli) shipped as libffmpeg.so in the app's native-library
+ * folder, the only place Android lets an app run a program from. Video is copied untouched. Without the
+ * program (for example a 32-bit phone) every method says "not available" and the cast behaves as before.
+ */
+final class DtsConverter {
+    private static final String AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36";
+    private static final int PROBE_BYTES = 3 * 1024 * 1024;
+
+    private DtsConverter() {}
+
+    /** @return the FFmpeg program, or null when this build has none for this phone. */
+    static File program(Context context) {
+        File f = new File(context.getApplicationInfo().nativeLibraryDir, "libffmpeg.so");
+        return f.isFile() && f.canExecute() ? f : null;
+    }
+
+    /** Reads the first few MB of the stream and asks FFmpeg what the first sound track is. Blocks up to ~15 s. */
+    static boolean needsConverting(File program, String url) {
+        HttpURLConnection c = null;
+        Process p = null;
+        try {
+            c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", AGENT);
+            if (c.getResponseCode() >= 400) return false;
+            p = new ProcessBuilder(program.getPath(), "-hide_banner", "-i", "pipe:0").redirectErrorStream(true).start();
+            final Process proc = p;
+            final StringBuilder log = new StringBuilder();
+            Thread reader = new Thread(new Runnable() {
+                @Override public void run() {
+                    byte[] buf = new byte[4096];
+                    try {
+                        InputStream in = proc.getInputStream();
+                        int n;
+                        while ((n = in.read(buf)) > 0 && log.length() < 64 * 1024) {
+                            synchronized (log) { log.append(new String(buf, 0, n, "UTF-8")); }
+                        }
+                    } catch (IOException ignored) { }
+                }
+            }, "dts-probe-log");
+            reader.start();
+            OutputStream out = p.getOutputStream();
+            InputStream in = c.getInputStream();
+            byte[] buf = new byte[16 * 1024];
+            int total = 0;
+            try {
+                int n;
+                while (total < PROBE_BYTES && (n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    total += n;
+                }
+                out.close();
+            } catch (IOException ignored) {
+                // FFmpeg may have found what it needs and stopped listening: fine.
+            }
+            reader.join(8000);
+            synchronized (log) { return DtsLog.firstAudioNeedsConverting(log.toString()); }
+        } catch (IOException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            if (p != null) p.destroy();
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /**
+     * Starts the converter: the original stream goes in on stdin, MPEG-TS with AAC sound comes out on stdout.
+     * Sound with more than 5.1 channels is reduced to the closest layout AAC can carry. Subtitles are dropped.
+     */
+    static Process start(File program) throws IOException {
+        return new ProcessBuilder(program.getPath(),
+                "-hide_banner", "-loglevel", "error",
+                "-fflags", "+genpts+discardcorrupt",
+                "-probesize", "3000000", "-analyzeduration", "3000000",
+                "-i", "pipe:0",
+                "-map", "0:v:0?", "-map", "0:a?",
+                "-c:v", "copy",
+                "-c:a", "aac", "-b:a", "384k",
+                "-af", "aformat=channel_layouts=mono|stereo|5.1",
+                "-f", "mpegts", "-flush_packets", "1", "-muxdelay", "0",
+                "pipe:1")
+                .redirectErrorStream(false).start();
+    }
+
+    /** Drains the program's error output so it never blocks; the last line is kept for the notification. */
+    static AtomicReference<String> drainErrors(final Process p) {
+        final AtomicReference<String> last = new AtomicReference<String>("");
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getErrorStream(), "UTF-8"));
+                    String line;
+                    while ((line = r.readLine()) != null) if (!line.trim().isEmpty()) last.set(line.trim());
+                } catch (IOException ignored) { }
+            }
+        }, "dts-convert-errors");
+        t.setDaemon(true);
+        t.start();
+        return last;
+    }
+}

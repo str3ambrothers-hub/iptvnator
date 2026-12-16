@@ -39,6 +39,10 @@ final class CastRelay extends NanoHTTPD {
     /** Told about what the relay sees (stream opened, provider dropped, reconnected), for the notification. */
     interface Listener { void onEvent(String line); }
 
+    /** Tokens whose stream goes through the FFmpeg program (DTS sound turned into AAC). */
+    private final java.util.Set<String> converting = Collections.synchronizedSet(new java.util.HashSet<String>());
+    private volatile java.io.File converter;
+
     private volatile Listener listener;
     private volatile int reconnects;
     private volatile int tvOpens;
@@ -59,6 +63,11 @@ final class CastRelay extends NanoHTTPD {
 
     /** @return the address the TV should open for {@code originUrl}, or null when the phone has no Wi-Fi address. */
     synchronized String urlFor(String originUrl) {
+        return urlFor(originUrl, null);
+    }
+
+    /** As above; with a {@code program}, the stream's DTS sound is converted to AAC on the way (MPEG-TS out). */
+    synchronized String urlFor(String originUrl, java.io.File program) {
         String ip = lanAddress();
         if (ip == null) return null;
         try {
@@ -68,7 +77,11 @@ final class CastRelay extends NanoHTTPD {
         }
         String token = UUID.randomUUID().toString().replace("-", "");
         origins.put(token, originUrl);
-        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + extensionOf(originUrl);
+        if (program != null) {
+            converter = program;
+            converting.add(token);
+        }
+        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? ".ts" : extensionOf(originUrl));
     }
 
     static String extensionOf(String url) {
@@ -121,6 +134,7 @@ final class CastRelay extends NanoHTTPD {
         if (parts.length < 3 || !parts[1].equals("relay")) return plain(404, "not found");
         String origin = origins.get(parts[2]);
         if (origin == null) return plain(404, "not found");
+        if (converting.contains(parts[2]) && converter != null) return serveConverted(origin);
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(origin).openConnection();
@@ -171,6 +185,75 @@ final class CastRelay extends NanoHTTPD {
         } catch (IOException e) {
             if (c != null) c.disconnect();
             return plain(502, "could not reach the provider");
+        }
+    }
+
+    /**
+     * The stream with its DTS sound turned into AAC: the provider's bytes go into the FFmpeg program, its MPEG-TS
+     * output goes to the TV. Live streams reconnect as in the plain relay. The TV cannot seek in it (no ranges).
+     */
+    private Response serveConverted(String origin) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(origin).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", AGENT);
+            int code = c.getResponseCode();
+            if (code >= 400) {
+                c.disconnect();
+                return plain(code, "the provider answered " + code);
+            }
+            final HttpURLConnection conn = c;
+            final boolean live = c.getContentLengthLong() < 0;
+            final InputStream source = live ? new LiveStream(origin, c) : c.getInputStream();
+            final Process p = DtsConverter.start(converter);
+            final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p);
+            tvOpens++;
+            note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AAC");
+            Thread pump = new Thread(new Runnable() {
+                @Override public void run() {
+                    byte[] buf = new byte[32 * 1024];
+                    try {
+                        java.io.OutputStream out = p.getOutputStream();
+                        int n;
+                        while ((n = source.read(buf)) >= 0) {
+                            if (n > 0) out.write(buf, 0, n);
+                        }
+                        out.close();
+                    } catch (IOException ignored) {
+                        // the TV left, or the converter stopped: the output side ends the response
+                    }
+                }
+            }, "dts-convert-in");
+            pump.setDaemon(true);
+            pump.start();
+            InputStream body = new java.io.FilterInputStream(p.getInputStream()) {
+                @Override public int read(byte[] b, int off, int len) throws IOException {
+                    int n = super.read(b, off, len);
+                    if (n < 0) {
+                        String err = lastError.get();
+                        if (!err.isEmpty()) note("Converter stopped: " + err);
+                    }
+                    return n;
+                }
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally {
+                        p.destroy();
+                        try { source.close(); } catch (IOException ignored) { }
+                        conn.disconnect();
+                        note("TV closed the converted stream");
+                    }
+                }
+            };
+            Response r = newChunkedResponse(status(200), "video/mpeg", body);
+            r.addHeader("Accept-Ranges", "none");
+            r.addHeader("transferMode.dlna.org", "Streaming");
+            return r;
+        } catch (IOException e) {
+            if (c != null) c.disconnect();
+            return plain(502, "could not reach the provider or start the converter");
         }
     }
 

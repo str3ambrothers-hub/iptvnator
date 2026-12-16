@@ -161,6 +161,17 @@ public class SettingsActivity extends Activity {
                 prefs.setEnglishAudio(isChecked);
             }
         });
+        CheckBox dtsConvert = findViewById(R.id.dts_convert);
+        if (org.tvshell.iptvnator.flavor.Extras.isPhone()) {
+            dtsConvert.setVisibility(android.view.View.VISIBLE);
+            dtsConvert.setChecked(prefs.dtsConvert());
+            dtsConvert.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    prefs.setDtsConvert(isChecked);
+                }
+            });
+        }
         CheckBox dualStream = findViewById(R.id.dual_stream);
         dualStream.setChecked(prefs.dualStream());
         dualStream.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

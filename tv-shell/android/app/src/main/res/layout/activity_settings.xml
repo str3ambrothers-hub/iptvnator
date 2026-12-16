@@ -139,6 +139,12 @@
             android:text="@string/setting_update_check" />
 
         <CheckBox
+            android:id="@+id/dts_convert"
+            style="@style/SettingsRadio"
+            android:visibility="gone"
+            android:text="@string/setting_dts_convert" />
+
+        <CheckBox
             android:id="@+id/english_audio"
             style="@style/SettingsRadio"
             android:text="@string/setting_english_audio" />

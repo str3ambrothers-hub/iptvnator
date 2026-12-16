@@ -265,6 +265,23 @@ jobs:
         working-directory: ${{ env.SHELL_DIR }}/android
         run: ffmpeg/build-ffmpeg.sh "$ANDROID_HOME/ndk/26.1.10909125"
 
+      # Phone app only: the small FFmpeg program the cast relay uses to turn DTS sound into AAC for TVs that
+      # cannot play DTS. LGPL-only (the script refuses anything else). Built once and cached.
+      - name: Cache the phone cast DTS converter
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
+        id: cli-cache
+        uses: actions/cache@v4
+        with:
+          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libffmpeg.so
+          key: ffmpeg-cli-${{ hashFiles('tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh') }}
+
+      - name: Build the phone cast DTS converter
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.build_phone) && steps.cli-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        env:
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+        run: tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh
+
       - name: Build the phone Cast APK
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
         shell: bash
@@ -282,6 +299,7 @@ jobs:
             echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
             export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
           fi
+          test -x app/src/phone/jniLibs/arm64-v8a/libffmpeg.so || { echo "the DTS converter was not built"; exit 1; }
           ./gradlew --no-daemon :cast:check :app:assemblePhoneRelease
           test -f app/build/outputs/apk/phone/release/app-phone-release.apk
           cp app/build/outputs/apk/phone/release/app-phone-release.apk ../../dist/streambros-cast.apk
