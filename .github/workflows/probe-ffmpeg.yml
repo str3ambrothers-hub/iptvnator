@@ -7,6 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: |
-          for g in com/arthenica/ffmpeg-kit-audio com/arthenica/ffmpeg-kit-full io/github/jamaismagic/ffmpeg/ffmpeg-kit-lts-16kb io/github/anilbeesetti/nextlib-media3ext io/github/anilbeesetti/nextlib-mediainfo; do
-            echo "== $g"; curl -s -m 20 "https://repo1.maven.org/maven2/$g/maven-metadata.xml" | grep -E "<latest>|<release>" | tail -2
-          done
+          B=https://repo1.maven.org/maven2/io/github/jamaismagic/ffmpeg/ffmpeg-kit-lts-16kb/6.1.7
+          curl -s -m 20 "$B/" | grep -oE 'href="[^"]+"' | head -20
+          curl -s -m 20 "$B/ffmpeg-kit-lts-16kb-6.1.7.pom" | grep -iE "license|<name>|<url>|scm" | head -12
+          curl -s -m 120 -o k.aar "$B/ffmpeg-kit-lts-16kb-6.1.7.aar" && ls -l k.aar && unzip -l k.aar | grep -E "\.so|classes" | head -20
+          mkdir x && cd x && unzip -q ../k.aar
+          for f in jni/arm64-v8a/libavcodec.so; do echo "== $f"; for s in dca aac ac3 eac3 libx264 libfdk mpegts matroska; do printf "%s: " $s; strings $f | grep -c -i "$s"; done; strings $f | grep -iE "^(dca|dts)" | head -5; done
+          strings jni/arm64-v8a/libavutil.so | grep -iE "enable-gpl|--enable|configuration" | head -5
+          strings jni/arm64-v8a/libavcodec.so | grep -E "^--enable|--disable-gpl|enable-gpl" | head -20
