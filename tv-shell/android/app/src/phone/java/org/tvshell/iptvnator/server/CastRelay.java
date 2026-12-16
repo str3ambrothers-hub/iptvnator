@@ -134,7 +134,16 @@ final class CastRelay extends NanoHTTPD {
         if (parts.length < 3 || !parts[1].equals("relay")) return plain(404, "not found");
         String origin = origins.get(parts[2]);
         if (origin == null) return plain(404, "not found");
-        if (converting.contains(parts[2]) && converter != null) return serveConverted(origin);
+        if (converting.contains(parts[2]) && converter != null) {
+            if (session.getMethod() == Method.HEAD) {
+                // A TV often asks with HEAD first: answer at once, without starting the converter.
+                Response head = newFixedLengthResponse(status(200), "video/mpeg", "");
+                head.addHeader("Accept-Ranges", "none");
+                head.addHeader("transferMode.dlna.org", "Streaming");
+                return head;
+            }
+            return serveConverted(origin);
+        }
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(origin).openConnection();
