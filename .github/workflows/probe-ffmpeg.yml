@@ -1,0 +1,12 @@
+name: probe-ffmpeg
+on:
+  push:
+    branches: ['probe/**']
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for g in com/arthenica/ffmpeg-kit-audio com/arthenica/ffmpeg-kit-full io/github/jamaismagic/ffmpeg/ffmpeg-kit-lts-16kb io/github/anilbeesetti/nextlib-media3ext io/github/anilbeesetti/nextlib-mediainfo; do
+            echo "== $g"; curl -s -m 20 "https://repo1.maven.org/maven2/$g/maven-metadata.xml" | grep -E "<latest>|<release>" | tail -2
+          done
