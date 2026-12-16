@@ -24,6 +24,10 @@ on:
         description: "Also build (and, with create_release, publish) the phone Cast app. Off: only the TV app is built, and the phone link is left alone"
         type: boolean
         default: false
+      publish_tv:
+        description: "With create_release: also publish the TV app. Off: only the phone Cast link is refreshed (a phone-only change)"
+        type: boolean
+        default: true
   pull_request:
     paths:
       - "tv-shell/**"
@@ -237,6 +241,30 @@ jobs:
       # The phone-only Cast app: its own flavour (src/phone: the casting code, its permissions and phone.js),
       # package org.tvshell.iptvnator.phone (installs next to the TV app). The TV APK above contains none of it.
       # Pull requests and pushes build it too (to catch breakage); a manual run builds it only when asked.
+      # Phone app only: FFmpeg's audio decoders (DTS, TrueHD, AC3/E-AC3), LGPL build (no --enable-gpl),
+      # for sound tracks the phone cannot decode itself. Built once and cached; see tv-shell/android/ffmpeg.
+      - name: Cache the phone app's FFmpeg audio decoders
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          # the whole FFmpeg folder: the libraries plus the headers the JNI glue compiles against
+          path: ${{ env.SHELL_DIR }}/android/ffmpeg/src/main/jni/ffmpeg
+          key: ffmpeg-audio-${{ hashFiles('tv-shell/android/ffmpeg/build-ffmpeg.sh') }}
+
+      # The NDK is needed both to build FFmpeg and for the small JNI glue Gradle compiles (same version
+      # as ndkVersion in ffmpeg/build.gradle).
+      - name: Install the Android NDK (phone app's decoders)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
+        shell: bash
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+
+      - name: Build the phone app's FFmpeg audio decoders
+        if: ${{ (github.event_name != 'workflow_dispatch' || inputs.build_phone) && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        working-directory: ${{ env.SHELL_DIR }}/android
+        run: ffmpeg/build-ffmpeg.sh "$ANDROID_HOME/ndk/26.1.10909125"
+
       - name: Build the phone Cast APK
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
         shell: bash
@@ -282,6 +310,7 @@ jobs:
       contents: write
     steps:
       - name: Download the APK
+        if: ${{ inputs.publish_tv }}
         uses: actions/download-artifact@v7
         with:
           name: ${{ needs.build.outputs.apk_name }}
@@ -295,6 +324,7 @@ jobs:
           path: dist
 
       - name: Publish a GitHub release
+        if: ${{ inputs.publish_tv }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -322,6 +352,7 @@ jobs:
       # https://github.com/<owner>/<repo>/releases/download/tv-shell-latest/streambros-tv.apk
       # The old name (iptvnator-tv.apk) is published too, so a short link made before the rename keeps working.
       - name: Refresh the fixed "latest" link
+        if: ${{ inputs.publish_tv }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

@@ -20,6 +20,15 @@ public final class Extras {
         return true;
     }
 
+    /**
+     * Media3 extension-renderer mode for the built-in players. The phone app carries FFmpeg's audio decoders
+     * (module :ffmpeg, LGPL build): {@code EXTENSION_RENDERER_MODE_ON} means they are used only for a sound
+     * track the phone cannot decode itself (DTS on most phones); every other track plays exactly as before.
+     */
+    public static int extensionRendererMode() {
+        return androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON;
+    }
+
     /** @return the handler for {@code /api/cast/...}. */
     public static CastHandler castHandler(Context context) {
         return CastService.get(context);

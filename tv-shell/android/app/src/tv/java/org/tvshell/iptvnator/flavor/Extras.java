@@ -19,6 +19,14 @@ public final class Extras {
         return false;
     }
 
+    /**
+     * Media3 extension-renderer mode for the built-in players. The TV app has no extra decoders:
+     * {@code EXTENSION_RENDERER_MODE_OFF}.
+     */
+    public static int extensionRendererMode() {
+        return androidx.media3.exoplayer.DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF;
+    }
+
     /** @return the handler for {@code /api/cast/...}, or null when this build cannot cast. */
     public static CastHandler castHandler(Context context) {
         return null;

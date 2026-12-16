@@ -118,7 +118,7 @@ public class DualStreamActivity extends Activity {
         void open() {
             release();
             DefaultRenderersFactory renderers = new DefaultRenderersFactory(DualStreamActivity.this)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                .setExtensionRendererMode(org.tvshell.iptvnator.flavor.Extras.extensionRendererMode())
                 .setEnableDecoderFallback(true);
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)

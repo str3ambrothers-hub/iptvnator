@@ -394,7 +394,7 @@ public class NativePlayerActivity extends android.app.Activity {
             player = null;
         }
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setExtensionRendererMode(org.tvshell.iptvnator.flavor.Extras.extensionRendererMode())
             .setEnableDecoderFallback(true);
         if (software) renderers.setMediaCodecSelector(softwareFirstSelector());
         // Providers often redirect http to https (or back) and some refuse unknown clients.

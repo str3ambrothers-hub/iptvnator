@@ -3,7 +3,7 @@
 Living notes for the StreamBros apps (Fire TV / Android TV app and Windows app), built from this fork of
 IPTVnator. Read this first in a new session. Update it at the end of every work session.
 
-Last updated: 2026-12-08 · master contains the Fire TV line (`feat/fire-native-live-tv`), the phone app (`feat/phone-cast`) and the Windows VLC resume (`win/vlc-resume`), merged on the user's say-so on 2026-12-08
+Last updated: 2026-12-16 (phone DTS sound, see the last section) · earlier: master contains the Fire TV line (`feat/fire-native-live-tv`), the phone app (`feat/phone-cast`) and the Windows VLC resume (`win/vlc-resume`), merged on the user's say-so on 2026-12-08
 
 ## What this is
 - **StreamBros** is a sideloaded Android/Fire TV app (`tv-shell/android`) and a Windows app (`tv-shell/desktop`),
@@ -18,7 +18,7 @@ Last updated: 2026-12-08 · master contains the Fire TV line (`feat/fire-native-
 2. **Kill switches** for user-visible changes (a `localStorage` key set to `off`; list below).
 3. **No merge until the owner says "merge"** (the owner said it on 2026-12-05; ask again for later work).
 4. **Fixed pre-release links** (below): builds overwrite the same link.
-5. **Keep the VLC fallback.** No libVLC / FFmpeg inside the app (client licensing).
+5. **Keep the VLC fallback.** No libVLC, and no GPL FFmpeg, inside the apps (client licensing). Exception (owner, 2026-12-16): the **phone app** carries FFmpeg's LGPL audio-only build for DTS (module `tv-shell/android/ffmpeg`); never add `--enable-gpl`/`--enable-nonfree`, and note that ready-made Maven builds (Jellyfin's `media3-ffmpeg-decoder`, NextLib) are GPL, so do not use them.
 6. **Plain explanations** that say what is unverified. Never claim something works on a device it was not tried on.
 7. Do not run two publishing builds at the same time.
 8. Every user-visible change gets a note in `.changes/` (see `.changes/README.md`).
@@ -290,3 +290,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - **Back-hold flashing fixed (2026-12-09, tester)**: after the swap the new player still received the held button's repeats and release, so it swapped back (flashing). Now the player only counts a hold whose first press (`repeatCount == 0`) it saw itself, ignores the release of a press it did not start, and `NativeLiveActivity.onBackPressed` ignores a Back within 1.5 s of a swap (`lastSwapAt`). Not verified on a device.
 ## Own-server sign-in box (all web-based apps)
 - Sign-in (`xtream-code-import`) has "Use my own server": unticked = built-in servers, ticked = blank server + optional backup fields; sign-in tests the typed servers instead of the built-in ones. Kill switch `localStorage['own-server']='off'`. Native Live TV follows the account's server via the page (ServerPair), so no Java change. Untested on real devices.
+
+## Phone: DTS sound (branch `feat/phone-dts`, stacked on `feat/own-server`, 2026-12-16, owner's request)
+- Owner's report: casting a movie to the Samsung gave "audio data not supported"; the phone's own player had no sound either and its audio menu said "none". VLC on Windows showed the file has ONE audio track, codec **DTS**. Most Android phones and newer Samsung TVs (and LG 2025 models; LG 2023/24 OLED and QNED85+ do decode DTS) have no DTS decoder. The Fire TV app already plays these with sound (owner), so it gets nothing.
+- Part 1 (this branch): phone playback. Module `:ffmpeg` (Media3 1.6.1's FFmpeg extension, Apache-2.0, + FFmpeg 6.0 LGPL, decoders dca/truehd/mlp/ac3/eac3, ARM only) as `phoneImplementation`; `Extras.extensionRendererMode()` = ON in the phone flavour (OFF on TV), used by `NativePlayerActivity` and `DualStreamActivity`, so FFmpeg is used only for a track the phone cannot decode. CI builds FFmpeg (NDK 26.1.10909125, cached by the script's hash). Phone licence text names FFmpeg/LGPL (`app/src/phone/res/values/strings.xml`). New workflow input `publish_tv` (untick for phone-only releases so the TV link and clients' Fire TV updates are left alone).
+- Part 2 (planned, owner agreed): casting a DTS movie. The cast relay checks the audio first; only for DTS (and TrueHD) does the phone convert the sound to AAC while it relays (video copied untouched), in the existing keep-alive background service (screen can be off; phone must stay on the Wi-Fi). Other movies cast exactly as now.
+- NOT verified: the FFmpeg build and the JNI library could only be built by CI; nothing tried on a phone yet.
