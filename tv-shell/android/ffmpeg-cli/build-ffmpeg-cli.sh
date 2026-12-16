@@ -43,10 +43,14 @@ cd "$WORK/ffmpeg"
 make -j"$(nproc)" ffmpeg
 "$TC/bin/llvm-strip" ffmpeg
 
-# Licence guard: this must be a plain LGPL build.
-if strings ffmpeg | grep -qE -- "--enable-(gpl|nonfree|version3)|libx264|libx265|fdk"; then
-  echo "ERROR: the FFmpeg build is not LGPL-only"; strings ffmpeg | grep -E -- "--enable-(gpl|nonfree|version3)|libx264|libx265|fdk" | head; exit 1
+# Licence guard: this must be a plain LGPL build. (The program's own text mentions "libx264" as a preset
+# file name, so the check reads the build settings instead of searching the binary for names.)
+if strings ffmpeg | grep -qE -- "--enable-(gpl|nonfree|version3)"; then
+  echo "ERROR: the FFmpeg build is not LGPL-only"; exit 1
 fi
+for flag in CONFIG_GPL CONFIG_NONFREE CONFIG_VERSION3 CONFIG_LIBX264 CONFIG_LIBX265 CONFIG_LIBFDK_AAC; do
+  if grep -qE "^#define $flag 1" config.h; then echo "ERROR: $flag is on: not an LGPL-only build"; exit 1; fi
+done
 strings ffmpeg | grep -q "LGPL" || { echo "ERROR: no LGPL marker in the program"; exit 1; }
 file ffmpeg | grep -q "ARM aarch64" || { echo "ERROR: not an arm64 program"; file ffmpeg; exit 1; }
 
