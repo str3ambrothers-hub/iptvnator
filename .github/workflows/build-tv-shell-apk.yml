@@ -257,7 +257,10 @@ jobs:
       - name: Install the Android NDK (phone app's decoders)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
         shell: bash
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+        run: |
+          # `yes` is cut off when sdkmanager finishes ("Broken pipe"): that must not fail the step.
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+          test -d "$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm"
 
       - name: Build the phone app's FFmpeg audio decoders
         if: ${{ (github.event_name != 'workflow_dispatch' || inputs.build_phone) && steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
