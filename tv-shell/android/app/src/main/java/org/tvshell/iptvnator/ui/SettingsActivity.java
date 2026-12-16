@@ -161,6 +161,16 @@ public class SettingsActivity extends Activity {
                 prefs.setEnglishAudio(isChecked);
             }
         });
+        // Phone app only: convert DTS sound while casting (the TV app does not cast).
+        CheckBox castConvert = findViewById(R.id.cast_convert_sound);
+        castConvert.setVisibility(org.tvshell.iptvnator.flavor.Extras.isPhone() ? View.VISIBLE : View.GONE);
+        castConvert.setChecked(prefs.castConvertSound());
+        castConvert.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setCastConvertSound(isChecked);
+            }
+        });
         CheckBox dualStream = findViewById(R.id.dual_stream);
         dualStream.setChecked(prefs.dualStream());
         dualStream.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

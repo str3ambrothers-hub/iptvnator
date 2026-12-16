@@ -36,6 +36,10 @@ final class CastRelay extends NanoHTTPD {
         }
     });
 
+    /** Tokens whose film is served with its sound converted (DTS -> AAC), and the conversion running for each. */
+    private final java.util.Set<String> convertTokens = Collections.synchronizedSet(new java.util.HashSet<String>());
+    private final Map<String, java.io.Closeable> runningConversions = new java.util.concurrent.ConcurrentHashMap<String, java.io.Closeable>();
+
     /** Told about what the relay sees (stream opened, provider dropped, reconnected), for the notification. */
     interface Listener { void onEvent(String line); }
 
@@ -69,6 +73,18 @@ final class CastRelay extends NanoHTTPD {
         String token = UUID.randomUUID().toString().replace("-", "");
         origins.put(token, originUrl);
         return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + extensionOf(originUrl);
+    }
+
+    /**
+     * Like {@link #urlFor}, but the TV gets the film as an MPEG transport stream whose sound the phone converts
+     * to AAC while it relays (the video is copied untouched). @return the address, or null without Wi-Fi.
+     */
+    synchronized String urlForConverted(String originUrl) {
+        String url = urlFor(originUrl);
+        if (url == null) return null;
+        String[] parts = url.split("/");
+        convertTokens.add(parts[parts.length - 2]);
+        return url.substring(0, url.lastIndexOf('/')) + "/stream.ts";
     }
 
     static String extensionOf(String url) {
@@ -121,6 +137,7 @@ final class CastRelay extends NanoHTTPD {
         if (parts.length < 3 || !parts[1].equals("relay")) return plain(404, "not found");
         String origin = origins.get(parts[2]);
         if (origin == null) return plain(404, "not found");
+        if (convertTokens.contains(parts[2])) return serveConverted(session, parts[2], origin);
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(origin).openConnection();
@@ -171,6 +188,132 @@ final class CastRelay extends NanoHTTPD {
         } catch (IOException e) {
             if (c != null) c.disconnect();
             return plain(502, "could not reach the provider");
+        }
+    }
+
+    /**
+     * The film with its sound converted: provider -> converter thread (FFmpeg, video copied, sound to AAC) ->
+     * pipe -> TV. Always from the start (no seeking: the converted stream has no fixed length). A new request
+     * for the same film stops the previous conversion, so the provider sees one connection.
+     */
+    private Response serveConverted(IHTTPSession session, final String token, final String origin) {
+        Response r;
+        if (session.getMethod() == Method.HEAD) {
+            r = newChunkedResponse(status(200), "video/mpeg", new java.io.ByteArrayInputStream(new byte[0]));
+        } else {
+            java.io.Closeable previous = runningConversions.remove(token);
+            if (previous != null) {
+                try { previous.close(); } catch (IOException ignored) { }
+            }
+            final ResumingInput source = new ResumingInput(origin);
+            final java.io.PipedInputStream toTv = new java.io.PipedInputStream(1 << 20);
+            final java.io.PipedOutputStream fromConverter;
+            try {
+                fromConverter = new java.io.PipedOutputStream(toTv);
+            } catch (IOException e) {
+                return plain(500, "pipe");
+            }
+            runningConversions.put(token, source);
+            tvOpens++;
+            note("TV opened the film; converting its DTS sound to AAC (#" + tvOpens + ")");
+            final long started = System.currentTimeMillis();
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    String error = org.tvshell.iptvnator.ffmpeg.CastConvert.convert(source, fromConverter);
+                    long secs = (System.currentTimeMillis() - started) / 1000;
+                    if (error != null && !source.closed) note("Sound conversion stopped after " + secs + " s: " + error);
+                    else if (!source.closed) note("Sound conversion reached the end of the film");
+                    try { fromConverter.close(); } catch (IOException ignored) { }
+                    try { source.close(); } catch (IOException ignored) { }
+                    runningConversions.remove(token, source);
+                }
+            }, "cast-convert").start();
+            InputStream body = new java.io.FilterInputStream(toTv) {
+                @Override public void close() throws IOException {
+                    try { super.close(); } finally { source.close(); }
+                }
+            };
+            r = newChunkedResponse(status(200), "video/mpeg", body);
+        }
+        r.addHeader("Accept-Ranges", "none");
+        r.addHeader("transferMode.dlna.org", "Streaming");
+        r.addHeader("contentFeatures.dlna.org", "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000");
+        return r;
+    }
+
+    /**
+     * The provider's file read from the start; when the connection breaks mid-film it is reopened at the same
+     * byte (HTTP Range), up to 4 times in a row, so a short provider hiccup does not end the cast.
+     */
+    static final class ResumingInput extends InputStream {
+        private final String origin;
+        private HttpURLConnection conn;
+        private InputStream in;
+        private long position;
+        private int failedInARow;
+        volatile boolean closed;
+
+        ResumingInput(String origin) {
+            this.origin = origin;
+        }
+
+        private void open() throws IOException {
+            HttpURLConnection c = (HttpURLConnection) new URL(origin).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", AGENT);
+            if (position > 0) c.setRequestProperty("Range", "bytes=" + position + "-");
+            int code = c.getResponseCode();
+            if (code >= 400 || (position > 0 && code != 206)) {
+                c.disconnect();
+                throw new IOException("provider answered " + code);
+            }
+            conn = c;
+            in = c.getInputStream();
+        }
+
+        @Override public int read() throws IOException {
+            byte[] one = new byte[1];
+            int n = read(one, 0, 1);
+            return n < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override public int read(byte[] buf, int off, int len) throws IOException {
+            while (!closed) {
+                try {
+                    if (in == null) open();
+                    int n = in.read(buf, off, len);
+                    if (n > 0) {
+                        position += n;
+                        failedInARow = 0;
+                    }
+                    return n;
+                } catch (IOException e) {
+                    if (closed) return -1;
+                    drop();
+                    if (++failedInARow > 4) throw e;
+                    try {
+                        Thread.sleep(failedInARow == 1 ? 300 : 1500);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw e;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        private void drop() {
+            try { if (in != null) in.close(); } catch (IOException ignored) { }
+            if (conn != null) conn.disconnect();
+            in = null;
+            conn = null;
+        }
+
+        @Override public void close() throws IOException {
+            closed = true;
+            drop();
         }
     }
 

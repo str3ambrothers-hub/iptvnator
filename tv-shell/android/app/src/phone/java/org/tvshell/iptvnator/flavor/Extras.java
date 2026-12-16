@@ -34,9 +34,13 @@ public final class Extras {
         return CastService.get(context);
     }
 
-    /** Adds the "Cast" button (top right) that sends the playing stream to a TV; {@code onSent} runs once it plays there. */
+    /**
+     * Adds the "Cast" button (top right) that sends the playing stream to a TV; {@code onSent} runs once it plays
+     * there. {@code audioMime} tells the playing sound's MIME type (may answer null), so a DTS film is converted.
+     */
     public static View addCastButton(final Activity activity, FrameLayout root, Drawable background, float density,
-            final String url, final String title, final Runnable onSent) {
+            final String url, final String title, final java.util.function.Supplier<String> audioMime,
+            final Runnable onSent) {
         Button cast = new Button(activity);
         cast.setText("Cast");
         cast.setAllCaps(false);
@@ -44,7 +48,8 @@ public final class Extras {
         cast.setTextSize(18);
         cast.setBackground(background);
         cast.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { CastDialog.show(activity, url, title, onSent); }
+            @Override public void onClick(View v) { CastDialog.show(activity, url, title,
+                org.tvshell.iptvnator.server.CastService.codecOfMime(audioMime == null ? null : audioMime.get()), onSent); }
         });
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         params.setMargins(0, (int) (24 * density), (int) (24 * density), 0);

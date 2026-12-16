@@ -20,6 +20,7 @@ public class Prefs {
     public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
     public static final String KEY_DUAL_STREAM = "dualStream";
     public static final String KEY_ENGLISH_AUDIO = "englishAudio";
+    public static final String KEY_CAST_CONVERT = "castConvertSound";
     public static final String KEY_DUAL_STACKED = "dualStacked";
     public static final String KEY_DUAL_PICTURE = "dualPicture";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
@@ -152,6 +153,15 @@ public class Prefs {
 
     public void setEnglishAudio(boolean value) {
         prefs.edit().putBoolean(KEY_ENGLISH_AUDIO, value).apply();
+    }
+
+    /** Phone app: when casting a film whose sound TVs cannot play (DTS), convert the sound on the phone (on by default). */
+    public boolean castConvertSound() {
+        return prefs.getBoolean(KEY_CAST_CONVERT, true);
+    }
+
+    public void setCastConvertSound(boolean value) {
+        prefs.edit().putBoolean(KEY_CAST_CONVERT, value).apply();
     }
 
     /** Dual screen layout: false = side by side, true = one above the other. */

@@ -3,4 +3,4 @@ type: feature
 area: playback
 ---
 
-The StreamBros phone app now plays the sound of movies whose audio is DTS (and TrueHD), which most phones cannot decode themselves. Other movies play exactly as before.
+The StreamBros phone app now plays DTS (and TrueHD) movie sound, which most phones cannot decode, and converts that sound on the phone when casting such a movie to a TV that cannot play it. Other movies play and cast exactly as before.

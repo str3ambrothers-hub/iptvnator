@@ -201,7 +201,14 @@ public class NativePlayerActivity extends android.app.Activity {
         root.addView(back, backParams);
         // Phone app only (the TV app has no such button): send this stream to a TV on the Wi-Fi.
         final View cast = Extras.addCastButton(this, root, backBg.getConstantState().newDrawable(), density, url,
-            getIntent().getStringExtra(EXTRA_TITLE), new Runnable() {
+            getIntent().getStringExtra(EXTRA_TITLE), new java.util.function.Supplier<String>() {
+                // The playing sound's type, so the phone app can convert a DTS film's sound for the TV.
+                @Override public String get() {
+                    androidx.media3.common.Format f = player == null ? null : player.getAudioFormat();
+                    if (f == null) f = seenAudio;
+                    return f == null ? null : f.sampleMimeType;
+                }
+            }, new Runnable() {
                 @Override public void run() {
                     if (player != null) player.pause();
                     finish();

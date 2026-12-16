@@ -144,6 +144,12 @@
             android:text="@string/setting_english_audio" />
 
         <CheckBox
+            android:id="@+id/cast_convert_sound"
+            style="@style/SettingsRadio"
+            android:visibility="gone"
+            android:text="@string/setting_cast_convert_sound" />
+
+        <CheckBox
             android:id="@+id/dual_stream"
             style="@style/SettingsRadio"
             android:text="@string/setting_dual_stream" />

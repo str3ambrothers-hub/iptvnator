@@ -34,7 +34,7 @@ public final class Extras {
 
     /** The phone's "Cast" button on the player; the TV app has none. */
     public static View addCastButton(Activity activity, FrameLayout root, Drawable background, float density,
-            String url, String title, Runnable onSent) {
+            String url, String title, java.util.function.Supplier<String> audioMime, Runnable onSent) {
         return null;
     }
 }

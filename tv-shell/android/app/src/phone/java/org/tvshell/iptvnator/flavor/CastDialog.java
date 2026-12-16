@@ -15,7 +15,9 @@ import java.util.List;
 final class CastDialog {
     private CastDialog() {}
 
-    static void show(final Activity activity, final String url, final String title, final Runnable onSent) {
+    /** @param audioCodec the playing sound's codec ("dts"...) when known, else null (the file is then checked). */
+    static void show(final Activity activity, final String url, final String title, final String audioCodec,
+            final Runnable onSent) {
         if (url == null) return;
         // Android 13+: the "casting" notification (with its Stop button) needs this permission; asked once.
         if (Build.VERSION.SDK_INT >= 33
@@ -41,7 +43,7 @@ final class CastDialog {
                             .setTitle("Cast to a TV")
                             .setItems(names, new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface d, int which) {
-                                    sendToTv(activity, service, found.get(which), url, title, onSent);
+                                    sendToTv(activity, service, found.get(which), url, title, audioCodec, onSent);
                                 }
                             })
                             .setNegativeButton("Cancel", null)
@@ -53,11 +55,11 @@ final class CastDialog {
     }
 
     private static void sendToTv(final Activity activity, final CastService service, final UpnpCast.Renderer tv,
-            final String url, final String title, final Runnable onSent) {
+            final String url, final String title, final String audioCodec, final Runnable onSent) {
         Toast.makeText(activity, "Sending to " + tv.name + "…", Toast.LENGTH_SHORT).show();
         new Thread(new Runnable() {
             @Override public void run() {
-                final String error = service.playOn(tv, url, title);
+                final String error = service.playOn(tv, url, title, audioCodec);
                 activity.runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (error != null) {
