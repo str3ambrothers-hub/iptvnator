@@ -1,0 +1,23 @@
+name: Build the phone cast DTS converter (FFmpeg program, LGPL only)
+
+# The phone app's cast relay runs a tiny FFmpeg program to turn DTS sound into AAC for TVs that cannot play
+# DTS. This workflow only checks that the program builds (fast feedback); the phone APK workflow builds the
+# same thing with the same cache key.
+on:
+  push:
+    branches: ['feat/phone-cast-dts']
+    paths:
+      - 'tv-shell/android/ffmpeg-cli/**'
+      - '.github/workflows/build-ffmpeg-cli.yml'
+
+jobs:
+  ffmpeg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build FFmpeg program
+        run: tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libffmpeg-arm64
+          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libffmpeg.so
