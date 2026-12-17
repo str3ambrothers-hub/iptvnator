@@ -83,7 +83,7 @@ final class CastRelay extends NanoHTTPD {
             converter = program;
             converting.add(token);
         }
-        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? ".ts" : extensionOf(originUrl));
+        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? ".mkv" : extensionOf(originUrl));
     }
 
     static String extensionOf(String url) {
@@ -144,7 +144,7 @@ final class CastRelay extends NanoHTTPD {
                 // A TV often asks with HEAD first: answer at once, without starting the converter.
                 // A plain empty answer with a length, as the first builds sent (the TV then went on to ask for the stream);
                 // the version without a length made this TV stop after the HEAD and refuse the address.
-                Response head = newFixedLengthResponse(status(200), "video/mpeg", "");
+                Response head = newFixedLengthResponse(status(200), "video/x-matroska", "");
                 head.addHeader("Accept-Ranges", "none");
                 head.addHeader("transferMode.dlna.org", "Streaming");
                 head.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
@@ -372,7 +372,7 @@ final class CastRelay extends NanoHTTPD {
                 }
             }
         };
-        Response r = newChunkedResponse(status(200), "video/mpeg", body);
+        Response r = newChunkedResponse(status(200), "video/x-matroska", body);
         r.addHeader("Accept-Ranges", "none");
         r.addHeader("transferMode.dlna.org", "Streaming");
         r.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);

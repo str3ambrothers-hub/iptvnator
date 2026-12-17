@@ -151,7 +151,9 @@ final class DtsConverter {
                 // is reduced to the closest layout.
                 "-c:a", "ac3", "-b:a", "448k", "-ar", "48000",
                 "-af", "aformat=channel_layouts=mono|stereo|5.1",
-                "-f", "mpegts", "-mpegts_flags", "+resend_headers", "-flush_packets", "1",
+                // Matroska (MKV) as a live stream: this TV plays the film's own MKV, but refused the MPEG-TS version
+                // (it read the first ~1 MB and closed the stream).
+                "-f", "matroska", "-live", "1", "-flush_packets", "1",
                 "pipe:1"));
         return new ProcessBuilder(cmd).redirectErrorStream(false).start();
     }

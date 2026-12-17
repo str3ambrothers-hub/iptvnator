@@ -36,7 +36,7 @@ cd "$WORK/ffmpeg"
   --enable-parser=h264,hevc,aac,aac_latm,ac3,dca,mlp,mpegaudio,mpeg4video,mpegvideo,vc1,vp9,av1 \
   --enable-decoder=dca,truehd,mlp,ac3,eac3,aac,mp3 \
   --enable-encoder=ac3,aac \
-  --enable-muxer=mpegts,null \
+  --enable-muxer=mpegts,matroska,null \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,null \
   --enable-filter=abuffer,abuffersink,aformat,aresample,anull,null,buffer,buffersink,format
 
