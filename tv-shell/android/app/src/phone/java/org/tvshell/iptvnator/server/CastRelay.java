@@ -89,9 +89,9 @@ final class CastRelay extends NanoHTTPD {
         if (program != null) {
             converter = program;
             converting.add(token);
-            variants.put(token, variant == null ? DtsVariant.ALL[0] : variant);
+            variants.put(token, variant == null ? DtsVariant.DEFAULT : variant);
         }
-        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? (variant == null ? DtsVariant.ALL[0] : variant).ext() : extensionOf(originUrl));
+        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? (variant == null ? DtsVariant.DEFAULT : variant).ext() : extensionOf(originUrl));
     }
 
     static String extensionOf(String url) {
@@ -305,7 +305,7 @@ final class CastRelay extends NanoHTTPD {
         final long sourceLength = c.getContentLengthLong();
         final boolean live = sourceLength < 0;
         DtsVariant variant = variants.get(token);
-        if (variant == null) variant = DtsVariant.ALL[0];
+        if (variant == null) variant = DtsVariant.DEFAULT;
         // A film (known length) on a plain http:// address is opened by FFmpeg itself: it can seek in it (an MP4's
         // track list is at the end) and reconnects. Live streams and https:// addresses are piped in.
         final boolean direct = !live && origin.startsWith("http://");
@@ -350,7 +350,7 @@ final class CastRelay extends NanoHTTPD {
         PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
         Warm made = new Warm(p, ahead, source, direct ? null : c, lastError);
         made.declared = variant.declareLength && !live ? sourceLength : -1;
-        note("Test variant " + variant.label);
+        note("Sending as: " + variant.label.substring(variant.label.indexOf(" ") + 1));
         return made;
     }
 

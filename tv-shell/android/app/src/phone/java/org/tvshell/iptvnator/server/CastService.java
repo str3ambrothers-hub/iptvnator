@@ -85,12 +85,12 @@ public final class CastService implements CastHandler {
             diagnose("DTS check: " + DtsConverter.lastCheck);
         }
         if (convert) {
-            DtsVariant variant = DtsVariant.ALL[new org.tvshell.iptvnator.Prefs(context).nextDtsVariant(DtsVariant.ALL.length)];
+            DtsVariant variant = DtsVariant.DEFAULT;
             String converted = relayUrl(url, converter, variant);
             if (converted != null) {
                 // Start the converter first and wait for its first film data (the TV gives up after a few seconds of
                 // silence): only then tell the TV to play.
-                diagnose("TEST " + variant.label + " - preparing (this can take ~10 s)...");
+                diagnose("Preparing the DTS conversion (this can take ~10 s)...");
                 if (!relay.warmUp(converted, 40000)) {
                     diag = "DTS conversion did not start (see the lines below)";
                     converted = null;
