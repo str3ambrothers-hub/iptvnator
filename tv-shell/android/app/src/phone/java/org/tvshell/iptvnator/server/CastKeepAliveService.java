@@ -57,9 +57,11 @@ public final class CastKeepAliveService extends Service {
     }
 
     private static volatile boolean running;
+    private static volatile String lastLine = "";
 
     /** Shows the relay's latest event (for example a provider reconnect) in the casting notification. */
     static void status(Context context, String line) {
+        lastLine = line; // kept so a notification that starts a moment later still shows it
         if (!running) return; // never bring the notification back after casting ended
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -101,7 +103,7 @@ public final class CastKeepAliveService extends Service {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Casting", NotificationManager.IMPORTANCE_LOW));
         }
         running = true;
-        Notification n = build(this, "");
+        Notification n = build(this, lastLine);
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(NOTIFICATION_ID, n);
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -124,6 +126,7 @@ public final class CastKeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        lastLine = "";
         handler.removeCallbacks(limit);
         if (cpu != null && cpu.isHeld()) cpu.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
