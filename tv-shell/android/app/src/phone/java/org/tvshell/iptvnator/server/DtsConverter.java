@@ -121,7 +121,7 @@ final class DtsConverter {
     /** As above; with {@code directUrl} (plain http://) FFmpeg opens the film itself, can seek in it and reconnects. */
     static Process start(File program, String directUrl) throws IOException {
         java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(program.getPath(),
-                "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
+                "-hide_banner", "-loglevel", "info", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
                 "-fflags", "+genpts+discardcorrupt",
                 "-probesize", "3000000", "-analyzeduration", "3000000"));
         if (directUrl != null) {
@@ -143,7 +143,15 @@ final class DtsConverter {
     }
 
     /** Told the converter's speed (for example "1.8x": above 1 keeps up with the TV, below 1 cannot). */
-    interface Speed { void onSpeed(String x); }
+    interface Speed {
+        void onSpeed(String x);
+        /** What is being sent to the TV, once known, for example "video hevc 3840x2160 yuv420p10le, audio ac3 48000 Hz 5.1". */
+        void onOutput(String summary);
+    }
+
+    private static final java.util.regex.Pattern VIDEO = java.util.regex.Pattern.compile("Video: (\\w+).*?, (\\d{2,5}x\\d{2,5})");
+    private static final java.util.regex.Pattern PIXFMT = java.util.regex.Pattern.compile("Video: [^,]*(?:\\([^)]*\\))?[^,]*, ([a-z0-9]+)");
+    private static final java.util.regex.Pattern AUDIO = java.util.regex.Pattern.compile("Audio: (\\w+), (\\d+) Hz, ([^,]+)");
 
     static AtomicReference<String> drainErrors(final Process p) {
         return drainErrors(p, null);
@@ -157,13 +165,27 @@ final class DtsConverter {
                 try {
                     java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getErrorStream(), "UTF-8"));
                     String line;
+                    boolean inOutput = false;
+                    String video = "", audio = "";
                     while ((line = r.readLine()) != null) {
                         String t = line.trim();
                         if (t.isEmpty()) continue;
                         if (t.startsWith("speed=")) {
                             if (speed != null) speed.onSpeed(t.substring(6).trim());
-                        } else if (!t.contains("=")) {
-                            last.set(t); // progress lines look like key=value; anything else is a warning or error
+                        } else if (t.startsWith("Output #0")) {
+                            inOutput = true;
+                        } else if (inOutput && t.startsWith("Stream #")) {
+                            java.util.regex.Matcher v = VIDEO.matcher(t);
+                            java.util.regex.Matcher a = AUDIO.matcher(t);
+                            if (v.find()) {
+                                java.util.regex.Matcher px = PIXFMT.matcher(t);
+                                video = "video " + v.group(1) + " " + v.group(2) + (px.find() ? " " + px.group(1) : "");
+                            } else if (a.find()) {
+                                audio = (audio.isEmpty() ? "" : audio + " + ") + "audio " + a.group(1) + " " + a.group(2) + " Hz " + a.group(3);
+                            }
+                            if (speed != null && !video.isEmpty() && !audio.isEmpty()) speed.onOutput(video + ", " + audio);
+                        } else if (!t.contains("=") && t.matches("(?i).*(error|warning|fail|invalid|cannot|could not|not found|unsupported|refused).*")) {
+                            last.set(t); // progress lines look like key=value; the rest of the info lines are ignored
                         }
                     }
                 } catch (IOException ignored) { }

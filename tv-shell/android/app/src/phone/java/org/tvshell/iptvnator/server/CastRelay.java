@@ -237,6 +237,7 @@ final class CastRelay extends NanoHTTPD {
             final Process p = DtsConverter.start(converter, direct ? origin : null);
             final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
                 private long lastNote;
+                @Override public void onOutput(String summary) { note("Sending the TV: " + summary); }
                 @Override public void onSpeed(String x) {
                     long now = System.currentTimeMillis();
                     if (now - lastNote > 15000) { lastNote = now; note("Converter speed " + x + " (needs to stay above 1x)"); }
@@ -268,9 +269,15 @@ final class CastRelay extends NanoHTTPD {
             final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
             InputStream body = new java.io.FilterInputStream(ahead) {
                 private long sent;
+                private final long openedAt = System.currentTimeMillis();
                 @Override public int read(byte[] b, int off, int len) throws IOException {
                     int n = super.read(b, off, len);
-                    if (n > 0) sent += n;
+                    if (n > 0) {
+                        if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                        long before = sent;
+                        sent += n;
+                        if (before < 1024 * 1024 && sent >= 1024 * 1024) note("1 MB for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                    }
                     if (n < 0) {
                         note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
                         String err = lastError.get();
