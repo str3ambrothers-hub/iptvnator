@@ -11,7 +11,7 @@ import java.net.URL;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Phone build only: turns a stream's DTS (or TrueHD) sound into AAC for TVs that cannot play it, using a small
+ * Phone build only: turns a stream's DTS (or TrueHD) sound into Dolby Digital (AC3) for TVs that cannot play it, using a small
  * FFmpeg program (LGPL build, tv-shell/android/ffmpeg-cli) shipped as libffmpeg.so in the app's native-library
  * folder, the only place Android lets an app run a program from. Video is copied untouched. Without the
  * program (for example a 32-bit phone) every method says "not available" and the cast behaves as before.
@@ -83,8 +83,8 @@ final class DtsConverter {
     }
 
     /**
-     * Starts the converter: the original stream goes in on stdin, MPEG-TS with AAC sound comes out on stdout.
-     * Sound with more than 5.1 channels is reduced to the closest layout AAC can carry. Subtitles are dropped.
+     * Starts the converter: the original stream goes in on stdin, MPEG-TS with AC3 sound comes out on stdout.
+     * Sound with more than 5.1 channels is reduced to the closest layout AC3 can carry. Subtitles are dropped.
      */
     static Process start(File program) throws IOException {
         return new ProcessBuilder(program.getPath(),
@@ -94,9 +94,10 @@ final class DtsConverter {
                 "-i", "pipe:0",
                 "-map", "0:v:0?", "-map", "0:a?",
                 "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
-                // Stereo only: the most TVs accept; 5.1 AAC in a live TS stream is a likelier cause of TV errors.
-                "-af", "aformat=channel_layouts=stereo",
+                // Dolby Digital (AC3) is the sound every Samsung TV accepts inside MPEG-TS (the TV refused the AAC with
+                // "the audio format is not supported"). Up to 5.1; anything bigger is reduced to the closest layout.
+                "-c:a", "ac3", "-b:a", "448k", "-ar", "48000",
+                "-af", "aformat=channel_layouts=mono|stereo|5.1",
                 "-f", "mpegts", "-mpegts_flags", "+resend_headers", "-flush_packets", "1",
                 "pipe:1")
                 .redirectErrorStream(false).start();

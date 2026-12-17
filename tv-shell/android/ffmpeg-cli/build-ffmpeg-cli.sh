@@ -4,7 +4,7 @@
 # shipped under a lib*.so name from the app's native-library folder).
 #
 # It contains only: reading TS/MKV/MP4/AVI/FLV/PS from a pipe, the audio decoders DTS/AC3/E-AC3/AAC/MP3,
-# the native AAC encoder, copying video unchanged and writing MPEG-TS to a pipe. No GPL or "nonfree"
+# the native AC3 (Dolby Digital) and AAC encoders, copying video unchanged and writing MPEG-TS to a pipe. No GPL or "nonfree"
 # parts, no network code, no x264/fdk-aac: the build fails if the result says otherwise.
 set -euo pipefail
 
@@ -35,7 +35,7 @@ cd "$WORK/ffmpeg"
   --enable-demuxer=mpegts,matroska,mov,avi,flv,mpegps \
   --enable-parser=h264,hevc,aac,aac_latm,ac3,dca,mlp,mpegaudio,mpeg4video,mpegvideo,vc1,vp9,av1 \
   --enable-decoder=dca,truehd,mlp,ac3,eac3,aac,mp3 \
-  --enable-encoder=aac \
+  --enable-encoder=ac3,aac \
   --enable-muxer=mpegts,null \
   --enable-bsf=h264_mp4toannexb,hevc_mp4toannexb,extract_extradata,null \
   --enable-filter=abuffer,abuffersink,aformat,aresample,anull,null,buffer,buffersink,format

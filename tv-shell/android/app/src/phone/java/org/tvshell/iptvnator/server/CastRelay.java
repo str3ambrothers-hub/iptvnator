@@ -39,7 +39,7 @@ final class CastRelay extends NanoHTTPD {
     /** Told about what the relay sees (stream opened, provider dropped, reconnected), for the notification. */
     interface Listener { void onEvent(String line); }
 
-    /** Tokens whose stream goes through the FFmpeg program (DTS sound turned into AAC). */
+    /** Tokens whose stream goes through the FFmpeg program (DTS sound turned into AC3). */
     private final java.util.Set<String> converting = Collections.synchronizedSet(new java.util.HashSet<String>());
     private volatile java.io.File converter;
     /** No byte ranges, converted content, streaming transfer: what a live converted MPEG-TS stream is. */
@@ -68,7 +68,7 @@ final class CastRelay extends NanoHTTPD {
         return urlFor(originUrl, null);
     }
 
-    /** As above; with a {@code program}, the stream's DTS sound is converted to AAC on the way (MPEG-TS out). */
+    /** As above; with a {@code program}, the stream's DTS sound is converted to AC3 on the way (MPEG-TS out). */
     synchronized String urlFor(String originUrl, java.io.File program) {
         String ip = lanAddress();
         if (ip == null) return null;
@@ -205,7 +205,7 @@ final class CastRelay extends NanoHTTPD {
     }
 
     /**
-     * The stream with its DTS sound turned into AAC: the provider's bytes go into the FFmpeg program, its MPEG-TS
+     * The stream with its DTS sound turned into AC3: the provider's bytes go into the FFmpeg program, its MPEG-TS
      * output goes to the TV. Live streams reconnect as in the plain relay. The TV cannot seek in it (no ranges).
      */
     private Response serveConverted(String origin) {
@@ -233,7 +233,7 @@ final class CastRelay extends NanoHTTPD {
                 }
             });
             tvOpens++;
-            note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AAC");
+            note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AC3");
             Thread pump = new Thread(new Runnable() {
                 @Override public void run() {
                     byte[] buf = new byte[32 * 1024];
