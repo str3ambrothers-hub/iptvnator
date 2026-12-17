@@ -114,8 +114,19 @@ public final class CastService implements CastHandler {
         if (relay == null) {
             relay = new CastRelay();
             relay.setListener(new CastRelay.Listener() {
+                private final java.util.ArrayDeque<String> recent = new java.util.ArrayDeque<String>();
                 @Override public void onEvent(String line) {
-                    CastKeepAliveService.status(context, line);
+                    // The notification keeps the last few events, so what the TV asked for and when the stream ended
+                    // stay readable (expand the notification).
+                    String text;
+                    synchronized (recent) {
+                        recent.add(line);
+                        while (recent.size() > 7) recent.poll();
+                        StringBuilder sb = new StringBuilder();
+                        for (String l : recent) sb.append(sb.length() == 0 ? "" : "\n").append(l);
+                        text = sb.toString();
+                    }
+                    CastKeepAliveService.status(context, text);
                 }
             });
         }

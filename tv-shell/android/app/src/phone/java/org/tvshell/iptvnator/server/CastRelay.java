@@ -135,6 +135,9 @@ final class CastRelay extends NanoHTTPD {
         String origin = origins.get(parts[2]);
         if (origin == null) return plain(404, "not found");
         if (converting.contains(parts[2]) && converter != null) {
+            String ua = session.getHeaders().get("user-agent");
+            note("TV asked: " + session.getMethod() + " range=" + session.getHeaders().get("range")
+                    + " " + (ua == null ? "" : ua.substring(0, Math.min(40, ua.length()))));
             if (session.getMethod() == Method.HEAD) {
                 // A TV often asks with HEAD first: answer at once, without starting the converter.
                 Response head = newFixedLengthResponse(status(200), "video/mpeg", "");
@@ -248,9 +251,12 @@ final class CastRelay extends NanoHTTPD {
             // have passed: a TV gives up if nothing arrives in its first few seconds), so a converter that works in bursts still reaches the TV as a steady flow.
             final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
             InputStream body = new java.io.FilterInputStream(ahead) {
+                private long sent;
                 @Override public int read(byte[] b, int off, int len) throws IOException {
                     int n = super.read(b, off, len);
+                    if (n > 0) sent += n;
                     if (n < 0) {
+                        note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
                         String err = lastError.get();
                         if (!err.isEmpty()) note("Converter stopped: " + err);
                     }
@@ -261,7 +267,7 @@ final class CastRelay extends NanoHTTPD {
                         p.destroy();
                         try { source.close(); } catch (IOException ignored) { }
                         conn.disconnect();
-                        note("TV closed the converted stream");
+                        note("TV closed the converted stream (" + (sent / 1024) + " KB sent)");
                     }
                 }
             };
