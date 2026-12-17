@@ -32,12 +32,30 @@ final class DtsConverter {
     static volatile String lastCheck = "";
 
     /**
-     * Asks FFmpeg what the first sound track of the stream is. A plain http:// address is opened by FFmpeg itself (it can
-     * jump to the end of an MP4 for its track list); anything else is read for the first few MB and piped in.
-     * Blocks up to ~15 s.
+     * Asks FFmpeg what the first sound track of the stream is. Two ways, the second only when the first could not
+     * read the film's track list at all: a plain http:// address is opened by FFmpeg itself (it can jump to the end
+     * of an MP4 for its track list), then the first few MB are piped in (an MKV keeps its track list at the start).
+     * Blocks up to ~45 s.
      */
     static boolean needsConverting(File program, String url) {
-        boolean direct = url.startsWith("http://");
+        StringBuilder shown = new StringBuilder();
+        boolean[] ways = url.startsWith("http://") ? new boolean[] {true, false} : new boolean[] {false};
+        for (boolean direct : ways) {
+            long t0 = System.currentTimeMillis();
+            String log = probe(program, url, direct);
+            long secs = (System.currentTimeMillis() - t0) / 1000;
+            if (shown.length() > 0) shown.append(" | ");
+            shown.append(direct ? "[direct " : "[piped ").append(secs).append("s] ").append(DtsLog.describe(log));
+            lastCheck = shown.toString();
+            if (log != null && log.contains("Input #0")) {
+                return DtsLog.firstAudioNeedsConverting(log); // FFmpeg read the track list: this answer is final
+            }
+        }
+        return false;
+    }
+
+    /** Runs the program on the stream until it prints the track list (or gives up); returns what it printed. */
+    private static String probe(File program, String url, boolean direct) {
         HttpURLConnection c = null;
         Process p = null;
         try {
@@ -48,6 +66,8 @@ final class DtsConverter {
                 cmd.add("-user_agent"); cmd.add(AGENT);
                 cmd.add("-rw_timeout"); cmd.add("10000000");
             }
+            cmd.add("-probesize"); cmd.add("5000000");
+            cmd.add("-analyzeduration"); cmd.add("5000000");
             cmd.add("-i");
             cmd.add(direct ? url : "pipe:0");
             if (!direct) {
@@ -56,10 +76,7 @@ final class DtsConverter {
                 c.setReadTimeout(8000);
                 c.setInstanceFollowRedirects(true);
                 c.setRequestProperty("User-Agent", AGENT);
-                if (c.getResponseCode() >= 400) {
-                    lastCheck = "the provider answered " + c.getResponseCode();
-                    return false;
-                }
+                if (c.getResponseCode() >= 400) return "the provider answered " + c.getResponseCode();
             }
             p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             final Process proc = p;
@@ -93,17 +110,14 @@ final class DtsConverter {
                     // FFmpeg may have found what it needs and stopped listening: fine.
                 }
             }
-            reader.join(12000);
-            synchronized (log) {
-                lastCheck = (direct ? "[direct] " : "[piped] ") + DtsLog.describe(log.toString());
-                return DtsLog.firstAudioNeedsConverting(log.toString());
-            }
+            // FFmpeg prints the track list and then stops ("no output file"), so it normally ends within seconds.
+            reader.join(direct ? 22000 : 12000);
+            synchronized (log) { return log.toString(); }
         } catch (IOException e) {
-            lastCheck = "check failed: " + e.getClass().getSimpleName();
-            return false;
+            return "check failed: " + e.getClass().getSimpleName();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            return "";
         } finally {
             if (p != null) p.destroy();
             if (c != null) c.disconnect();

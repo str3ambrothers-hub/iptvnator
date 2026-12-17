@@ -21,7 +21,8 @@ final class DtsLog {
         if (line == null) {
             String last = "";
             if (log != null) for (String l : log.split("\r?\n")) if (!l.trim().isEmpty()) last = l.trim();
-            line = "no sound track found" + (last.isEmpty() ? "" : " (" + last + ")");
+            boolean read = log != null && log.contains("Input #0");
+            line = (read ? "track list read, no sound track" : "no track list") + (last.isEmpty() ? "" : " (" + last + ")");
         }
         line = line.replaceAll("https?://\\S+", "<address>");
         return line.length() > 110 ? line.substring(0, 110) : line;
