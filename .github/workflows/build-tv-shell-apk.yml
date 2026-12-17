@@ -268,7 +268,7 @@ jobs:
         working-directory: ${{ env.SHELL_DIR }}/android
         run: ffmpeg/build-ffmpeg.sh "$ANDROID_HOME/ndk/26.1.10909125"
 
-      # Phone app only: the small FFmpeg program the cast relay uses to turn DTS sound into AAC for TVs that
+      # Phone app only: the converter library (FFmpeg, LGPL) the cast relay uses to turn DTS sound into Dolby Digital for TVs that
       # cannot play DTS. LGPL-only (the script refuses anything else). Built once and cached.
       - name: Cache the phone cast DTS converter
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}
@@ -310,7 +310,7 @@ jobs:
             echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
             export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
           fi
-          test -x app/src/phone/jniLibs/arm64-v8a/libffmpeg.so || { echo "the DTS converter was not built"; exit 1; }
+          test -f app/src/phone/jniLibs/arm64-v8a/libdtsconv.so || { echo "the DTS converter was not built"; exit 1; }
           # Maven Central sometimes answers "429 Too Many Requests" to the runners: try again a few times.
           for attempt in 1 2 3 4; do
             if ./gradlew --no-daemon :cast:check :app:assemblePhoneRelease; then break; fi
