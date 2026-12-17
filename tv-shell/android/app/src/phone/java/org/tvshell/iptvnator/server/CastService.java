@@ -87,6 +87,15 @@ public final class CastService implements CastHandler {
         if (convert) {
             String converted = relayUrl(url, converter);
             if (converted != null) {
+                // Start the converter first and wait for its first film data (the TV gives up after a few seconds of
+                // silence): only then tell the TV to play.
+                diagnose("Preparing the DTS conversion (this can take ~10 s)...");
+                if (!relay.warmUp(converted, 40000)) {
+                    diag = "DTS conversion did not start (see the lines below)";
+                    converted = null;
+                }
+            }
+            if (converted != null) {
                 String errConverted = UpnpCast.play(tv, converted, title, true);
                 if (errConverted == null) {
                     current = tv;

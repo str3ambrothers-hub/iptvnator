@@ -82,6 +82,25 @@ final class PrefetchStream extends InputStream {
         }
     }
 
+    /**
+     * Waits until {@code minBytes} are buffered, the source ended, or 3 s passed since the first byte arrived (a slow
+     * converter), at most {@code timeoutMs}. @return true when there is film data to send.
+     */
+    synchronized boolean awaitData(long timeoutMs, long minBytes) {
+        long end = System.currentTimeMillis() + timeoutMs;
+        while (!closed && !ended && buffered < minBytes) {
+            long now = System.currentTimeMillis();
+            if (firstChunkAt != 0 && now - firstChunkAt >= 3000) break;
+            long left = end - now;
+            if (left <= 0) break;
+            try { wait(Math.min(left, 250)); } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return buffered > 0;
+    }
+
     /** Bytes waiting in the buffer (for status messages). */
     synchronized long buffered() { return buffered; }
 

@@ -150,7 +150,7 @@ final class CastRelay extends NanoHTTPD {
                 head.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
                 return head;
             }
-            return serveConverted(origin);
+            return serveConverted(parts[2], origin);
         }
         HttpURLConnection c = null;
         try {
@@ -209,43 +209,107 @@ final class CastRelay extends NanoHTTPD {
      * The stream with its DTS sound turned into AC3: the provider's bytes go into the FFmpeg program, its MPEG-TS
      * output goes to the TV. Live streams reconnect as in the plain relay. The TV cannot seek in it (no ranges).
      */
-    private Response serveConverted(String origin) {
-        HttpURLConnection c = null;
+    /** A running converter: started before the TV asks, so the first film data is ready when it does. */
+    private final class Warm {
+        final java.util.concurrent.atomic.AtomicReference<String> lastError;
+        final Process p;
+        final PrefetchStream ahead;
+        final InputStream source;
+        final HttpURLConnection conn;
+        final long createdAt = System.currentTimeMillis();
+
+        Warm(Process p, PrefetchStream ahead, InputStream source, HttpURLConnection conn,
+             java.util.concurrent.atomic.AtomicReference<String> lastError) {
+            this.p = p;
+            this.ahead = ahead;
+            this.source = source;
+            this.conn = conn;
+            this.lastError = lastError;
+        }
+
+        void destroy() {
+            p.destroy();
+            try { ahead.close(); } catch (IOException ignored) { }
+            try { source.close(); } catch (IOException ignored) { }
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private final Map<String, Warm> warm = Collections.synchronizedMap(new java.util.HashMap<String, Warm>());
+
+    /**
+     * Starts the converter for a relay address made with a converter and waits until the first film data is ready
+     * (a TV gives up after a few seconds of silence and rejects anything that is not a real stream, so it must not be
+     * told to play before that). @return false when no data came within {@code timeoutMs}.
+     */
+    boolean warmUp(String relayUrl, long timeoutMs) {
+        int at = relayUrl.indexOf("/relay/");
+        if (at < 0) return false;
+        String token = relayUrl.substring(at + 7).split("/")[0];
+        String origin = origins.get(token);
+        if (origin == null || converter == null) return false;
+        long t0 = System.currentTimeMillis();
+        final Warm w;
         try {
-            c = (HttpURLConnection) new URL(origin).openConnection();
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", AGENT);
-            int code = c.getResponseCode();
-            if (code >= 400) {
-                c.disconnect();
-                return plain(code, "the provider answered " + code);
+            w = startConversion(origin);
+        } catch (IOException e) {
+            note("Converter could not start: " + e.getMessage());
+            return false;
+        }
+        if (!w.ahead.awaitData(timeoutMs, 1024L * 1024)) {
+            note("Converter gave no film data within " + (System.currentTimeMillis() - t0) / 1000 + " s"
+                    + (w.lastError.get().isEmpty() ? "" : ": " + w.lastError.get()));
+            w.destroy();
+            return false;
+        }
+        note("Converter ready after " + (System.currentTimeMillis() - t0) + " ms; telling the TV to play");
+        warm.put(token, w);
+        final String key = token;
+        Thread expire = new Thread(new Runnable() {
+            @Override public void run() {
+                try { Thread.sleep(90000); } catch (InterruptedException e) { return; }
+                if (warm.remove(key) == w) w.destroy(); // the TV never came for it
             }
-            final HttpURLConnection conn = c;
-            final boolean live = c.getContentLengthLong() < 0;
-            // A film (known length) on a plain http:// address is opened by FFmpeg itself: it can seek in it (an MP4's
-            // track list is at the end) and reconnects. Live streams and https:// addresses are piped in.
-            final boolean direct = !live && origin.startsWith("http://");
-            final InputStream source;
-            if (direct) {
-                c.disconnect();
-                source = new java.io.ByteArrayInputStream(new byte[0]);
-            } else {
-                source = live ? new LiveStream(origin, c) : c.getInputStream();
+        }, "dts-warm-expire");
+        expire.setDaemon(true);
+        expire.start();
+        return true;
+    }
+
+    /** Opens the provider's stream and starts the converter on it (nothing is sent to the TV yet). */
+    private Warm startConversion(String origin) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(origin).openConnection();
+        c.setConnectTimeout(15000);
+        c.setReadTimeout(30000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", AGENT);
+        int code = c.getResponseCode();
+        if (code >= 400) {
+            c.disconnect();
+            throw new IOException("the provider answered " + code);
+        }
+        final boolean live = c.getContentLengthLong() < 0;
+        // A film (known length) on a plain http:// address is opened by FFmpeg itself: it can seek in it (an MP4's
+        // track list is at the end) and reconnects. Live streams and https:// addresses are piped in.
+        final boolean direct = !live && origin.startsWith("http://");
+        final InputStream source;
+        if (direct) {
+            c.disconnect();
+            source = new java.io.ByteArrayInputStream(new byte[0]);
+        } else {
+            source = live ? new LiveStream(origin, c) : c.getInputStream();
+        }
+        final Process p = DtsConverter.start(converter, direct ? origin : null);
+        final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
+            private long lastNote;
+            @Override public void onOutput(String summary) { note("Sending the TV: " + summary); }
+            @Override public void onSpeed(String x) {
+                long now = System.currentTimeMillis();
+                if (now - lastNote > 15000) { lastNote = now; note("Converter speed " + x + " (needs to stay above 1x)"); }
             }
-            final Process p = DtsConverter.start(converter, direct ? origin : null);
-            final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
-                private long lastNote;
-                @Override public void onOutput(String summary) { note("Sending the TV: " + summary); }
-                @Override public void onSpeed(String x) {
-                    long now = System.currentTimeMillis();
-                    if (now - lastNote > 15000) { lastNote = now; note("Converter speed " + x + " (needs to stay above 1x)"); }
-                }
-            });
-            tvOpens++;
-            note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AC3");
-            Thread pump = direct ? null : new Thread(new Runnable() {
+        });
+        if (!direct) {
+            Thread pump = new Thread(new Runnable() {
                 @Override public void run() {
                     byte[] buf = new byte[32 * 1024];
                     try {
@@ -260,54 +324,59 @@ final class CastRelay extends NanoHTTPD {
                     }
                 }
             }, "dts-convert-in");
-            if (pump != null) {
-                pump.setDaemon(true);
-                pump.start();
-            }
-            // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~1 MB is ready (or 2.5 s
-            // have passed: a TV gives up if nothing arrives in its first few seconds), so a converter that works in bursts still reaches the TV as a steady flow.
-            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500, true);
-            InputStream body = new java.io.FilterInputStream(ahead) {
-                private long sent;
-                private boolean realNoted;
-                private final long openedAt = System.currentTimeMillis();
-                @Override public int read(byte[] b, int off, int len) throws IOException {
-                    int n = super.read(b, off, len);
-                    if (n > 0) {
-                        if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms (filler until the film data is ready)");
-                        if (!realNoted && ahead.realStartedMs() >= 0) {
-                            realNoted = true;
-                            note("Film data started after " + ahead.realStartedMs() + " ms");
-                        }
-                        long before = sent;
-                        sent += n;
-                        if (before < 1024 * 1024 && sent >= 1024 * 1024) note("1 MB (with filler) for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
-                    }
-                    if (n < 0) {
-                        note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
-                        String err = lastError.get();
-                        if (!err.isEmpty()) note("Converter stopped: " + err);
-                    }
-                    return n;
-                }
-                @Override public void close() throws IOException {
-                    try { super.close(); } finally {
-                        p.destroy();
-                        try { source.close(); } catch (IOException ignored) { }
-                        conn.disconnect();
-                        note("TV closed the converted stream (" + (sent / 1024) + " KB sent)");
-                    }
-                }
-            };
-            Response r = newChunkedResponse(status(200), "video/mpeg", body);
-            r.addHeader("Accept-Ranges", "none");
-            r.addHeader("transferMode.dlna.org", "Streaming");
-            r.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
-            return r;
-        } catch (IOException e) {
-            if (c != null) c.disconnect();
-            return plain(502, "could not reach the provider or start the converter");
+            pump.setDaemon(true);
+            pump.start();
         }
+        // Up to 32 MB of converted film is kept ahead of the TV so a converter that works in bursts still reaches the
+        // TV as a steady flow; the converter simply waits when the buffer is full.
+        PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
+        return new Warm(p, ahead, source, direct ? null : c, lastError);
+    }
+
+    private Response serveConverted(String token, String origin) {
+        Warm w = warm.remove(token);
+        if (w == null) {
+            try {
+                w = startConversion(origin);
+            } catch (IOException e) {
+                return plain(502, "could not reach the provider or start the converter: " + e.getMessage());
+            }
+        }
+        final Warm session = w;
+        tvOpens++;
+        note("TV opened the stream (#" + tvOpens + "); " + (System.currentTimeMillis() - session.createdAt) / 1000
+                + " s after the converter started");
+        final PrefetchStream ahead = session.ahead;
+        InputStream body = new java.io.FilterInputStream(ahead) {
+            private long sent;
+            private final long openedAt = System.currentTimeMillis();
+            @Override public int read(byte[] b, int off, int len) throws IOException {
+                int n = super.read(b, off, len);
+                if (n > 0) {
+                    if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                    long before = sent;
+                    sent += n;
+                    if (before < 1024 * 1024 && sent >= 1024 * 1024) note("1 MB for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                }
+                if (n < 0) {
+                    note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
+                    String err = session.lastError.get();
+                    if (!err.isEmpty()) note("Converter stopped: " + err);
+                }
+                return n;
+            }
+            @Override public void close() throws IOException {
+                try { super.close(); } finally {
+                    session.destroy();
+                    note("TV closed the converted stream (" + (sent / 1024) + " KB sent)");
+                }
+            }
+        };
+        Response r = newChunkedResponse(status(200), "video/mpeg", body);
+        r.addHeader("Accept-Ranges", "none");
+        r.addHeader("transferMode.dlna.org", "Streaming");
+        r.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
+        return r;
     }
 
     /** The provider's live stream that quietly reopens itself when the provider ends or breaks the connection. */
