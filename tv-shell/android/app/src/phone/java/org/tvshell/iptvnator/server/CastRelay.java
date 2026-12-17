@@ -244,9 +244,9 @@ final class CastRelay extends NanoHTTPD {
             }, "dts-convert-in");
             pump.setDaemon(true);
             pump.start();
-            // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~6 MB are ready (or 12 s
-            // have passed), so a converter that works in bursts still reaches the TV as a steady flow.
-            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 6L * 1024 * 1024, 12000);
+            // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~1 MB is ready (or 2.5 s
+            // have passed: a TV gives up if nothing arrives in its first few seconds), so a converter that works in bursts still reaches the TV as a steady flow.
+            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
             InputStream body = new java.io.FilterInputStream(ahead) {
                 @Override public int read(byte[] b, int off, int len) throws IOException {
                     int n = super.read(b, off, len);
