@@ -42,6 +42,8 @@ final class CastRelay extends NanoHTTPD {
     /** Tokens whose stream goes through the FFmpeg program (DTS sound turned into AAC). */
     private final java.util.Set<String> converting = Collections.synchronizedSet(new java.util.HashSet<String>());
     private volatile java.io.File converter;
+    /** No byte ranges, converted content, streaming transfer: what a live converted MPEG-TS stream is. */
+    private static final String CONVERTED_FEATURES = "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
     private volatile Listener listener;
     private volatile int reconnects;
@@ -140,9 +142,11 @@ final class CastRelay extends NanoHTTPD {
                     + " " + (ua == null ? "" : ua.substring(0, Math.min(40, ua.length()))));
             if (session.getMethod() == Method.HEAD) {
                 // A TV often asks with HEAD first: answer at once, without starting the converter.
-                Response head = newFixedLengthResponse(status(200), "video/mpeg", "");
+                // No Content-Length (it is not known and "0" reads as an empty film), the same headers as the stream.
+                Response head = newChunkedResponse(status(200), "video/mpeg", new java.io.ByteArrayInputStream(new byte[0]));
                 head.addHeader("Accept-Ranges", "none");
                 head.addHeader("transferMode.dlna.org", "Streaming");
+                head.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
                 return head;
             }
             return serveConverted(origin);
@@ -274,6 +278,7 @@ final class CastRelay extends NanoHTTPD {
             Response r = newChunkedResponse(status(200), "video/mpeg", body);
             r.addHeader("Accept-Ranges", "none");
             r.addHeader("transferMode.dlna.org", "Streaming");
+            r.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
             return r;
         } catch (IOException e) {
             if (c != null) c.disconnect();

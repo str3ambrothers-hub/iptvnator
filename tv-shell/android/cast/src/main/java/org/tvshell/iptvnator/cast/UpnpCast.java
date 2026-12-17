@@ -139,9 +139,18 @@ public final class UpnpCast {
 
     /** Sends the stream to the TV and starts it. @return null when it worked, otherwise a short reason. */
     public static String play(Renderer tv, String streamUrl, String title) {
+        return play(tv, streamUrl, title, false);
+    }
+
+    /**
+     * As above. {@code converted} marks a stream the phone converts on the way (live MPEG-TS, no length, no seeking): the
+     * TV is told so (no byte-range support, converted content), otherwise it tries to seek to the end for the length,
+     * cannot, and gives up with "unexpected error".
+     */
+    public static String play(Renderer tv, String streamUrl, String title, boolean converted) {
         String uri = escape(streamUrl);
         // TVs are picky about the description of the video; try the full one, then a plain one, then none.
-        String[] descriptions = {escape(didl(streamUrl, title, true)), escape(didl(streamUrl, title, false)), ""};
+        String[] descriptions = {escape(didl(streamUrl, title, true, converted)), escape(didl(streamUrl, title, false, converted)), ""};
         String first = null;
         for (String didl : descriptions) {
             first = soap(tv, "SetAVTransportURI",
@@ -177,9 +186,15 @@ public final class UpnpCast {
     }
 
     static String didl(String url, String title, boolean dlnaFlags) {
+        return didl(url, title, dlnaFlags, false);
+    }
+
+    static String didl(String url, String title, boolean dlnaFlags, boolean converted) {
         String mime = mimeFor(url);
         String features = dlnaFlags
-            ? "http-get:*:" + mime + ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+            ? "http-get:*:" + mime + (converted
+                ? ":DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+                : ":DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000")
             : "http-get:*:" + mime + ":*";
         return "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\""
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"

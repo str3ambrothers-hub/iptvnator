@@ -80,7 +80,7 @@ public final class CastService implements CastHandler {
         if (converter != null && DtsConverter.needsConverting(converter, url)) {
             String converted = relayUrl(url, converter);
             if (converted != null) {
-                String errConverted = UpnpCast.play(tv, converted, title);
+                String errConverted = UpnpCast.play(tv, converted, title, true);
                 if (errConverted == null) {
                     current = tv;
                     CastKeepAliveService.start(context);
