@@ -131,7 +131,7 @@ final class DtsConverter {
             cmd.addAll(java.util.Arrays.asList("-i", "pipe:0"));
         }
         cmd.addAll(java.util.Arrays.asList(
-                "-map", "0:v:0?", "-map", "0:a?",
+                "-map", "0:v:0?", "-map", "0:a:0?",
                 "-c:v", "copy",
                 // Dolby Digital (AC3) is the sound every Samsung TV accepts inside MPEG-TS. Up to 5.1; anything bigger
                 // is reduced to the closest layout.
