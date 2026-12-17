@@ -41,7 +41,6 @@ final class CastRelay extends NanoHTTPD {
 
     /** Tokens whose stream goes through the FFmpeg program (DTS sound turned into AC3). */
     private final java.util.Set<String> converting = Collections.synchronizedSet(new java.util.HashSet<String>());
-    private volatile java.io.File converter;
     /** No byte ranges, converted content, streaming transfer: what a live converted MPEG-TS stream is. */
     private static final String CONVERTED_FEATURES = "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
 
@@ -69,14 +68,14 @@ final class CastRelay extends NanoHTTPD {
     }
 
     /** As above; with a {@code program}, the stream's DTS sound is converted to AC3 on the way (MPEG-TS out). */
-    synchronized String urlFor(String originUrl, java.io.File program) {
-        return urlFor(originUrl, program, null);
+    synchronized String urlFor(String originUrl, boolean convert) {
+        return urlFor(originUrl, convert, null);
     }
 
     private final Map<String, DtsVariant> variants = Collections.synchronizedMap(new java.util.HashMap<String, DtsVariant>());
     private final Map<String, Long> declaredLengths = Collections.synchronizedMap(new java.util.HashMap<String, Long>());
 
-    synchronized String urlFor(String originUrl, java.io.File program, DtsVariant variant) {
+    synchronized String urlFor(String originUrl, boolean convert, DtsVariant variant) {
         String ip = lanAddress();
         if (ip == null) return null;
         try {
@@ -86,12 +85,11 @@ final class CastRelay extends NanoHTTPD {
         }
         String token = UUID.randomUUID().toString().replace("-", "");
         origins.put(token, originUrl);
-        if (program != null) {
-            converter = program;
+        if (convert) {
             converting.add(token);
             variants.put(token, variant == null ? DtsVariant.DEFAULT : variant);
         }
-        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? (variant == null ? DtsVariant.DEFAULT : variant).ext() : extensionOf(originUrl));
+        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (convert ? (variant == null ? DtsVariant.DEFAULT : variant).ext() : extensionOf(originUrl));
     }
 
     static String extensionOf(String url) {
@@ -144,7 +142,7 @@ final class CastRelay extends NanoHTTPD {
         if (parts.length < 3 || !parts[1].equals("relay")) return plain(404, "not found");
         String origin = origins.get(parts[2]);
         if (origin == null) return plain(404, "not found");
-        if (converting.contains(parts[2]) && converter != null) {
+        if (converting.contains(parts[2])) {
             String ua = session.getHeaders().get("user-agent");
             note("TV asked: " + session.getMethod() + " range=" + session.getHeaders().get("range")
                     + " " + (ua == null ? "" : ua.substring(0, Math.min(40, ua.length()))));
@@ -224,27 +222,26 @@ final class CastRelay extends NanoHTTPD {
      */
     /** A running converter: started before the TV asks, so the first film data is ready when it does. */
     private final class Warm {
-        final java.util.concurrent.atomic.AtomicReference<String> lastError;
-        final Process p;
+        final DtsConversion conv;
         final PrefetchStream ahead;
         final InputStream source;
         final HttpURLConnection conn;
         final long createdAt = System.currentTimeMillis();
         long declared = -1;
 
-        Warm(Process p, PrefetchStream ahead, InputStream source, HttpURLConnection conn,
-             java.util.concurrent.atomic.AtomicReference<String> lastError) {
-            this.p = p;
+        Warm(DtsConversion conv, PrefetchStream ahead, InputStream source, HttpURLConnection conn) {
+            this.conv = conv;
             this.ahead = ahead;
             this.source = source;
             this.conn = conn;
-            this.lastError = lastError;
         }
 
         void destroy() {
-            p.destroy();
+            conv.cancel();
             try { ahead.close(); } catch (IOException ignored) { }
-            try { source.close(); } catch (IOException ignored) { }
+            if (source != null) {
+                try { source.close(); } catch (IOException ignored) { }
+            }
             if (conn != null) conn.disconnect();
         }
     }
@@ -261,7 +258,7 @@ final class CastRelay extends NanoHTTPD {
         if (at < 0) return false;
         String token = relayUrl.substring(at + 7).split("/")[0];
         String origin = origins.get(token);
-        if (origin == null || converter == null) return false;
+        if (origin == null) return false;
         long t0 = System.currentTimeMillis();
         final Warm w;
         try {
@@ -272,11 +269,12 @@ final class CastRelay extends NanoHTTPD {
         }
         if (!w.ahead.awaitData(timeoutMs, 1024L * 1024)) {
             note("Converter gave no film data within " + (System.currentTimeMillis() - t0) / 1000 + " s"
-                    + (w.lastError.get().isEmpty() ? "" : ": " + w.lastError.get()));
+                    + (w.conv.lastError().isEmpty() ? "" : ": " + w.conv.lastError()));
             w.destroy();
             return false;
         }
-        note("Converter ready after " + (System.currentTimeMillis() - t0) + " ms; telling the TV to play");
+        note("Converter ready after " + (System.currentTimeMillis() - t0) + " ms; sending " + w.conv.summary());
+        note("Telling the TV to play");
         warm.put(token, w);
         final String key = token;
         Thread expire = new Thread(new Runnable() {
@@ -317,40 +315,13 @@ final class CastRelay extends NanoHTTPD {
         } else {
             source = live ? new LiveStream(origin, c) : c.getInputStream();
         }
-        final Process p = DtsConverter.start(converter, direct ? origin : null, variant);
-        final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
-            private long lastNote;
-            @Override public void onOutput(String summary) { note("Sending the TV: " + summary); }
-            @Override public void onSpeed(String x) {
-                long now = System.currentTimeMillis();
-                if (now - lastNote > 15000) { lastNote = now; note("Converter speed " + x + " (needs to stay above 1x)"); }
-            }
-        });
-        if (!direct) {
-            Thread pump = new Thread(new Runnable() {
-                @Override public void run() {
-                    byte[] buf = new byte[32 * 1024];
-                    try {
-                        java.io.OutputStream out = p.getOutputStream();
-                        int n;
-                        while ((n = source.read(buf)) >= 0) {
-                            if (n > 0) out.write(buf, 0, n);
-                        }
-                        out.close();
-                    } catch (IOException ignored) {
-                        // the TV left, or the converter stopped: the output side ends the response
-                    }
-                }
-            }, "dts-convert-in");
-            pump.setDaemon(true);
-            pump.start();
-        }
+        final DtsConversion conv = DtsConverter.start(direct ? origin : null, direct ? null : source, variant);
         // Up to 32 MB of converted film is kept ahead of the TV so a converter that works in bursts still reaches the
         // TV as a steady flow; the converter simply waits when the buffer is full.
-        PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
-        Warm made = new Warm(p, ahead, source, direct ? null : c, lastError);
+        PrefetchStream ahead = new PrefetchStream(conv.output(), 32L * 1024 * 1024, 1024L * 1024, 2500);
+        Warm made = new Warm(conv, ahead, direct ? null : source, direct ? null : c);
         made.declared = variant.declareLength && !live ? sourceLength : -1;
-        note("Sending as: " + variant.label.substring(variant.label.indexOf(" ") + 1));
+        note("Sending as: " + variant.label);
         return made;
     }
 
@@ -381,7 +352,7 @@ final class CastRelay extends NanoHTTPD {
                 }
                 if (n < 0) {
                     note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
-                    String err = session.lastError.get();
+                    String err = session.conv.lastError();
                     if (!err.isEmpty()) note("Converter stopped: " + err);
                 }
                 return n;

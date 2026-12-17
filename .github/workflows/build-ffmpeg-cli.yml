@@ -1,8 +1,8 @@
-name: Build the phone cast DTS converter (FFmpeg program, LGPL only)
+name: Build the phone cast DTS converter (FFmpeg libraries, LGPL only)
 
-# The phone app's cast relay runs a tiny FFmpeg program to turn DTS sound into AAC for TVs that cannot play
-# DTS. This workflow only checks that the program builds (fast feedback); the phone APK workflow builds the
-# same thing with the same cache key.
+# The phone app's cast relay turns DTS sound into Dolby Digital with a small converter library (FFmpeg's LGPL
+# libraries plus our own code, loaded by the app through JNI). This workflow only checks that the library builds
+# (fast feedback); the phone APK workflow builds the same thing with the same cache key.
 on:
   push:
     branches: ['feat/phone-cast-dts']
@@ -11,13 +11,21 @@ on:
       - '.github/workflows/build-ffmpeg-cli.yml'
 
 jobs:
-  ffmpeg:
+  converter:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build FFmpeg program
-        run: tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh
+      - name: Install the Android NDK
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" > /dev/null
+          test -d "$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm"
+      - name: Build the converter library
+        env:
+          ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
+        run: tv-shell/android/ffmpeg-cli/build-dtsconv.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: libffmpeg-arm64
-          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libffmpeg.so
+          name: libdtsconv-arm64
+          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libdtsconv.so

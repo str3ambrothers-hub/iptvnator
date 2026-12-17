@@ -275,23 +275,23 @@ jobs:
         id: cli-cache
         uses: actions/cache/restore@v4
         with:
-          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libffmpeg.so
-          key: ffmpeg-cli-${{ hashFiles('tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh') }}
+          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libdtsconv.so
+          key: dtsconv-${{ hashFiles('tv-shell/android/ffmpeg-cli/build-dtsconv.sh', 'tv-shell/android/ffmpeg-cli/native/*') }}
 
       - name: Build the phone cast DTS converter
         if: ${{ (github.event_name != 'workflow_dispatch' || inputs.build_phone) && steps.cli-cache.outputs.cache-hit != 'true' }}
         shell: bash
         env:
           ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/26.1.10909125
-        run: tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh
+        run: tv-shell/android/ffmpeg-cli/build-dtsconv.sh
 
       # Saved right away (a later failure, for example a Maven rate limit, must not throw the 12-minute build away).
       - name: Save the phone cast DTS converter
         if: ${{ (github.event_name != 'workflow_dispatch' || inputs.build_phone) && steps.cli-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
-          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libffmpeg.so
-          key: ffmpeg-cli-${{ hashFiles('tv-shell/android/ffmpeg-cli/build-ffmpeg-cli.sh') }}
+          path: tv-shell/android/app/src/phone/jniLibs/arm64-v8a/libdtsconv.so
+          key: dtsconv-${{ hashFiles('tv-shell/android/ffmpeg-cli/build-dtsconv.sh', 'tv-shell/android/ffmpeg-cli/native/*') }}
 
       - name: Build the phone Cast APK
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_phone }}

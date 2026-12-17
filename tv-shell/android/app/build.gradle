@@ -80,11 +80,6 @@ android {
     }
 
     packaging {
-        // Phone app: the DTS converter (libffmpeg.so) is a program, not a library; Android can run it only
-        // from the app's extracted native-library folder.
-        jniLibs {
-            useLegacyPackaging = true
-        }
         resources {
             excludes += ['META-INF/LICENSE*', 'META-INF/NOTICE*']
         }

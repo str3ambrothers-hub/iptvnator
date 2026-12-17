@@ -75,18 +75,19 @@ public final class CastService implements CastHandler {
      */
     public String playOn(UpnpCast.Renderer tv, String url, String title) {
         // A stream whose first sound track is DTS plays silently on many TVs (they accept it and then play no
-        // sound): go through the phone straight away and turn the sound into AAC. Kill switch: Settings.
-        java.io.File converter = new org.tvshell.iptvnator.Prefs(context).dtsConvert() ? DtsConverter.program(context) : null;
+        // sound): go through the phone straight away and turn the sound into Dolby Digital. Kill switch: Settings.
         diag = "";
-        boolean convert = converter != null && DtsConverter.needsConverting(converter, url);
-        if (converter == null) {
-            diagnose("DTS check skipped: this phone has no converter or the setting is off");
+        boolean settingOn = new org.tvshell.iptvnator.Prefs(context).dtsConvert();
+        boolean enabled = settingOn && DtsConverter.available();
+        boolean convert = enabled && DtsConverter.needsConverting(url, true);
+        if (!enabled) {
+            diagnose("DTS check skipped: " + (settingOn ? "this phone has no converter library (" + DtsNative.loadError() + ")" : "the setting is off"));
         } else if (!convert) {
             diagnose("DTS check: " + DtsConverter.lastCheck);
         }
         if (convert) {
             DtsVariant variant = DtsVariant.DEFAULT;
-            String converted = relayUrl(url, converter, variant);
+            String converted = relayUrl(url, true, variant);
             if (converted != null) {
                 // Start the converter first and wait for its first film data (the TV gives up after a few seconds of
                 // silence): only then tell the TV to play.
@@ -139,10 +140,10 @@ public final class CastService implements CastHandler {
     private volatile String diag = "";
 
     private synchronized String relayUrl(String url) {
-        return relayUrl(url, null, null);
+        return relayUrl(url, false, null);
     }
 
-    private synchronized String relayUrl(String url, java.io.File converter, DtsVariant variant) {
+    private synchronized String relayUrl(String url, boolean convert, DtsVariant variant) {
         if (relay == null) {
             relay = new CastRelay();
             relay.setListener(new CastRelay.Listener() {
@@ -162,7 +163,7 @@ public final class CastService implements CastHandler {
                 }
             });
         }
-        return relay.urlFor(url, converter, variant);
+        return relay.urlFor(url, convert, variant);
     }
 
     /** Ends the cast on the TV and the keep-alive service; @return null or a reason. */
