@@ -88,28 +88,44 @@ final class DtsConverter {
      */
     static Process start(File program) throws IOException {
         return new ProcessBuilder(program.getPath(),
-                "-hide_banner", "-loglevel", "error",
+                "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
                 "-fflags", "+genpts+discardcorrupt",
                 "-probesize", "3000000", "-analyzeduration", "3000000",
                 "-i", "pipe:0",
                 "-map", "0:v:0?", "-map", "0:a?",
                 "-c:v", "copy",
-                "-c:a", "aac", "-b:a", "384k",
-                "-af", "aformat=channel_layouts=mono|stereo|5.1",
-                "-f", "mpegts", "-flush_packets", "1", "-muxdelay", "0",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+                // Stereo only: the most TVs accept; 5.1 AAC in a live TS stream is a likelier cause of TV errors.
+                "-af", "aformat=channel_layouts=stereo",
+                "-f", "mpegts", "-mpegts_flags", "+resend_headers", "-flush_packets", "1",
                 "pipe:1")
                 .redirectErrorStream(false).start();
     }
 
-    /** Drains the program's error output so it never blocks; the last line is kept for the notification. */
+    /** Told the converter's speed (for example "1.8x": above 1 keeps up with the TV, below 1 cannot). */
+    interface Speed { void onSpeed(String x); }
+
     static AtomicReference<String> drainErrors(final Process p) {
+        return drainErrors(p, null);
+    }
+
+    /** Drains the program's error output so it never blocks; the last warning is kept, "speed=" progress lines go to {@code speed}. */
+    static AtomicReference<String> drainErrors(final Process p, final Speed speed) {
         final AtomicReference<String> last = new AtomicReference<String>("");
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try {
                     java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getErrorStream(), "UTF-8"));
                     String line;
-                    while ((line = r.readLine()) != null) if (!line.trim().isEmpty()) last.set(line.trim());
+                    while ((line = r.readLine()) != null) {
+                        String t = line.trim();
+                        if (t.isEmpty()) continue;
+                        if (t.startsWith("speed=")) {
+                            if (speed != null) speed.onSpeed(t.substring(6).trim());
+                        } else if (!t.contains("=")) {
+                            last.set(t); // progress lines look like key=value; anything else is a warning or error
+                        }
+                    }
                 } catch (IOException ignored) { }
             }
         }, "dts-convert-errors");

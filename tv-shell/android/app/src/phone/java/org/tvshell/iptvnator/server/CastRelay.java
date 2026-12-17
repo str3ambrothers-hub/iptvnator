@@ -218,7 +218,13 @@ final class CastRelay extends NanoHTTPD {
             final boolean live = c.getContentLengthLong() < 0;
             final InputStream source = live ? new LiveStream(origin, c) : c.getInputStream();
             final Process p = DtsConverter.start(converter);
-            final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p);
+            final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
+                private long lastNote;
+                @Override public void onSpeed(String x) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastNote > 15000) { lastNote = now; note("Converter speed " + x + " (needs to stay above 1x)"); }
+                }
+            });
             tvOpens++;
             note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AAC");
             Thread pump = new Thread(new Runnable() {
@@ -238,7 +244,10 @@ final class CastRelay extends NanoHTTPD {
             }, "dts-convert-in");
             pump.setDaemon(true);
             pump.start();
-            InputStream body = new java.io.FilterInputStream(p.getInputStream()) {
+            // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~6 MB are ready (or 12 s
+            // have passed), so a converter that works in bursts still reaches the TV as a steady flow.
+            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 6L * 1024 * 1024, 12000);
+            InputStream body = new java.io.FilterInputStream(ahead) {
                 @Override public int read(byte[] b, int off, int len) throws IOException {
                     int n = super.read(b, off, len);
                     if (n < 0) {
