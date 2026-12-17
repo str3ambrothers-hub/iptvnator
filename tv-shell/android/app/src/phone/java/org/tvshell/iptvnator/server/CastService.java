@@ -77,7 +77,13 @@ public final class CastService implements CastHandler {
         // A stream whose first sound track is DTS plays silently on many TVs (they accept it and then play no
         // sound): go through the phone straight away and turn the sound into AAC. Kill switch: Settings.
         java.io.File converter = new org.tvshell.iptvnator.Prefs(context).dtsConvert() ? DtsConverter.program(context) : null;
-        if (converter != null && DtsConverter.needsConverting(converter, url)) {
+        boolean convert = converter != null && DtsConverter.needsConverting(converter, url);
+        if (converter == null) {
+            diagnose("DTS check skipped: this phone has no converter or the setting is off");
+        } else if (!convert) {
+            diagnose("DTS check: " + DtsConverter.lastCheck);
+        }
+        if (convert) {
             String converted = relayUrl(url, converter);
             if (converted != null) {
                 String errConverted = UpnpCast.play(tv, converted, title, true);
@@ -104,6 +110,16 @@ public final class CastService implements CastHandler {
             return null;
         }
         return "Direct: " + err + " | Via phone: " + err2;
+    }
+
+    /** Shows why a stream was not converted in the casting notification (starting it if needed); never shows addresses. */
+    private void diagnose(String line) {
+        try {
+            CastKeepAliveService.start(context);
+            CastKeepAliveService.status(context, line);
+        } catch (RuntimeException ignored) {
+            // diagnostics only
+        }
     }
 
     private synchronized String relayUrl(String url) {

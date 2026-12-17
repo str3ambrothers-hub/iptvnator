@@ -223,8 +223,17 @@ final class CastRelay extends NanoHTTPD {
             }
             final HttpURLConnection conn = c;
             final boolean live = c.getContentLengthLong() < 0;
-            final InputStream source = live ? new LiveStream(origin, c) : c.getInputStream();
-            final Process p = DtsConverter.start(converter);
+            // A film (known length) on a plain http:// address is opened by FFmpeg itself: it can seek in it (an MP4's
+            // track list is at the end) and reconnects. Live streams and https:// addresses are piped in.
+            final boolean direct = !live && origin.startsWith("http://");
+            final InputStream source;
+            if (direct) {
+                c.disconnect();
+                source = new java.io.ByteArrayInputStream(new byte[0]);
+            } else {
+                source = live ? new LiveStream(origin, c) : c.getInputStream();
+            }
+            final Process p = DtsConverter.start(converter, direct ? origin : null);
             final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
                 private long lastNote;
                 @Override public void onSpeed(String x) {
@@ -234,7 +243,7 @@ final class CastRelay extends NanoHTTPD {
             });
             tvOpens++;
             note("TV opened the stream (#" + tvOpens + "); converting DTS sound to AC3");
-            Thread pump = new Thread(new Runnable() {
+            Thread pump = direct ? null : new Thread(new Runnable() {
                 @Override public void run() {
                     byte[] buf = new byte[32 * 1024];
                     try {
@@ -249,8 +258,10 @@ final class CastRelay extends NanoHTTPD {
                     }
                 }
             }, "dts-convert-in");
-            pump.setDaemon(true);
-            pump.start();
+            if (pump != null) {
+                pump.setDaemon(true);
+                pump.start();
+            }
             // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~1 MB is ready (or 2.5 s
             // have passed: a TV gives up if nothing arrives in its first few seconds), so a converter that works in bursts still reaches the TV as a steady flow.
             final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);

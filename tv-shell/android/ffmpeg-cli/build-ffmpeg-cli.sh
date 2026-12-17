@@ -5,7 +5,7 @@
 #
 # It contains only: reading TS/MKV/MP4/AVI/FLV/PS from a pipe, the audio decoders DTS/AC3/E-AC3/AAC/MP3,
 # the native AC3 (Dolby Digital) and AAC encoders, copying video unchanged and writing MPEG-TS to a pipe. No GPL or "nonfree"
-# parts, no network code, no x264/fdk-aac: the build fails if the result says otherwise.
+# parts, plain http only (no TLS), no x264/fdk-aac: the build fails if the result says otherwise.
 set -euo pipefail
 
 FFMPEG_TAG="${FFMPEG_TAG:-release/6.0}"   # the same release as the in-player decoders (ffmpeg/build-ffmpeg.sh)
@@ -27,11 +27,11 @@ cd "$WORK/ffmpeg"
   --cc="$TC/bin/aarch64-linux-android${API}-clang" \
   --cxx="$TC/bin/aarch64-linux-android${API}-clang++" \
   --ar="$TC/bin/llvm-ar" --nm="$TC/bin/llvm-nm" --ranlib="$TC/bin/llvm-ranlib" --strip="$TC/bin/llvm-strip" \
-  --disable-everything --disable-autodetect --disable-doc --disable-debug --disable-network \
+  --disable-everything --disable-autodetect --disable-doc --disable-debug --enable-network \
   --disable-ffplay --disable-ffprobe --disable-avdevice --disable-swscale \
   --enable-small --enable-pic --enable-ffmpeg \
   --extra-cflags="-Os -fPIE" --extra-ldflags="-pie -Wl,-z,max-page-size=16384" \
-  --enable-protocol=pipe,file \
+  --enable-protocol=pipe,file,http,tcp \
   --enable-demuxer=mpegts,matroska,mov,avi,flv,mpegps \
   --enable-parser=h264,hevc,aac,aac_latm,ac3,dca,mlp,mpegaudio,mpeg4video,mpegvideo,vc1,vp9,av1 \
   --enable-decoder=dca,truehd,mlp,ac3,eac3,aac,mp3 \

@@ -28,18 +28,40 @@ final class DtsConverter {
         return f.isFile() && f.canExecute() ? f : null;
     }
 
-    /** Reads the first few MB of the stream and asks FFmpeg what the first sound track is. Blocks up to ~15 s. */
+    /** What the last check found, for the notification (no web addresses). */
+    static volatile String lastCheck = "";
+
+    /**
+     * Asks FFmpeg what the first sound track of the stream is. A plain http:// address is opened by FFmpeg itself (it can
+     * jump to the end of an MP4 for its track list); anything else is read for the first few MB and piped in.
+     * Blocks up to ~15 s.
+     */
     static boolean needsConverting(File program, String url) {
+        boolean direct = url.startsWith("http://");
         HttpURLConnection c = null;
         Process p = null;
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(8000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", AGENT);
-            if (c.getResponseCode() >= 400) return false;
-            p = new ProcessBuilder(program.getPath(), "-hide_banner", "-i", "pipe:0").redirectErrorStream(true).start();
+            java.util.List<String> cmd = new java.util.ArrayList<String>();
+            cmd.add(program.getPath());
+            cmd.add("-hide_banner");
+            if (direct) {
+                cmd.add("-user_agent"); cmd.add(AGENT);
+                cmd.add("-rw_timeout"); cmd.add("10000000");
+            }
+            cmd.add("-i");
+            cmd.add(direct ? url : "pipe:0");
+            if (!direct) {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", AGENT);
+                if (c.getResponseCode() >= 400) {
+                    lastCheck = "the provider answered " + c.getResponseCode();
+                    return false;
+                }
+            }
+            p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
             final Process proc = p;
             final StringBuilder log = new StringBuilder();
             Thread reader = new Thread(new Runnable() {
@@ -55,23 +77,29 @@ final class DtsConverter {
                 }
             }, "dts-probe-log");
             reader.start();
-            OutputStream out = p.getOutputStream();
-            InputStream in = c.getInputStream();
-            byte[] buf = new byte[16 * 1024];
-            int total = 0;
-            try {
-                int n;
-                while (total < PROBE_BYTES && (n = in.read(buf)) > 0) {
-                    out.write(buf, 0, n);
-                    total += n;
+            if (!direct) {
+                OutputStream out = p.getOutputStream();
+                InputStream in = c.getInputStream();
+                byte[] buf = new byte[16 * 1024];
+                int total = 0;
+                try {
+                    int n;
+                    while (total < PROBE_BYTES && (n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n);
+                        total += n;
+                    }
+                    out.close();
+                } catch (IOException ignored) {
+                    // FFmpeg may have found what it needs and stopped listening: fine.
                 }
-                out.close();
-            } catch (IOException ignored) {
-                // FFmpeg may have found what it needs and stopped listening: fine.
             }
-            reader.join(8000);
-            synchronized (log) { return DtsLog.firstAudioNeedsConverting(log.toString()); }
+            reader.join(12000);
+            synchronized (log) {
+                lastCheck = (direct ? "[direct] " : "[piped] ") + DtsLog.describe(log.toString());
+                return DtsLog.firstAudioNeedsConverting(log.toString());
+            }
         } catch (IOException e) {
+            lastCheck = "check failed: " + e.getClass().getSimpleName();
             return false;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -87,20 +115,31 @@ final class DtsConverter {
      * Sound with more than 5.1 channels is reduced to the closest layout AC3 can carry. Subtitles are dropped.
      */
     static Process start(File program) throws IOException {
-        return new ProcessBuilder(program.getPath(),
+        return start(program, null);
+    }
+
+    /** As above; with {@code directUrl} (plain http://) FFmpeg opens the film itself, can seek in it and reconnects. */
+    static Process start(File program, String directUrl) throws IOException {
+        java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(program.getPath(),
                 "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
                 "-fflags", "+genpts+discardcorrupt",
-                "-probesize", "3000000", "-analyzeduration", "3000000",
-                "-i", "pipe:0",
+                "-probesize", "3000000", "-analyzeduration", "3000000"));
+        if (directUrl != null) {
+            cmd.addAll(java.util.Arrays.asList("-user_agent", AGENT, "-reconnect", "1", "-reconnect_streamed", "1",
+                    "-reconnect_delay_max", "5", "-rw_timeout", "15000000", "-i", directUrl));
+        } else {
+            cmd.addAll(java.util.Arrays.asList("-i", "pipe:0"));
+        }
+        cmd.addAll(java.util.Arrays.asList(
                 "-map", "0:v:0?", "-map", "0:a?",
                 "-c:v", "copy",
-                // Dolby Digital (AC3) is the sound every Samsung TV accepts inside MPEG-TS (the TV refused the AAC with
-                // "the audio format is not supported"). Up to 5.1; anything bigger is reduced to the closest layout.
+                // Dolby Digital (AC3) is the sound every Samsung TV accepts inside MPEG-TS. Up to 5.1; anything bigger
+                // is reduced to the closest layout.
                 "-c:a", "ac3", "-b:a", "448k", "-ar", "48000",
                 "-af", "aformat=channel_layouts=mono|stereo|5.1",
                 "-f", "mpegts", "-mpegts_flags", "+resend_headers", "-flush_packets", "1",
-                "pipe:1")
-                .redirectErrorStream(false).start();
+                "pipe:1"));
+        return new ProcessBuilder(cmd).redirectErrorStream(false).start();
     }
 
     /** Told the converter's speed (for example "1.8x": above 1 keeps up with the TV, below 1 cannot). */
