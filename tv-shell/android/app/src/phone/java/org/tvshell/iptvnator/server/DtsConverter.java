@@ -137,7 +137,7 @@ final class DtsConverter {
         java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(program.getPath(),
                 "-hide_banner", "-loglevel", "info", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
                 "-fflags", "+genpts+discardcorrupt",
-                "-probesize", "3000000", "-analyzeduration", "3000000"));
+                "-probesize", "2000000", "-analyzeduration", "1500000"));
         if (directUrl != null) {
             cmd.addAll(java.util.Arrays.asList("-user_agent", AGENT, "-reconnect", "1", "-reconnect_streamed", "1",
                     "-reconnect_delay_max", "5", "-rw_timeout", "15000000", "-i", directUrl));

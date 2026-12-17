@@ -24,8 +24,23 @@ final class PrefetchStream extends InputStream {
     private byte[] current;
     private int pos;
     private final long created = System.currentTimeMillis();
+    private final boolean nullFill;
+    private long firstChunkAt;
+    private volatile long realStartedMs = -1;
+
+    /** Milliseconds from creation until the first real byte was handed out (-1 while still filling with null packets). */
+    long realStartedMs() { return realStartedMs; }
 
     PrefetchStream(InputStream src, long maxBytes, long prebufferBytes, long prebufferMs) {
+        this(src, maxBytes, prebufferBytes, prebufferMs, false);
+    }
+
+    /**
+     * @param nullFill an MPEG-TS stream: until real data is ready, hand out MPEG-TS null packets (PID 0x1FFF, which every
+     *                 player ignores) at ~0.7 Mbit/s so the TV does not give up while the converter is starting.
+     */
+    PrefetchStream(InputStream src, long maxBytes, long prebufferBytes, long prebufferMs, boolean nullFill) {
+        this.nullFill = nullFill;
         this.src = src;
         this.maxBytes = maxBytes;
         this.prebufferBytes = prebufferBytes;
@@ -49,6 +64,7 @@ final class PrefetchStream extends InputStream {
                 synchronized (this) {
                     while (!closed && buffered >= maxBytes) wait(500);
                     if (closed) return;
+                    if (firstChunkAt == 0) firstChunkAt = System.currentTimeMillis();
                     chunks.add(copy);
                     buffered += n;
                     notifyAll();
@@ -78,6 +94,30 @@ final class PrefetchStream extends InputStream {
     @Override public int read(byte[] b, int off, int len) throws IOException {
         if (len == 0) return 0;
         synchronized (this) {
+            if (nullFill && !released) {
+                // Real data is released after prebufferBytes, or prebufferMs after the first real byte arrived.
+                while (!closed && !ended) {
+                    boolean ready = buffered >= prebufferBytes
+                            || (firstChunkAt != 0 && System.currentTimeMillis() - firstChunkAt >= prebufferMs);
+                    if (ready) break;
+                    try { wait(15); } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("interrupted");
+                    }
+                    boolean readyNow = buffered >= prebufferBytes
+                            || (firstChunkAt != 0 && System.currentTimeMillis() - firstChunkAt >= prebufferMs);
+                    if (!readyNow && !ended && !closed) {
+                        int n = Math.min(len, 7 * 188) / 188 * 188;
+                        if (n == 0) n = Math.min(len, 188);
+                        for (int i = 0; i < n; i++) {
+                            int k = i % 188;
+                            b[off + i] = (byte) (k == 0 ? 0x47 : k == 1 ? 0x1F : k == 2 ? 0xFF : k == 3 ? 0x10 : 0xFF);
+                        }
+                        return n;
+                    }
+                }
+                released = true;
+            }
             if (!released) {
                 long deadline = created + prebufferMs;
                 while (!closed && !ended && buffered < prebufferBytes) {
@@ -110,6 +150,7 @@ final class PrefetchStream extends InputStream {
             int n = Math.min(len, current.length - pos);
             System.arraycopy(current, pos, b, off, n);
             pos += n;
+            if (realStartedMs < 0) realStartedMs = System.currentTimeMillis() - created;
             return n;
         }
     }

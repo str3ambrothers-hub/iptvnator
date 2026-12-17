@@ -266,17 +266,22 @@ final class CastRelay extends NanoHTTPD {
             }
             // Up to 32 MB of converted film is kept ahead of the TV, and playback starts once ~1 MB is ready (or 2.5 s
             // have passed: a TV gives up if nothing arrives in its first few seconds), so a converter that works in bursts still reaches the TV as a steady flow.
-            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
+            final PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500, true);
             InputStream body = new java.io.FilterInputStream(ahead) {
                 private long sent;
+                private boolean realNoted;
                 private final long openedAt = System.currentTimeMillis();
                 @Override public int read(byte[] b, int off, int len) throws IOException {
                     int n = super.read(b, off, len);
                     if (n > 0) {
-                        if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                        if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms (filler until the film data is ready)");
+                        if (!realNoted && ahead.realStartedMs() >= 0) {
+                            realNoted = true;
+                            note("Film data started after " + ahead.realStartedMs() + " ms");
+                        }
                         long before = sent;
                         sent += n;
-                        if (before < 1024 * 1024 && sent >= 1024 * 1024) note("1 MB for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
+                        if (before < 1024 * 1024 && sent >= 1024 * 1024) note("1 MB (with filler) for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
                     }
                     if (n < 0) {
                         note("Converted stream ended after " + (sent / 1024) + " KB sent to the TV");
