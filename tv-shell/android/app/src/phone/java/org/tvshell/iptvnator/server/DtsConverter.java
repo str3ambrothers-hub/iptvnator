@@ -128,12 +128,8 @@ final class DtsConverter {
      * Starts the converter: the original stream goes in on stdin, MPEG-TS with AC3 sound comes out on stdout.
      * Sound with more than 5.1 channels is reduced to the closest layout AC3 can carry. Subtitles are dropped.
      */
-    static Process start(File program) throws IOException {
-        return start(program, null);
-    }
-
-    /** As above; with {@code directUrl} (plain http://) FFmpeg opens the film itself, can seek in it and reconnects. */
-    static Process start(File program, String directUrl) throws IOException {
+    /** With {@code directUrl} (plain http://) FFmpeg opens the film itself, can seek in it and reconnects. */
+    static Process start(File program, String directUrl, DtsVariant variant) throws IOException {
         java.util.List<String> cmd = new java.util.ArrayList<String>(java.util.Arrays.asList(program.getPath(),
                 "-hide_banner", "-loglevel", "info", "-nostats", "-progress", "pipe:2", "-stats_period", "5",
                 "-fflags", "+genpts+discardcorrupt",
@@ -146,15 +142,22 @@ final class DtsConverter {
         }
         cmd.addAll(java.util.Arrays.asList(
                 "-map", "0:v:0?", "-map", "0:a:0?",
-                "-c:v", "copy",
-                // Dolby Digital (AC3) is the sound every Samsung TV accepts inside MPEG-TS. Up to 5.1; anything bigger
-                // is reduced to the closest layout.
-                "-c:a", "ac3", "-b:a", "448k", "-ar", "48000",
-                "-af", "aformat=channel_layouts=mono|stereo|5.1",
-                // Matroska (MKV) as a live stream: this TV plays the film's own MKV, but refused the MPEG-TS version
-                // (it read the first ~1 MB and closed the stream).
-                "-f", "matroska", "-live", "1", "-flush_packets", "1",
-                "pipe:1"));
+                "-c:v", "copy"));
+        if (variant.aac) {
+            cmd.addAll(java.util.Arrays.asList("-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"));
+        } else if (variant.surround) {
+            // Dolby Digital up to 5.1; anything bigger is reduced to the closest layout.
+            cmd.addAll(java.util.Arrays.asList("-c:a", "ac3", "-b:a", "448k", "-ar", "48000",
+                    "-af", "aformat=channel_layouts=mono|stereo|5.1"));
+        } else {
+            cmd.addAll(java.util.Arrays.asList("-c:a", "ac3", "-b:a", "256k", "-ar", "48000", "-ac", "2"));
+        }
+        if (variant.mkv) {
+            cmd.addAll(java.util.Arrays.asList("-f", "matroska", "-live", "1", "-flush_packets", "1"));
+        } else {
+            cmd.addAll(java.util.Arrays.asList("-f", "mpegts", "-mpegts_flags", "+resend_headers", "-flush_packets", "1"));
+        }
+        cmd.add("pipe:1");
         return new ProcessBuilder(cmd).redirectErrorStream(false).start();
     }
 

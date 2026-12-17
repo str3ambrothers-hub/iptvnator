@@ -70,6 +70,13 @@ final class CastRelay extends NanoHTTPD {
 
     /** As above; with a {@code program}, the stream's DTS sound is converted to AC3 on the way (MPEG-TS out). */
     synchronized String urlFor(String originUrl, java.io.File program) {
+        return urlFor(originUrl, program, null);
+    }
+
+    private final Map<String, DtsVariant> variants = Collections.synchronizedMap(new java.util.HashMap<String, DtsVariant>());
+    private final Map<String, Long> declaredLengths = Collections.synchronizedMap(new java.util.HashMap<String, Long>());
+
+    synchronized String urlFor(String originUrl, java.io.File program, DtsVariant variant) {
         String ip = lanAddress();
         if (ip == null) return null;
         try {
@@ -82,8 +89,9 @@ final class CastRelay extends NanoHTTPD {
         if (program != null) {
             converter = program;
             converting.add(token);
+            variants.put(token, variant == null ? DtsVariant.ALL[0] : variant);
         }
-        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? ".mkv" : extensionOf(originUrl));
+        return "http://" + ip + ":" + getListeningPort() + "/relay/" + token + "/stream" + (program != null ? (variant == null ? DtsVariant.ALL[0] : variant).ext() : extensionOf(originUrl));
     }
 
     static String extensionOf(String url) {
@@ -144,7 +152,12 @@ final class CastRelay extends NanoHTTPD {
                 // A TV often asks with HEAD first: answer at once, without starting the converter.
                 // A plain empty answer with a length, as the first builds sent (the TV then went on to ask for the stream);
                 // the version without a length made this TV stop after the HEAD and refuse the address.
-                Response head = newFixedLengthResponse(status(200), "video/x-matroska", "");
+                DtsVariant hv = variants.get(parts[2]);
+                Long known = declaredLengths.get(parts[2]);
+                String hmime = hv == null ? "video/mpeg" : hv.mime();
+                Response head = known != null && known > 0
+                        ? newFixedLengthResponse(status(200), hmime, new java.io.ByteArrayInputStream(new byte[0]), known)
+                        : newFixedLengthResponse(status(200), hmime, "");
                 head.addHeader("Accept-Ranges", "none");
                 head.addHeader("transferMode.dlna.org", "Streaming");
                 head.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
@@ -217,6 +230,7 @@ final class CastRelay extends NanoHTTPD {
         final InputStream source;
         final HttpURLConnection conn;
         final long createdAt = System.currentTimeMillis();
+        long declared = -1;
 
         Warm(Process p, PrefetchStream ahead, InputStream source, HttpURLConnection conn,
              java.util.concurrent.atomic.AtomicReference<String> lastError) {
@@ -251,7 +265,7 @@ final class CastRelay extends NanoHTTPD {
         long t0 = System.currentTimeMillis();
         final Warm w;
         try {
-            w = startConversion(origin);
+            w = startConversion(token, origin);
         } catch (IOException e) {
             note("Converter could not start: " + e.getMessage());
             return false;
@@ -277,7 +291,7 @@ final class CastRelay extends NanoHTTPD {
     }
 
     /** Opens the provider's stream and starts the converter on it (nothing is sent to the TV yet). */
-    private Warm startConversion(String origin) throws IOException {
+    private Warm startConversion(String token, String origin) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(origin).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
@@ -288,10 +302,14 @@ final class CastRelay extends NanoHTTPD {
             c.disconnect();
             throw new IOException("the provider answered " + code);
         }
-        final boolean live = c.getContentLengthLong() < 0;
+        final long sourceLength = c.getContentLengthLong();
+        final boolean live = sourceLength < 0;
+        DtsVariant variant = variants.get(token);
+        if (variant == null) variant = DtsVariant.ALL[0];
         // A film (known length) on a plain http:// address is opened by FFmpeg itself: it can seek in it (an MP4's
         // track list is at the end) and reconnects. Live streams and https:// addresses are piped in.
         final boolean direct = !live && origin.startsWith("http://");
+        if (variant.declareLength && !live) declaredLengths.put(token, sourceLength); else declaredLengths.remove(token);
         final InputStream source;
         if (direct) {
             c.disconnect();
@@ -299,7 +317,7 @@ final class CastRelay extends NanoHTTPD {
         } else {
             source = live ? new LiveStream(origin, c) : c.getInputStream();
         }
-        final Process p = DtsConverter.start(converter, direct ? origin : null);
+        final Process p = DtsConverter.start(converter, direct ? origin : null, variant);
         final java.util.concurrent.atomic.AtomicReference<String> lastError = DtsConverter.drainErrors(p, new DtsConverter.Speed() {
             private long lastNote;
             @Override public void onOutput(String summary) { note("Sending the TV: " + summary); }
@@ -330,14 +348,17 @@ final class CastRelay extends NanoHTTPD {
         // Up to 32 MB of converted film is kept ahead of the TV so a converter that works in bursts still reaches the
         // TV as a steady flow; the converter simply waits when the buffer is full.
         PrefetchStream ahead = new PrefetchStream(p.getInputStream(), 32L * 1024 * 1024, 1024L * 1024, 2500);
-        return new Warm(p, ahead, source, direct ? null : c, lastError);
+        Warm made = new Warm(p, ahead, source, direct ? null : c, lastError);
+        made.declared = variant.declareLength && !live ? sourceLength : -1;
+        note("Test variant " + variant.label);
+        return made;
     }
 
     private Response serveConverted(String token, String origin) {
         Warm w = warm.remove(token);
         if (w == null) {
             try {
-                w = startConversion(origin);
+                w = startConversion(token, origin);
             } catch (IOException e) {
                 return plain(502, "could not reach the provider or start the converter: " + e.getMessage());
             }
@@ -372,7 +393,11 @@ final class CastRelay extends NanoHTTPD {
                 }
             }
         };
-        Response r = newChunkedResponse(status(200), "video/x-matroska", body);
+        DtsVariant sv = variants.get(token);
+        String smime = sv == null ? "video/mpeg" : sv.mime();
+        Response r = session.declared > 0
+                ? newFixedLengthResponse(status(200), smime, body, session.declared)
+                : newChunkedResponse(status(200), smime, body);
         r.addHeader("Accept-Ranges", "none");
         r.addHeader("transferMode.dlna.org", "Streaming");
         r.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);

@@ -21,6 +21,7 @@ public class Prefs {
     public static final String KEY_DUAL_STREAM = "dualStream";
     public static final String KEY_ENGLISH_AUDIO = "englishAudio";
     public static final String KEY_DTS_CONVERT = "dtsConvert";
+    private static final String KEY_DTS_VARIANT = "dtsVariantCounter";
     public static final String KEY_DUAL_STACKED = "dualStacked";
     public static final String KEY_DUAL_PICTURE = "dualPicture";
     public static final String KEY_UPDATE_CHECK = "updateCheck";
@@ -231,5 +232,12 @@ public class Prefs {
 
     public void setLiveOnlyEpg(boolean value) {
         prefs.edit().putBoolean(KEY_LIVE_ONLY_EPG, value).apply();
+    }
+
+    /** Test builds: the next way of sending a converted film to the TV (0..count-1, round robin over casts). */
+    public int nextDtsVariant(int count) {
+        int n = prefs.getInt(KEY_DTS_VARIANT, 0);
+        prefs.edit().putInt(KEY_DTS_VARIANT, n + 1).apply();
+        return count <= 0 ? 0 : n % count;
     }
 }

@@ -85,11 +85,12 @@ public final class CastService implements CastHandler {
             diagnose("DTS check: " + DtsConverter.lastCheck);
         }
         if (convert) {
-            String converted = relayUrl(url, converter);
+            DtsVariant variant = DtsVariant.ALL[new org.tvshell.iptvnator.Prefs(context).nextDtsVariant(DtsVariant.ALL.length)];
+            String converted = relayUrl(url, converter, variant);
             if (converted != null) {
                 // Start the converter first and wait for its first film data (the TV gives up after a few seconds of
                 // silence): only then tell the TV to play.
-                diagnose("Preparing the DTS conversion (this can take ~10 s)...");
+                diagnose("TEST " + variant.label + " - preparing (this can take ~10 s)...");
                 if (!relay.warmUp(converted, 40000)) {
                     diag = "DTS conversion did not start (see the lines below)";
                     converted = null;
@@ -138,10 +139,10 @@ public final class CastService implements CastHandler {
     private volatile String diag = "";
 
     private synchronized String relayUrl(String url) {
-        return relayUrl(url, null);
+        return relayUrl(url, null, null);
     }
 
-    private synchronized String relayUrl(String url, java.io.File converter) {
+    private synchronized String relayUrl(String url, java.io.File converter, DtsVariant variant) {
         if (relay == null) {
             relay = new CastRelay();
             relay.setListener(new CastRelay.Listener() {
@@ -161,7 +162,7 @@ public final class CastService implements CastHandler {
                 }
             });
         }
-        return relay.urlFor(url, converter);
+        return relay.urlFor(url, converter, variant);
     }
 
     /** Ends the cast on the TV and the keep-alive service; @return null or a reason. */
