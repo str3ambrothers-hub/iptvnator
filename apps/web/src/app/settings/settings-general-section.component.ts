@@ -49,4 +49,12 @@ export class SettingsGeneralSectionComponent {
     readonly supportsPortalConnectivityGuard = input(false);
     /** The Fire TV app only: its own "App updates" card closes this page. */
     readonly fireTv = isFireTvApp();
+    /** The phone app has the same "App updates" card (phone.js marks the page with this class). */
+    readonly phone = (() => {
+        try {
+            return document.documentElement.classList.contains('streambros-phone');
+        } catch {
+            return false;
+        }
+    })();
 }

@@ -5,7 +5,7 @@ import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 const AUTO_KEY = 'streambros-auto-update';
 
 /**
- * Fire TV app only, inside Settings > General: "Check for updates" and "look for a newer version when the app opens".
+ * Fire TV and phone apps, inside Settings > General: "Check for updates" and "look for a newer version when the app opens".
  * The app does the work (it downloads the new build and opens Android's installer); this only asks it to.
  */
 @Component({
