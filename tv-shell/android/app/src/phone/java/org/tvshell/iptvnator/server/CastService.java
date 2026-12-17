@@ -77,6 +77,7 @@ public final class CastService implements CastHandler {
         // A stream whose first sound track is DTS plays silently on many TVs (they accept it and then play no
         // sound): go through the phone straight away and turn the sound into AAC. Kill switch: Settings.
         java.io.File converter = new org.tvshell.iptvnator.Prefs(context).dtsConvert() ? DtsConverter.program(context) : null;
+        diag = "";
         boolean convert = converter != null && DtsConverter.needsConverting(converter, url);
         if (converter == null) {
             diagnose("DTS check skipped: this phone has no converter or the setting is off");
@@ -93,6 +94,9 @@ public final class CastService implements CastHandler {
                     CastKeepAliveService.status(context, "DTS sound is being converted for the TV");
                     return null;
                 }
+                // Keep the reason visible (the relay's own lines would otherwise overwrite it).
+                diag = "Converted route refused by the TV: " + errConverted;
+                diagnose(diag);
             }
             // The conversion route failed: fall through to the normal routes below.
         }
@@ -122,6 +126,8 @@ public final class CastService implements CastHandler {
         }
     }
 
+    private volatile String diag = "";
+
     private synchronized String relayUrl(String url) {
         return relayUrl(url, null);
     }
@@ -138,7 +144,7 @@ public final class CastService implements CastHandler {
                     synchronized (recent) {
                         recent.add(line);
                         while (recent.size() > 7) recent.poll();
-                        StringBuilder sb = new StringBuilder();
+                        StringBuilder sb = new StringBuilder(diag.isEmpty() ? "" : diag + "\n");
                         for (String l : recent) sb.append(sb.length() == 0 ? "" : "\n").append(l);
                         text = sb.toString();
                     }

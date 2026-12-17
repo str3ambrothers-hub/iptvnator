@@ -142,8 +142,9 @@ final class CastRelay extends NanoHTTPD {
                     + " " + (ua == null ? "" : ua.substring(0, Math.min(40, ua.length()))));
             if (session.getMethod() == Method.HEAD) {
                 // A TV often asks with HEAD first: answer at once, without starting the converter.
-                // No Content-Length (it is not known and "0" reads as an empty film), the same headers as the stream.
-                Response head = newChunkedResponse(status(200), "video/mpeg", new java.io.ByteArrayInputStream(new byte[0]));
+                // A plain empty answer with a length, as the first builds sent (the TV then went on to ask for the stream);
+                // the version without a length made this TV stop after the HEAD and refuse the address.
+                Response head = newFixedLengthResponse(status(200), "video/mpeg", "");
                 head.addHeader("Accept-Ranges", "none");
                 head.addHeader("transferMode.dlna.org", "Streaming");
                 head.addHeader("contentFeatures.dlna.org", CONVERTED_FEATURES);
