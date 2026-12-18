@@ -179,6 +179,8 @@ typedef struct Conv {
     AVPacket *vq[VQ];       /* the first VQ picture packets, held back until the reordering depth is known */
     int nvq;
     int vstarted;
+    int64_t a_floor;        /* after a jump: sound before the first picture (in the sound stream's time base) is dropped */
+    int force_compute;      /* 1 = never trust the film's decode times (after a jump FFmpeg guesses them wrongly) */
     int vcompute;           /* 1 = decode times are computed, 0 = the film's own are used */
     int vdelay;             /* reordering depth */
     int64_t heap[16];       /* pts values not yet used as a decode time, ascending */
@@ -290,6 +292,7 @@ static int video_start(Conv *c) {
     if (all_dts) {
         for (int i = 1; i < n; i++) if (c->vq[i]->dts <= c->vq[i - 1]->dts) all_dts = 0;
     }
+    if (c->force_compute) all_dts = 0;
     c->vcompute = !all_dts;
     if (c->vcompute && n > 0 && pts[0] != AV_NOPTS_VALUE) {
         /* reordering depth: the most earlier-decoded packets that are shown later than a packet */
@@ -299,6 +302,7 @@ static int video_start(Conv *c) {
             for (int j = 0; j < i; j++) if (pts[j] > pts[i]) later++;
             if (later > d) d = later;
         }
+        d += 2; /* margin: a deeper picture order further on must not break the decode times */
         if (d > 15) d = 15;
         memcpy(sorted, pts, sizeof(int64_t) * n);
         qsort(sorted, n, sizeof(int64_t), cmp64);
@@ -362,7 +366,8 @@ static void free_conv(Conv *c) {
     av_packet_free(&c->opkt);
 }
 
-int dts_convert(DtsJob *job, const char *url, const char *ua, const DtsIO *in, const DtsIO *out, int out_channels) {
+int dts_convert(DtsJob *job, const char *url, const char *ua, const DtsIO *in, const DtsIO *out, int out_channels,
+                long long start_ms) {
     Conv c;
     memset(&c, 0, sizeof c);
     c.job = job;
@@ -383,6 +388,19 @@ int dts_convert(DtsJob *job, const char *url, const char *ua, const DtsIO *in, c
 
     AVStream *iv = c.ic->streams[c.vi], *ia = c.ic->streams[c.ai];
     int64_t start = c.ic->start_time == AV_NOPTS_VALUE ? 0 : c.ic->start_time;
+    int based = 1;
+    if (start_ms > 0) {
+        /* Start inside the film (resume, skip): jump to the picture before that time. Only for films FFmpeg opened
+         * itself over http (a piped stream cannot be jumped into). The output then starts at its first picture. */
+        ret = av_seek_frame(c.ic, -1, start + start_ms * 1000, AVSEEK_FLAG_BACKWARD);
+        if (ret < 0) {
+            set_message(job, "could not jump to that time in the film", ret);
+            free_conv(&c);
+            return ret;
+        }
+        based = 0;
+        c.force_compute = 1;
+    }
     c.vstart = av_rescale_q(start, AV_TIME_BASE_Q, iv->time_base);
 
     /* decoder */
@@ -462,6 +480,18 @@ int dts_convert(DtsJob *job, const char *url, const char *ua, const DtsIO *in, c
     while (!job->cancel) {
         ret = av_read_frame(c.ic, c.pkt);
         if (ret < 0) break; /* end of the film or an error: handled below */
+        if (!based) {
+            /* after a jump: the first picture sets time zero (1 s earlier, for pictures shown before it); sound
+             * before it is dropped */
+            if (c.pkt->stream_index != c.vi) { av_packet_unref(c.pkt); continue; }
+            int64_t p = c.pkt->pts != AV_NOPTS_VALUE ? c.pkt->pts : c.pkt->dts;
+            if (p == AV_NOPTS_VALUE) { av_packet_unref(c.pkt); continue; }
+            int64_t base_us = av_rescale_q(p, iv->time_base, AV_TIME_BASE_Q) - 1000000;
+            c.vstart = av_rescale_q(base_us, AV_TIME_BASE_Q, iv->time_base);
+            c.astart_enc = av_rescale_q(base_us, AV_TIME_BASE_Q, c.enc->time_base);
+            c.a_floor = av_rescale_q(base_us + 1000000, AV_TIME_BASE_Q, ia->time_base);
+            based = 1;
+        }
         if (c.pkt->stream_index == c.vi) {
             if (c.pkt->pts != AV_NOPTS_VALUE) c.pkt->pts -= c.vstart;
             if (c.pkt->dts != AV_NOPTS_VALUE) c.pkt->dts -= c.vstart;
@@ -469,6 +499,7 @@ int dts_convert(DtsJob *job, const char *url, const char *ua, const DtsIO *in, c
             av_packet_unref(c.pkt);
             if (ret < 0) goto fail;
         } else if (c.pkt->stream_index == c.ai) {
+            if (c.a_floor && c.pkt->pts != AV_NOPTS_VALUE && c.pkt->pts < c.a_floor) { av_packet_unref(c.pkt); continue; }
             ret = avcodec_send_packet(c.dec, c.pkt);
             av_packet_unref(c.pkt);
             if (ret < 0 && ret != AVERROR(EAGAIN)) {

@@ -112,7 +112,7 @@ JNIEXPORT jint JNICALL Java_org_tvshell_iptvnator_server_DtsNative_probe(JNIEnv 
 }
 
 JNIEXPORT jint JNICALL Java_org_tvshell_iptvnator_server_DtsNative_convert(JNIEnv *env, jclass cls, jlong job,
-        jstring url, jstring ua, jobject in, jobject out, jint channels) {
+        jstring url, jstring ua, jobject in, jobject out, jint channels, jlong startMs) {
     (void)cls;
     JniIO io;
     if (setup(env, &io, in, out) < 0) return -1;
@@ -120,7 +120,7 @@ JNIEXPORT jint JNICALL Java_org_tvshell_iptvnator_server_DtsNative_convert(JNIEn
     const char *a = ua ? (*env)->GetStringUTFChars(env, ua, NULL) : NULL;
     DtsIO rd = { jni_read, NULL, &io };
     DtsIO wr = { NULL, jni_write, &io };
-    jint r = dts_convert((DtsJob *)(intptr_t)job, u, a, &rd, &wr, channels);
+    jint r = dts_convert((DtsJob *)(intptr_t)job, u, a, &rd, &wr, channels, (long long)startMs);
     if (u) (*env)->ReleaseStringUTFChars(env, url, u);
     if (a) (*env)->ReleaseStringUTFChars(env, ua, a);
     return r;

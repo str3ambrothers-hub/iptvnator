@@ -139,4 +139,12 @@ public class UpnpCastTest {
         CastTestMain.assertEquals("live ts", "video/mpeg", UpnpCast.mimeFor("http://a/live/u/p/55.ts"));
         CastTestMain.assertEquals("hls", "application/vnd.apple.mpegurl", UpnpCast.mimeFor("http://a/live/u/p/55.m3u8"));
     }
+
+    public void testReadsThePositionTheTvReports() {
+        CastTestMain.assertEquals("hms", 3723000L, UpnpCast.parseTime("1:02:03"));
+        CastTestMain.assertEquals("fraction", 90500L, UpnpCast.parseTime("0:01:30.500"));
+        CastTestMain.assertEquals("plus sign", 5000L, UpnpCast.parseTime("+0:00:05"));
+        CastTestMain.assertEquals("not a time", -1L, UpnpCast.parseTime("NOT_IMPLEMENTED"));
+        CastTestMain.assertEquals("none", -1L, UpnpCast.parseTime(null));
+    }
 }

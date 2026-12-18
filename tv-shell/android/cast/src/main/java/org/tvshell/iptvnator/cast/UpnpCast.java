@@ -181,6 +181,44 @@ public final class UpnpCast {
         return soap(tv, "Stop", "<InstanceID>0</InstanceID>");
     }
 
+    /** @return how far the TV has played the current stream (milliseconds), or -1 when it did not say. */
+    public static long position(Renderer tv) {
+        String body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+            + "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
+            + "<s:Body><u:GetPositionInfo xmlns:u=\"" + tv.serviceType + "\"><InstanceID>0</InstanceID></u:GetPositionInfo></s:Body></s:Envelope>";
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(tv.controlUrl).openConnection();
+            c.setConnectTimeout(HTTP_TIMEOUT_MS);
+            c.setReadTimeout(HTTP_TIMEOUT_MS);
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
+            c.setRequestProperty("SOAPACTION", "\"" + tv.serviceType + "#GetPositionInfo\"");
+            try (OutputStream out = c.getOutputStream()) {
+                out.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            if (c.getResponseCode() / 100 != 2) return -1;
+            return parseTime(firstTag(readAll(c.getInputStream()), "RelTime"));
+        } catch (IOException e) {
+            return -1;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    /** "H:MM:SS" or "H:MM:SS.mmm" (an optional leading "+") in milliseconds; -1 when it is not a time. */
+    static long parseTime(String t) {
+        if (t == null) return -1;
+        String[] p = t.trim().replace("+", "").split(":");
+        if (p.length != 3) return -1;
+        try {
+            return (long) ((Long.parseLong(p[0]) * 3600 + Long.parseLong(p[1]) * 60 + Double.parseDouble(p[2])) * 1000);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     static String didl(String url, String title) {
         return didl(url, title, true);
     }

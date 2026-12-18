@@ -23,6 +23,8 @@ import org.tvshell.iptvnator.R;
 public final class CastKeepAliveService extends Service {
 
     static final String ACTION_STOP = "org.tvshell.iptvnator.CAST_STOP";
+    static final String ACTION_SKIP = "org.tvshell.iptvnator.CAST_SKIP";
+    static final String EXTRA_SECONDS = "seconds";
     private static final String CHANNEL = "cast";
     private static final int NOTIFICATION_ID = 4301;
     private static final long MAX_MS = 8L * 60 * 60 * 1000;
@@ -75,6 +77,10 @@ public final class CastKeepAliveService extends Service {
         Intent stop = new Intent(context, CastKeepAliveService.class).setAction(ACTION_STOP);
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent stopPi = PendingIntent.getService(context, 0, stop, piFlags);
+        PendingIntent backPi = PendingIntent.getService(context, 1,
+                new Intent(context, CastKeepAliveService.class).setAction(ACTION_SKIP).putExtra(EXTRA_SECONDS, -60), piFlags);
+        PendingIntent forwardPi = PendingIntent.getService(context, 2,
+                new Intent(context, CastKeepAliveService.class).setAction(ACTION_SKIP).putExtra(EXTRA_SECONDS, 60), piFlags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : new Notification.Builder(context);
         String text = detail == null || detail.isEmpty() ? "Keep this on to keep the stream going. Tap Stop to end it." : detail;
         b.setSmallIcon(R.mipmap.ic_launcher)
@@ -83,6 +89,8 @@ public final class CastKeepAliveService extends Service {
             .setStyle(new Notification.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(null, "-1 min", backPi).build())
+            .addAction(new Notification.Action.Builder(null, "+1 min", forwardPi).build())
             .addAction(new Notification.Action.Builder(null, "Stop casting", stopPi).build());
         return b.build();
     }
@@ -96,6 +104,12 @@ public final class CastKeepAliveService extends Service {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
             stopCastingOffMainThread();
             stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (intent != null && ACTION_SKIP.equals(intent.getAction())) {
+            // Only schedules the jump (no network work here).
+            CastService.get(this).skip(intent.getIntExtra(EXTRA_SECONDS, 0) * 1000L);
+            if (!running) stopSelf();
             return START_NOT_STICKY;
         }
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);

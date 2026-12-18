@@ -99,9 +99,9 @@ final class DtsConverter {
     }
 
     /** Starts converting; {@code directUrl} (plain http://) is opened by FFmpeg itself, otherwise {@code source} is read. */
-    static DtsConversion start(String directUrl, InputStream source, DtsVariant variant) throws IOException {
+    static DtsConversion start(String directUrl, InputStream source, DtsVariant variant, long startMs) throws IOException {
         if (!available()) throw new IOException("converter library not loaded (" + DtsNative.loadError() + ")");
-        return new DtsConversion(directUrl, source, variant.surround ? 6 : 2);
+        return new DtsConversion(directUrl, source, variant.surround ? 6 : 2, directUrl == null ? 0 : startMs);
     }
 
     /** The first {@code limit} bytes of a stream, then "end". */

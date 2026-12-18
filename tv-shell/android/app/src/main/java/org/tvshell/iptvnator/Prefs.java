@@ -232,4 +232,17 @@ public class Prefs {
     public void setLiveOnlyEpg(boolean value) {
         prefs.edit().putBoolean(KEY_LIVE_ONLY_EPG, value).apply();
     }
+
+    /** Where an episode or film was left off when casting through the phone (milliseconds), 0 when unknown. */
+    public long castPosition(String key) {
+        return prefs.getLong("castpos." + key, 0L);
+    }
+
+    public void setCastPosition(String key, long ms) {
+        prefs.edit().putLong("castpos." + key, ms).apply();
+    }
+
+    public void clearCastPosition(String key) {
+        prefs.edit().remove("castpos." + key).apply();
+    }
 }

@@ -27,8 +27,9 @@ final class DtsConversion {
     /**
      * @param url    a plain http:// address FFmpeg opens itself, or null
      * @param source the stream to read when {@code url} is null (closed by {@link #cancel})
+     * @param startMs where in the film to start (only with {@code url}), 0 for the beginning
      */
-    DtsConversion(final String url, final InputStream source, final int channels) throws IOException {
+    DtsConversion(final String url, final InputStream source, final int channels, final long startMs) throws IOException {
         job = DtsNative.create();
         if (job == 0) throw new IOException("out of memory");
         this.source = source;
@@ -46,7 +47,7 @@ final class DtsConversion {
             @Override public void run() {
                 int r = -1;
                 try {
-                    r = DtsNative.convert(job, url, AGENT, url == null ? source : null, sink, channels);
+                    r = DtsNative.convert(job, url, AGENT, url == null ? source : null, sink, channels, startMs);
                 } catch (Throwable e) {
                     synchronized (lock) { finalMessage = "converter crashed: " + e.getClass().getSimpleName(); }
                 } finally {

@@ -27,8 +27,8 @@ void dts_init(void);
 int dts_probe(DtsJob *job, const char *url, const char *user_agent, const DtsIO *in);
 
 /* Converts until the end, an error or job->cancel. out_channels 2 (stereo, 256 kbit/s) or 6 (5.1, 448 kbit/s).
- * Returns 0 at the end of the film, otherwise a negative value and job->message. */
+ * start_ms > 0 starts at that time in the film (only for a url FFmpeg opens itself). Returns 0 at the end of the film, otherwise a negative value and job->message. */
 int dts_convert(DtsJob *job, const char *url, const char *user_agent, const DtsIO *in, const DtsIO *out,
-                int out_channels);
+                int out_channels, long long start_ms);
 
 #endif

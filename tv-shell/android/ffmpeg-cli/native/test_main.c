@@ -1,4 +1,4 @@
-/* Desktop test for dtsconv.c: test_main <file-or-http-url> <out.mkv> [channels] */
+/* Desktop test for dtsconv.c: test_main <file-or-http-url> <out.mkv> [channels] [start_ms] */
 #include "dtsconv.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
     if (in) rewind(in);
     FILE *out = fopen(argv[2], "wb");
     DtsIO outio = { NULL, wr, out };
-    r = dts_convert(&job, http ? argv[1] : NULL, "StreamBros-test", &inio, &outio, argc > 3 ? atoi(argv[3]) : 2);
+    r = dts_convert(&job, http ? argv[1] : NULL, "StreamBros-test", &inio, &outio, argc > 3 ? atoi(argv[3]) : 2, argc > 4 ? atoll(argv[4]) : 0);
     fclose(out);
     printf("convert: %d summary=[%s] message=[%s]\n", r, job.summary, job.message);
     return r < 0;

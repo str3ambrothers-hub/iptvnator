@@ -34,7 +34,7 @@ final class DtsNative {
     /** Reads the film's track list from {@code url} (plain http://) or, when {@code url} is null, from {@code in}. 0 = ok. */
     static native int probe(long job, String url, String userAgent, InputStream in);
     /** Converts until the end, an error or {@link #cancel}: MKV with Dolby Digital sound is written to {@code out}. */
-    static native int convert(long job, String url, String userAgent, InputStream in, OutputStream out, int channels);
+    static native int convert(long job, String url, String userAgent, InputStream in, OutputStream out, int channels, long startMs);
     static native String audio(long job);
     static native String summary(long job);
     static native String message(long job);
