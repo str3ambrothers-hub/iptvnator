@@ -242,12 +242,23 @@ final class CastRelay extends NanoHTTPD {
         final HttpURLConnection conn;
         final long createdAt = System.currentTimeMillis();
         long declared = -1;
+        volatile boolean stalled;
 
         Warm(DtsConversion conv, PrefetchStream ahead, InputStream source, HttpURLConnection conn) {
             this.conv = conv;
             this.ahead = ahead;
             this.source = source;
             this.conn = conn;
+        }
+
+        /**
+         * Ends the conversion (frees the provider's connection) but leaves the TV's stream open: the TV plays what it
+         * has buffered and then waits, instead of seeing a stream that ended early (it shows a network error for that).
+         */
+        void stall() {
+            stalled = true;
+            active.remove(this);
+            conv.cancel();
         }
 
         void destroy() {
@@ -267,6 +278,14 @@ final class CastRelay extends NanoHTTPD {
         synchronized (active) { all = new java.util.ArrayList<Warm>(active); }
         warm.clear();
         for (Warm w : all) w.destroy();
+    }
+
+    /** As {@link #stopConversions()}, but the TV's open stream is held open (it waits for its next address). */
+    void stallConversions() {
+        java.util.List<Warm> all;
+        synchronized (active) { all = new java.util.ArrayList<Warm>(active); }
+        warm.clear();
+        for (Warm w : all) w.stall();
     }
 
     private final Map<String, Warm> warm = Collections.synchronizedMap(new java.util.HashMap<String, Warm>());
@@ -368,7 +387,23 @@ final class CastRelay extends NanoHTTPD {
             private long sent;
             private final long openedAt = System.currentTimeMillis();
             @Override public int read(byte[] b, int off, int len) throws IOException {
-                int n = super.read(b, off, len);
+                int n;
+                try {
+                    n = super.read(b, off, len);
+                } catch (IOException e) {
+                    if (!session.stalled) throw e;
+                    n = -1;
+                }
+                if (n < 0 && session.stalled) {
+                    // Jumping to another time: keep this connection open (no data) until the TV moves to the new
+                    // address and closes it, at most two minutes.
+                    note("Holding the old stream open while jumping");
+                    long until = System.currentTimeMillis() + 120000;
+                    while (System.currentTimeMillis() < until) {
+                        try { Thread.sleep(500); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                    }
+                    return -1;
+                }
                 if (n > 0) {
                     if (sent == 0) note("First bytes for the TV after " + (System.currentTimeMillis() - openedAt) + " ms");
                     long before = sent;

@@ -270,7 +270,7 @@ public final class CastService implements CastHandler {
         try {
             diag = "";
             diagnose("Jumping to " + clock(target) + " (about 10 s)...");
-            if (relay != null) relay.stopConversions();
+            if (relay != null) relay.stallConversions(); // frees the provider's connection, the TV keeps its stream open
             String converted = relayUrl(url, true, DtsVariant.DEFAULT, target);
             if (converted == null || !relay.warmUp(converted, 40000)) {
                 diagnose("Could not jump: the converter did not start there. Cast again to continue.");
