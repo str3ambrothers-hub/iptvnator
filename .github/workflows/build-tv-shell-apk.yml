@@ -221,7 +221,10 @@ jobs:
           export TVSHELL_VERSION_CODE
           SIGNER=debug
           if [ -n "${TVSHELL_KEYSTORE_B64:-}" ]; then
-            echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
+            # tolerate line breaks, spaces and quotes pasted along with the text
+            printf %s "$TVSHELL_KEYSTORE_B64" | tr -d '[:space:]"'"'"'' | base64 -d > "$RUNNER_TEMP/tvshell.keystore" \
+              || { echo "::error::TVSHELL_KEYSTORE_B64 is not valid base64: create the secret again from the base64 text of the .keystore file"; exit 1; }
+            test -s "$RUNNER_TEMP/tvshell.keystore" || { echo "::error::TVSHELL_KEYSTORE_B64 decoded to an empty file"; exit 1; }
             export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
             SIGNER=release
           fi
@@ -307,7 +310,10 @@ jobs:
           TVSHELL_VERSION_CODE=$(( $(git log -1 --format=%ct HEAD) / 60 ))
           export TVSHELL_VERSION_CODE
           if [ -n "${TVSHELL_KEYSTORE_B64:-}" ]; then
-            echo "$TVSHELL_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/tvshell.keystore"
+            # tolerate line breaks, spaces and quotes pasted along with the text
+            printf %s "$TVSHELL_KEYSTORE_B64" | tr -d '[:space:]"'"'"'' | base64 -d > "$RUNNER_TEMP/tvshell.keystore" \
+              || { echo "::error::TVSHELL_KEYSTORE_B64 is not valid base64: create the secret again from the base64 text of the .keystore file"; exit 1; }
+            test -s "$RUNNER_TEMP/tvshell.keystore" || { echo "::error::TVSHELL_KEYSTORE_B64 decoded to an empty file"; exit 1; }
             export TVSHELL_KEYSTORE_PATH="$RUNNER_TEMP/tvshell.keystore"
           fi
           test -f app/src/phone/jniLibs/arm64-v8a/libdtsconv.so || { echo "the DTS converter was not built"; exit 1; }
