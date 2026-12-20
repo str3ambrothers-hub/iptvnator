@@ -68,6 +68,9 @@ public class UpnpCastTest {
         CastTestMain.assertTrue("a router answer is ignored",
             UpnpCast.locationOf(answer.replace("MediaRenderer", "InternetGatewayDevice")) == null);
         CastTestMain.assertTrue("a notify is ignored", UpnpCast.locationOf("NOTIFY * HTTP/1.1\r\nLOCATION: http://x/\r\n\r\n") == null);
+        CastTestMain.assertEquals("a general answer still gives its address", "http://192.168.2.40:9197/dmr",
+            UpnpCast.anyLocationOf(answer.replace("MediaRenderer", "InternetGatewayDevice")));
+        CastTestMain.assertTrue("a general search asks for every device", UpnpCast.searchRequest("ssdp:all").contains("ST: ssdp:all"));
         CastTestMain.assertTrue("the search asks for media renderers", UpnpCast.searchRequest().contains("ST: " + UpnpCast.SEARCH_TARGET));
     }
 

@@ -8,11 +8,13 @@ import java.net.DatagramPacket;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.net.MulticastSocket;
+import java.net.NetworkInterface;
 import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,11 +56,28 @@ public final class UpnpCast {
     // ---- discovery ----------------------------------------------------------------------------
 
     static String searchRequest() {
+        return searchRequest(SEARCH_TARGET);
+    }
+
+    static String searchRequest(String target) {
         return "M-SEARCH * HTTP/1.1\r\n"
             + "HOST: 239.255.255.250:1900\r\n"
             + "MAN: \"ssdp:discover\"\r\n"
             + "MX: 2\r\n"
-            + "ST: " + SEARCH_TARGET + "\r\n\r\n";
+            + "ST: " + target + "\r\n\r\n";
+    }
+
+    /** What the phone asks for: media renderers first, then anything with an AVTransport service, then every device. */
+    private static final String[] SEARCH_TARGETS = {
+        SEARCH_TARGET, AV_TRANSPORT, "urn:schemas-upnp-org:device:MediaRenderer:2", "upnp:rootdevice", "ssdp:all"
+    };
+
+    /** The LOCATION of any SSDP answer (some TVs answer a renderer search only to a general one); null if none. */
+    static String anyLocationOf(String datagram) {
+        if (datagram == null || !datagram.toUpperCase(Locale.ROOT).startsWith("HTTP/1.1 200")) return null;
+        String location = header(datagram, "LOCATION");
+        if (location == null || !location.toLowerCase(Locale.ROOT).startsWith("http://")) return null;
+        return location;
     }
 
     /** The LOCATION header of an SSDP answer, or null when this is not an answer about a media renderer. */
@@ -81,21 +100,45 @@ public final class UpnpCast {
      * Never throws: a network that does not allow multicast simply finds nothing.
      */
     public static List<Renderer> discover(int listenMs) {
-        Map<String, String> locations = new LinkedHashMap<String, String>();
+        Map<String, String> preferred = new LinkedHashMap<String, String>(); // answers that name a renderer
+        Map<String, String> others = new LinkedHashMap<String, String>();    // any other device: described and filtered
         try (MulticastSocket socket = new MulticastSocket()) {
             socket.setSoTimeout(500);
             socket.setTimeToLive(4);
-            byte[] ask = searchRequest().getBytes(StandardCharsets.US_ASCII);
             InetAddress group = InetAddress.getByName("239.255.255.250");
-            for (int i = 0; i < 2; i++) socket.send(new DatagramPacket(ask, ask.length, group, 1900));
+            // Ask on every network the phone has that allows multicast (Wi-Fi), not just the default one, and ask
+            // twice: a TV that is busy or sleeping often misses the first question.
+            List<NetworkInterface> nets = multicastInterfaces();
+            for (int round = 0; round < 2; round++) {
+                for (String target : SEARCH_TARGETS) {
+                    byte[] ask = searchRequest(target).getBytes(StandardCharsets.US_ASCII);
+                    DatagramPacket packet = new DatagramPacket(ask, ask.length, group, 1900);
+                    if (nets.isEmpty()) {
+                        try { socket.send(packet); } catch (IOException ignored) { }
+                    }
+                    for (NetworkInterface net : nets) {
+                        try {
+                            socket.setNetworkInterface(net);
+                            socket.send(packet);
+                        } catch (IOException ignored) { /* this network cannot send multicast: try the next */ }
+                    }
+                }
+                try { Thread.sleep(300); } catch (InterruptedException e) { Thread.currentThread().interrupt(); break; }
+            }
             long until = System.currentTimeMillis() + listenMs;
             byte[] buffer = new byte[4096];
             while (System.currentTimeMillis() < until) {
                 try {
                     DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
                     socket.receive(packet);
-                    String location = locationOf(new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8));
-                    if (location != null) locations.put(location, location);
+                    String text = new String(packet.getData(), 0, packet.getLength(), StandardCharsets.UTF_8);
+                    String location = locationOf(text);
+                    if (location != null) {
+                        preferred.put(location, location);
+                    } else {
+                        location = anyLocationOf(text);
+                        if (location != null) others.put(location, location);
+                    }
                 } catch (SocketTimeoutException waiting) {
                     // keep listening until the time is up
                 }
@@ -105,11 +148,36 @@ public final class UpnpCast {
         }
         List<Renderer> found = new ArrayList<Renderer>();
         Map<String, Boolean> seen = new LinkedHashMap<String, Boolean>();
-        for (String location : locations.keySet()) {
+        int described = 0;
+        List<String> order = new ArrayList<String>(preferred.keySet());
+        for (String location : others.keySet()) if (!preferred.containsKey(location)) order.add(location);
+        for (String location : order) {
+            if (++described > 30) break; // a busy network: do not read every device's description
             Renderer renderer = describe(location);
             if (renderer != null && seen.put(renderer.udn, Boolean.TRUE) == null) found.add(renderer);
         }
         return found;
+    }
+
+    /** The up, non-loopback networks that can do multicast and have an IPv4 address (Wi-Fi, Ethernet). */
+    private static List<NetworkInterface> multicastInterfaces() {
+        List<NetworkInterface> list = new ArrayList<NetworkInterface>();
+        try {
+            Enumeration<NetworkInterface> all = NetworkInterface.getNetworkInterfaces();
+            while (all != null && all.hasMoreElements()) {
+                NetworkInterface net = all.nextElement();
+                if (!net.isUp() || net.isLoopback() || !net.supportsMulticast()) continue;
+                boolean v4 = false;
+                Enumeration<InetAddress> addresses = net.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    if (addresses.nextElement() instanceof java.net.Inet4Address) v4 = true;
+                }
+                if (v4) list.add(net);
+            }
+        } catch (IOException e) {
+            // fall back to the default network
+        }
+        return list;
     }
 
     /** Reads a device description and returns its AVTransport control point, or null. */
