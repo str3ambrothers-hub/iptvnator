@@ -23,7 +23,7 @@ enum Shell {
     static let pageBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : UIColor(red: 0.95, green: 0.96, blue: 0.98, alpha: 1) }
 }
 
-final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler {
+final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
     @Published var url: URL?
     private let server = LocalServer()
     weak var webView: WKWebView?
@@ -38,6 +38,15 @@ final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler {
         }
     }
 
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { NSLog("StreamBrosPage: didFinish %@", w.url?.absoluteString ?? "") }
+    func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { NSLog("StreamBrosPage: didFail %@", e.localizedDescription) }
+    func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
+        NSLog("StreamBrosPage: didFailProvisional %@", e.localizedDescription)
+        // The local server may not be listening yet: try again shortly.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if let u = self.url { w.load(URLRequest(url: u)) } }
+    }
+    func webViewWebContentProcessDidTerminate(_ w: WKWebView) { NSLog("StreamBrosPage: web process ended, reloading"); w.reload() }
+
     func js(_ script: String) {
         DispatchQueue.main.async { self.webView?.evaluateJavaScript(script, completionHandler: nil) }
     }
@@ -45,6 +54,7 @@ final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler {
     /// tv.js posts a JSON array: [method, args...]. Same calls as TvShellBridge.java; the ones that only make sense on an
     /// Android TV or phone (exit, soft keyboard, update, corner preview, layout width, native Live TV) are ignored here.
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "Log" { NSLog("StreamBrosPage: %@", String(describing: message.body)); return }
         guard let text = message.body as? String,
               let data = text.data(using: .utf8),
               let array = try? JSONSerialization.jsonObject(with: data) as? [Any],
@@ -220,6 +230,8 @@ struct WebView: UIViewRepresentable {
             source: """
             window.TvShell = { postMessage: function (s) { window.webkit.messageHandlers.TvShell.postMessage(String(s)); } };
             window.__STREAMBROS_IOS = true;
+            window.addEventListener('error', function (e) { try { window.webkit.messageHandlers.Log.postMessage('error: ' + e.message + ' @ ' + (e.filename || '') + ':' + e.lineno); } catch (x) {} });
+            window.addEventListener('unhandledrejection', function (e) { try { window.webkit.messageHandlers.Log.postMessage('rejection: ' + String(e.reason)); } catch (x) {} });
             document.addEventListener('DOMContentLoaded', function () {
               var s = document.createElement('style');
               s.textContent = '#sb-cast-btn,#sb-cast-panel{display:none!important}';
@@ -229,12 +241,14 @@ struct WebView: UIViewRepresentable {
             injectionTime: .atDocumentStart, forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
         config.userContentController.add(model, name: "TvShell")
+        config.userContentController.add(model, name: "Log")
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .clear
         view.scrollView.backgroundColor = .clear
         view.scrollView.contentInsetAdjustmentBehavior = .never
         model.webView = view
+        view.navigationDelegate = model
         view.load(URLRequest(url: url))
         return WebContainer(web: view)
     }

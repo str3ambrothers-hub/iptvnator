@@ -78,12 +78,13 @@ jobs:
           BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
           xcrun simctl io "$UDID" recordVideo --codec=h264 out/launch.mp4 & REC=$!
           xcrun simctl launch "$UDID" "$BID" | tee out/launch.txt
-          sleep 8;  xcrun simctl io "$UDID" screenshot out/1-after-8s.png
-          sleep 12; xcrun simctl io "$UDID" screenshot out/2-after-20s.png
+          sleep 30; xcrun simctl io "$UDID" screenshot out/1-after-30s.png
+          sleep 30; xcrun simctl io "$UDID" screenshot out/2-after-60s.png
+          sleep 30; xcrun simctl io "$UDID" screenshot out/3-after-90s.png
           xcrun simctl ui "$UDID" appearance dark || true
-          sleep 3;  xcrun simctl io "$UDID" screenshot out/3-dark.png
+          sleep 5;  xcrun simctl io "$UDID" screenshot out/4-dark.png
           kill -INT $REC || true; sleep 2
-          xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "StreamBros" OR subsystem CONTAINS "tvshell"' --style compact > out/app-log.txt 2>&1 || true
+          xcrun simctl spawn "$UDID" log show --last 5m --predicate 'process == "StreamBros"' --style compact > out/app-log.txt; grep StreamBrosPage out/app-log.txt > out/page-log.txt || true; echo '---- page log'; cat out/page-log.txt 2>&1 || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tee out/crash-reports.txt || true
           cp ~/Library/Logs/DiagnosticReports/*StreamBros* out/ 2>/dev/null || true
       - uses: actions/upload-artifact@v4
