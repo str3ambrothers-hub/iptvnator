@@ -15,12 +15,14 @@ struct ContentView: View {
                 Text("Starting StreamBros…").foregroundColor(.secondary)
             }
         }
+        .preferredColorScheme(.dark)
     }
 }
 
 enum Shell {
     /// Behind the status bar and the home indicator: the page's own background, light or dark.
-    static let pageBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.07, alpha: 1) : UIColor(red: 0.95, green: 0.96, blue: 0.98, alpha: 1) }
+    /// The StreamBros layer (tv-shell) is dark, like the Android phone app.
+    static let pageBackground = UIColor(red: 0.055, green: 0.086, blue: 0.125, alpha: 1)
 }
 
 final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
