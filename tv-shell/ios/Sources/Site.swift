@@ -6,10 +6,12 @@ import Foundation
 final class Site {
     private let backendUrl: String
     private let root: URL?
+    private let shellRoot: URL?   // the bundle's "tvshell" folder (tv.js, phone.js) sits next to "www", not inside it
 
     init(backendUrl: String) {
         self.backendUrl = backendUrl
         self.root = Bundle.main.resourceURL?.appendingPathComponent("www", isDirectory: true)
+        self.shellRoot = Bundle.main.resourceURL?.appendingPathComponent("tvshell", isDirectory: true)
     }
 
     private static let mime: [String: String] = [
@@ -24,7 +26,10 @@ final class Site {
     ]
 
     private func read(_ relative: String) -> Data? {
-        guard let root = root else { return nil }
+        var base = root
+        var relative = relative
+        if relative.hasPrefix("tvshell/") { base = shellRoot; relative = String(relative.dropFirst("tvshell/".count)) }
+        guard let root = base else { return nil }
         let url = root.appendingPathComponent(relative)
         guard url.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path) else { return nil }
         var isDir: ObjCBool = false
