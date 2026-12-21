@@ -38,7 +38,15 @@ final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
         }
     }
 
-    func webView(_ w: WKWebView, didFinish n: WKNavigation!) { NSLog("StreamBrosPage: didFinish %@", w.url?.absoluteString ?? "") }
+    func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
+        NSLog("StreamBrosPage: didFinish %@", w.url?.absoluteString ?? "")
+        // Check that the same layers as on the Android phone app are running (tv.js, phone.js).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            w.evaluateJavaScript("document.documentElement.className + ' | native=' + (typeof window.__tvOpenNative) + ' | tvShell=' + (typeof window.__tvShell) + ' | scripts=' + Array.from(document.scripts).map(function (x) { return x.src.split('/').pop(); }).filter(Boolean).slice(0, 4).join(',')") { r, e in
+                NSLog("StreamBrosPage: state %@ %@", String(describing: r ?? "nil"), String(describing: e?.localizedDescription ?? ""))
+            }
+        }
+    }
     func webView(_ w: WKWebView, didFail n: WKNavigation!, withError e: Error) { NSLog("StreamBrosPage: didFail %@", e.localizedDescription) }
     func webView(_ w: WKWebView, didFailProvisionalNavigation n: WKNavigation!, withError e: Error) {
         NSLog("StreamBrosPage: didFailProvisional %@", e.localizedDescription)
