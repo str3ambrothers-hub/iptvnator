@@ -11,4 +11,5 @@ mkdir -p "$DEST/www" "$DEST/tvshell"
 cp -R "$SRC"/. "$DEST/www"/
 rm -f "$DEST"/www/ngsw-worker.js "$DEST"/www/ngsw.json "$DEST"/www/safety-worker.js "$DEST"/www/worker-basic.min.js
 cp "$HERE/../android/app/src/main/assets/tvshell/tv.js" "$DEST/tvshell/tv.js"
+cp "$HERE/../android/app/src/phone/assets/tvshell/phone.js" "$DEST/tvshell/phone.js"
 echo "bundled into $DEST ($(du -sh "$DEST" | cut -f1))"

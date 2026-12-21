@@ -40,8 +40,9 @@ final class Site {
         func noStore(_ type: String, _ data: Data) -> HttpResponse {
             HttpResponse(status: 200, contentType: type, body: data, headers: ["Cache-Control": "no-store"])
         }
-        if path == "/tvshell/tv.js" {
-            guard let js = read("tvshell/tv.js") else { return .text(404, "tv.js missing") }
+        if path == "/tvshell/tv.js" || path == "/tvshell/phone.js" {
+            let name = String(path.dropFirst("/tvshell/".count))
+            guard let js = read("tvshell/" + name) else { return .text(404, name + " missing") }
             return noStore(Site.mime["js"]!, js)
         }
         if path == "/assets/app-config.js" {
@@ -64,13 +65,13 @@ final class Site {
         return noStore(Site.mime["html"]!, Data(Site.inject(html).utf8))
     }
 
-    /// Same changes as ShellSite.injectTvLayer for the phone: tv.js first, a device-width viewport, base href "/".
+    /// Same changes as ShellSite.injectTvLayer for the phone: tv.js and phone.js (as on Android), a device-width viewport, base href "/".
     static func inject(_ htmlIn: String) -> String {
         var html = htmlIn
-        let tags = "<script src=\"tvshell/tv.js\" defer></script>"
+        let tags = "<script src=\"tvshell/tv.js\" defer></script><script src=\"tvshell/phone.js\" defer></script>"
         html = html.replacingOccurrences(of: "<base href=\"[^\"]*\"\\s*/?>", with: "<base href=\"/\">", options: .regularExpression)
         html = html.replacingOccurrences(of: "<meta name=\"viewport\"[^>]*>",
-                                         with: "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">",
+                                         with: "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
                                          options: .regularExpression)
         if let r = html.range(of: "<script src=\"assets/app-config.js\"") {
             html.replaceSubrange(r.lowerBound..<r.lowerBound, with: tags + "\n        ")
