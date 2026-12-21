@@ -21,6 +21,7 @@ import {
 import { MatIconButton } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIcon } from '@angular/material/icon';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatInputModule } from '@angular/material/input';
 import { Store } from '@ngrx/store';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -71,6 +72,7 @@ function xtreamServerUrlValidator(
         MatIcon,
         MatIconButton,
         MatInputModule,
+        MatCheckboxModule,
         PasswordVisibilityToggleDirective,
         ReactiveFormsModule,
         TranslatePipe,
@@ -90,6 +92,11 @@ function xtreamServerUrlValidator(
 
             form {
                 width: 100%;
+            }
+
+            .own-server-box {
+                display: block;
+                margin: 4px 0 12px;
             }
         `,
     ],
@@ -123,6 +130,18 @@ export class XtreamCodeImportComponent {
 
     /** TV app: sign in with username and password only, on the built-in servers. */
     readonly simple = streambrosLoginOn();
+    /**
+     * "Use my own server" box on the TV-app sign-in: ticked shows blank server fields, unticked keeps
+     * the built-in servers. Kill switch: localStorage['own-server'] = 'off' hides the box.
+     */
+    readonly ownServerAllowed = (() => {
+        try {
+            return localStorage.getItem('own-server') !== 'off';
+        } catch {
+            return true;
+        }
+    })();
+    readonly ownServer = signal(false);
     readonly signingIn = signal(false);
     readonly signInFailed = signal(false);
     private readonly connectionTester = inject(XtreamConnectionTestService);
@@ -130,6 +149,16 @@ export class XtreamCodeImportComponent {
     constructor() {
         if (this.simple) this.applyBuiltInServers();
         this.form.valueChanges.subscribe(() => this.signInFailed.set(false));
+    }
+
+    setOwnServer(on: boolean): void {
+        this.ownServer.set(on);
+        this.signInFailed.set(false);
+        if (on) {
+            this.form.patchValue({ serverUrl: '', backupServerUrl: '' });
+        } else {
+            this.applyBuiltInServers();
+        }
     }
 
     private applyBuiltInServers(): void {
@@ -146,13 +175,20 @@ export class XtreamCodeImportComponent {
      */
     async signIn(): Promise<void> {
         if (!this.form.valid || this.signingIn()) return;
+        if (this.ownServer()) this.form.controls.serverUrl.markAsTouched();
         this.signingIn.set(true);
         this.signInFailed.set(false);
         try {
             const username = (this.form.value.username as string).trim();
             const password = (this.form.value.password as string).trim();
             let answered = false;
-            for (const serverUrl of [STREAMBROS_MAIN_SERVER, STREAMBROS_BACKUP_SERVER]) {
+            const own = this.ownServer();
+            const servers = own
+                ? [this.form.value.serverUrl, this.form.value.backupServerUrl]
+                      .map((u) => (u ?? '').trim())
+                      .filter(Boolean)
+                : [STREAMBROS_MAIN_SERVER, STREAMBROS_BACKUP_SERVER];
+            for (const serverUrl of servers) {
                 try {
                     const result = await this.connectionTester.test({ serverUrl, username, password });
                     if (result.status !== 'unavailable') {
@@ -207,8 +243,8 @@ export class XtreamCodeImportComponent {
             password: '',
             username: '',
             userAgent: '',
-            serverUrl: this.simple ? STREAMBROS_MAIN_SERVER : '',
-            backupServerUrl: this.simple ? STREAMBROS_BACKUP_SERVER : '',
+            serverUrl: this.simple && !this.ownServer() ? STREAMBROS_MAIN_SERVER : '',
+            backupServerUrl: this.simple && !this.ownServer() ? STREAMBROS_BACKUP_SERVER : '',
             importDate: new Date().toISOString(),
             xtreamContentTypes: [...XTREAM_CONTENT_TYPES],
         });

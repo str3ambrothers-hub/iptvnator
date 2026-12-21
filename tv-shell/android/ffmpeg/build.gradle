@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.library'
+}
+
+// Phone app only: lets the built-in player play sound formats the phone has no decoder for (DTS, TrueHD,
+// AC3/E-AC3 on phones without them). The Java and JNI code is Media3's own FFmpeg extension, unchanged
+// (Apache-2.0, release 1.6.1, see LICENSE-media3). FFmpeg itself is built by build-ffmpeg.sh with audio
+// decoders only and WITHOUT --enable-gpl, so it is the LGPL-2.1 build (see README.md).
+// The player only uses it for a track the phone cannot decode itself (EXTENSION_RENDERER_MODE_ON).
+//
+// Without FFmpeg built (no src/main/jni/ffmpeg/android-libs) the module still compiles: the Java code
+// then reports the library as missing at runtime and the player behaves exactly as before.
+
+android {
+    namespace 'androidx.media3.decoder.ffmpeg'
+    compileSdk 35
+    ndkVersion '26.1.10909125'
+
+    defaultConfig {
+        minSdk 25
+        ndk {
+            // Phones: the two ARM kinds only (keeps the APK smaller; x86 emulators play as before).
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+
+    if (file('src/main/jni/ffmpeg/android-libs').exists()) {
+        externalNativeBuild {
+            cmake {
+                path 'src/main/jni/CMakeLists.txt'
+                version '3.22.1'
+            }
+        }
+    }
+}
+
+dependencies {
+    api 'androidx.media3:media3-decoder:1.6.1'
+    implementation 'androidx.media3:media3-exoplayer:1.6.1'
+    implementation 'androidx.annotation:annotation:1.9.1'
+    compileOnly 'org.checkerframework:checker-qual:3.48.4'
+}

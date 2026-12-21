@@ -34,6 +34,13 @@ export const SETTINGS_SECTION_DEFINITIONS: readonly SettingsSectionDefinition[] 
             group: 'app',
         },
         {
+            id: 'layout',
+            navLabelKey: 'SETTINGS.NAV_LAYOUT',
+            icon: 'format_size',
+            requires: ['firetv'],
+            group: 'app',
+        },
+        {
             id: 'playback',
             navLabelKey: 'SETTINGS.NAV_PLAYBACK',
             icon: 'play_circle',
@@ -80,6 +87,18 @@ export const SETTINGS_SECTION_DEFINITIONS: readonly SettingsSectionDefinition[] 
         },
         { id: 'about', navLabelKey: 'SETTINGS.NAV_ABOUT', icon: 'info' },
     ];
+
+/** True only inside the Fire TV app (tv.js tells the page; the phone app and the Windows app answer false). */
+export function isFireTvApp(): boolean {
+    try {
+        const shell = (
+            globalThis as { __tvShell?: { isFireTv?: () => boolean } }
+        ).__tvShell;
+        return shell?.isFireTv?.() === true;
+    } catch {
+        return false;
+    }
+}
 
 export function meetsSettingsRequirements(
     requires: SettingsSectionDefinition['requires'],

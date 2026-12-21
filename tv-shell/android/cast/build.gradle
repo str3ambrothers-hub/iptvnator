@@ -1,0 +1,24 @@
+// Casting to a TV on the Wi-Fi (UPnP/DLNA). Pure Java with no dependencies, unit-tested on the JVM.
+// Used by the phone app only; the TV app and the Windows app do not include it.
+plugins {
+    id 'java-library'
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('castTests', JavaExec) {
+    group = 'verification'
+    description = 'Runs the cast tests against a fake TV on this machine.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.tvshell.iptvnator.cast.CastTestMain'
+}
+tasks.named('check') {
+    dependsOn 'castTests'
+}

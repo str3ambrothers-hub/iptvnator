@@ -25,7 +25,7 @@ public class ShellApp extends Application {
         final android.content.Context context = this;
         org.tvshell.iptvnator.backend.LiveTv.accountListener = new Runnable() {
             @Override public void run() {
-                if (new Prefs(context).nativeLive()) org.tvshell.iptvnator.ui.LivePreload.start(org.tvshell.iptvnator.backend.LiveTv.lastAccount());
+                org.tvshell.iptvnator.ui.LivePreload.start(org.tvshell.iptvnator.backend.LiveTv.lastAccount());
             }
         };
     }

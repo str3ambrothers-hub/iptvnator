@@ -19,7 +19,12 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { XTREAM_DATA_SOURCE } from '@iptvnator/portal/xtream/data-access';
+import {
+    STREAMING_CATEGORY_ID_BASE,
+    STREAMING_GENRE_ID_BASE,
+    STREAMING_GENRE_ID_STRIDE,
+    XTREAM_DATA_SOURCE,
+} from '@iptvnator/portal/xtream/data-access';
 import {
     DatabaseService,
     ParentalLockService,
@@ -28,10 +33,14 @@ import {
 } from '@iptvnator/services';
 import { createLogger } from '@iptvnator/portal/shared/util';
 import { foldSearchText } from '@iptvnator/shared/interfaces';
+import { groupByPrefix } from './category-groups';
 import {
     DialogFooterDirective,
     DialogShellComponent,
 } from '@iptvnator/ui/components';
+
+const PLATFORMS_GROUP = 'platforms';
+const OTHER_GROUP = 'other';
 
 export interface CategoryManagementDialogData {
     playlistId: string;
@@ -71,7 +80,9 @@ export class CategoryManagementDialogComponent implements OnInit {
      * Hide/show is SQLite-backed and Electron-only; the PWA data source lists
      * its raw categories so the lock toggles still have candidates there.
      */
-    readonly supportsVisibility = this.runtime.supportsXtreamSqliteDataSource;
+    readonly supportsVisibility =
+        this.runtime.supportsXtreamSqliteDataSource ||
+        this.dataSource.supportsCategoryVisibility?.() === true;
     private readonly snackBar = inject(MatSnackBar);
     private readonly translate = inject(TranslateService);
     private readonly dialogRef = inject(
@@ -103,6 +114,112 @@ export class CategoryManagementDialogComponent implements OnInit {
             foldSearchText(c.name).includes(term)
         );
     });
+
+    /**
+     * Live TV only: the listed categories grouped by country / language prefix ("USA | News" -> USA). Movies and
+     * Series are already sorted by platform, so they stay one plain list.
+     */
+    readonly groups = computed(() => {
+        if (this.data.contentType === 'live') {
+            return groupByPrefix(this.filteredCategories(), (c) => c.name);
+        }
+        // Movies / Series: the same two parts as the browsing list: the streaming platforms, then the provider's own categories.
+        const all = this.filteredCategories();
+        // A platform shows when it, or one of its genres, matches the search.
+        const shown = new Set(all.map((c) => c.id));
+        const platforms = this.categories().filter(
+            (c) =>
+                this.isPlatform(c) &&
+                (shown.has(c.id) ||
+                    this.categories().some(
+                        (g) =>
+                            this.genreOf(g, c) && shown.has(g.id)
+                    ))
+        );
+        if (platforms.length === 0) {
+            return [{ key: '', label: '', items: all }].filter(
+                (group) => group.items.length > 0
+            );
+        }
+        return [
+            {
+                key: PLATFORMS_GROUP,
+                label: 'Streaming platforms',
+                items: platforms,
+            },
+            {
+                key: OTHER_GROUP,
+                label: 'Other categories',
+                items: all.filter(
+                    (c) => !this.isPlatform(c) && !this.isGenre(c)
+                ),
+            },
+        ].filter((group) => group.items.length > 0);
+    });
+
+    /** A streaming platform entry (Netflix, ...): hidden or shown here, never locked (its titles follow the provider's categories). */
+    isPlatform(category: { xtream_id: number }): boolean {
+        return (
+            category.xtream_id >= STREAMING_CATEGORY_ID_BASE &&
+            category.xtream_id < STREAMING_GENRE_ID_BASE
+        );
+    }
+
+    /** A genre inside a platform ("Action" under Netflix): hidden or shown on its own. */
+    isGenre(category: { xtream_id: number }): boolean {
+        return category.xtream_id >= STREAMING_GENRE_ID_BASE;
+    }
+
+    private genreOf(
+        genre: { xtream_id: number },
+        platform: { xtream_id: number }
+    ): boolean {
+        return (
+            this.isGenre(genre) &&
+            STREAMING_CATEGORY_ID_BASE +
+                Math.floor(
+                    (genre.xtream_id - STREAMING_GENRE_ID_BASE) /
+                        STREAMING_GENRE_ID_STRIDE
+                ) ===
+                platform.xtream_id
+        );
+    }
+
+    /** The platform's genres that match the search (all of them without one). */
+    genresOf(platform: CategoryWithSelection): CategoryWithSelection[] {
+        const shown = new Set(this.filteredCategories().map((c) => c.id));
+        const term = this.searchTerm().trim();
+        const platformMatches = shown.has(platform.id);
+        return this.categories().filter(
+            (g) =>
+                this.genreOf(g, platform) &&
+                (!term || platformMatches || shown.has(g.id))
+        );
+    }
+
+    /** Platforms the owner opened to see their genres. */
+    readonly openPlatforms = signal<ReadonlySet<number>>(new Set());
+
+    isPlatformOpen(platform: CategoryWithSelection): boolean {
+        return (
+            this.searchTerm().trim() !== '' ||
+            this.openPlatforms().has(platform.xtream_id)
+        );
+    }
+
+    togglePlatformOpen(platform: CategoryWithSelection, event?: Event): void {
+        event?.stopPropagation();
+        this.openPlatforms.update((open) => {
+            const next = new Set(open);
+            if (!next.delete(platform.xtream_id)) next.add(platform.xtream_id);
+            return next;
+        });
+    }
+
+    /** Group header rows of the platforms part carry no lock toggle. */
+    isPlatformGroup(key: string): boolean {
+        return key === PLATFORMS_GROUP;
+    }
 
     readonly selectedCount = computed(
         () => this.categories().filter((c) => c.selected).length
@@ -214,6 +331,65 @@ export class CategoryManagementDialogComponent implements OnInit {
         );
     }
 
+    /** Group lines the user opened (Live TV). Every group starts closed; a search opens the ones with matches. */
+    readonly openGroups = signal<ReadonlySet<string>>(
+        new Set(this.data.contentType === 'live' ? [] : [PLATFORMS_GROUP])
+    );
+
+    isGroupOpen(key: string): boolean {
+        return (
+            (key === '' && this.groups().length === 1) ||
+            this.searchTerm().trim() !== '' ||
+            this.openGroups().has(key)
+        );
+    }
+
+    toggleGroupOpen(key: string): void {
+        this.openGroups.update((open) => {
+            const next = new Set(open);
+            if (!next.delete(key)) next.add(key);
+            return next;
+        });
+    }
+
+    groupSelectedCount(items: readonly CategoryWithSelection[]): number {
+        return items.filter((c) => c.selected).length;
+    }
+
+    groupLockedCount(items: readonly CategoryWithSelection[]): number {
+        return items.filter((c) => c.lockedDraft).length;
+    }
+
+    /** Ticks the whole group, or unticks it when every category in it is ticked. */
+    toggleGroupSelection(items: readonly CategoryWithSelection[]): void {
+        // A platform's genres follow the platform when the whole platforms group is ticked or unticked.
+        const withGenres: CategoryWithSelection[] = [...items];
+        for (const platform of items) {
+            if (!this.isPlatform(platform)) continue;
+            for (const genre of this.categories()) {
+                if (this.genreOf(genre, platform)) withGenres.push(genre);
+            }
+        }
+        const ids = new Set(withGenres.map((c) => c.id));
+        const select = this.groupSelectedCount(withGenres) !== withGenres.length;
+        this.categories.update((cats) =>
+            cats.map((c) => (ids.has(c.id) ? { ...c, selected: select } : c))
+        );
+    }
+
+    /** Locks the whole group, or unlocks it when every category in it is locked. */
+    toggleGroupLock(
+        items: readonly CategoryWithSelection[],
+        event?: Event
+    ): void {
+        event?.stopPropagation();
+        const ids = new Set(items.map((c) => c.id));
+        const lock = this.groupLockedCount(items) !== items.length;
+        this.categories.update((cats) =>
+            cats.map((c) => (ids.has(c.id) ? { ...c, lockedDraft: lock } : c))
+        );
+    }
+
     toggleLock(category: CategoryWithSelection, event?: Event): void {
         event?.stopPropagation();
         this.categories.update((cats) =>
@@ -269,6 +445,21 @@ export class CategoryManagementDialogComponent implements OnInit {
         categories: CategoryWithSelection[]
     ): Promise<void> {
         if (!this.supportsVisibility) {
+            return;
+        }
+        // The PWA keeps the hidden ids itself (no SQLite there).
+        if (
+            !this.runtime.supportsXtreamSqliteDataSource &&
+            this.dataSource.setHiddenCategories
+        ) {
+            const saved = await this.dataSource.setHiddenCategories(
+                this.data.playlistId,
+                this.getDbType(),
+                categories.filter((c) => !c.selected).map((c) => c.xtream_id)
+            );
+            if (!saved) {
+                throw new Error('Saving category visibility failed.');
+            }
             return;
         }
         const toHide = categories.filter((c) => !c.selected).map((c) => c.id);

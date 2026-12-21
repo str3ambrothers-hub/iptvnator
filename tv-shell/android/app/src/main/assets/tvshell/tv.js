@@ -2834,46 +2834,101 @@
         }, 1000);
     })();
 
-    // Native Live TV (Fire TV app; Settings > "Native Live TV (beta)", on unless switched off): picking Live TV in the menu
-    // asks the app to open its own screen. The app answers by opening it, or (switch off, no login known yet, "Full guide")
-    // by calling liveWeb() below, which makes the click the page would have handled. Kill switch: localStorage['native-live-tv'] = 'off'.
+    // Native Live TV (Fire TV app only): the page's own Live TV is not used there. The phone app keeps the page's Live TV (touch + Cast);
+    // the native screen is built for a remote, not for touch. Picking Live TV in the menu, or any
+    // route change that lands on it, asks the app for its native screen and the page stays where it was.
+    // (The Windows app and TV browsers have no native screen and keep the page's Live TV: this only runs with the Android bridge.)
     (function () {
-        if (!isAndroid || killSwitchOff('native-live-tv')) return;
+        if (!isAndroid) return;
+        // phone.js (loaded after this file) marks the page with this class, so it is looked up each time, not once.
+        function phoneApp() { return document.documentElement.classList.contains('streambros-phone'); }
         var LIVE = /\/xtreams\/[^/]+\/live\/?$/;
-        var bypass = false, lastLink = null;
         function liveHref(a) { return LIVE.test((a.getAttribute('href') || '').split('?')[0]); }
+        function openNative() { try { post(JSON.stringify(['openNativeLive'])); } catch (err) { log('openNativeLive failed'); } }
         document.addEventListener('click', function (e) {
-            if (bypass) return;
             var a = e.target && e.target.closest ? e.target.closest('.app-rail a') : null;
-            if (!a || !liveHref(a)) return;
-            lastLink = a;
+            if (!a || !liveHref(a) || phoneApp()) return;
             e.preventDefault();
             e.stopPropagation();
-            try { post(JSON.stringify(['openNativeLive'])); } catch (err) { bypass = true; try { a.click(); } finally { bypass = false; } }
+            openNative();
         }, true);
-        api.liveWeb = function () {
-            var a = lastLink && document.contains(lastLink) ? lastLink : null;
-            if (!a) {
-                var links = document.querySelectorAll('.app-rail a');
-                for (var i = 0; i < links.length; i++) if (liveHref(links[i])) { a = links[i]; break; }
-            }
-            if (!a) return;
-            bypass = true;
-            try { a.click(); } finally { bypass = false; }
-        };
+        // Any other way into the page's Live TV (a saved link, a "recently viewed" channel, history): back out and open the native one.
+        var guard = false;
+        function check() {
+            if (guard || phoneApp() || !LIVE.test(location.pathname)) return;
+            guard = true;
+            openNative();
+            try { history.back(); } catch (err) { /* ignore */ }
+            setTimeout(function () { guard = false; }, 1500);
+        }
+        ['pushState', 'replaceState'].forEach(function (name) {
+            var orig = history[name];
+            history[name] = function () {
+                var r = orig.apply(this, arguments);
+                setTimeout(check, 0);
+                return r;
+            };
+        });
+        window.addEventListener('popstate', function () { setTimeout(check, 0); });
+        setTimeout(check, 1500);
     })();
 
-    // "App settings" entry in the left menu (Fire TV app): the app's own settings screen (Native Live TV switch, page width,
-    // external player...) used to open only by holding Menu/Back, which many remotes and the emulator cannot do.
-    // The entry is a copy of the page's own Settings link, so it looks and focuses like its neighbours.
-    // Kill switch: localStorage['app-settings-link'] = 'off'.
+    // Fire TV app only: the page's Settings has a "Layout" page (screen, icon and category-list size) and an "App updates"
+    // card; this is the part that lives here. The phone app (phone.js marks the page later, so it is looked up on each call),
+    // the Windows app and TV browsers have neither. The old "App settings" entry in the left menu is gone: the app's own
+    // settings screen is still opened by holding Menu/Back (it keeps the advanced switches the clients do not need).
+    api.isFireTv = function () {
+        return isAndroid && !document.documentElement.classList.contains('streambros-phone');
+    };
     (function () {
-        if (!isAndroid || killSwitchOff('app-settings-link')) return;
+        if (!isAndroid) return;
+        var ICON = 'streambros-icon-scale', CAT = 'streambros-cat-scale', AUTO = 'streambros-auto-update';
+        function read(key) { try { return parseFloat(localStorage.getItem(key)) || 1; } catch (e) { return 1; } }
+        function apply() {
+            if (!api.isFireTv()) return;
+            var icon = read(ICON), cat = read(CAT);
+            var el = document.getElementById('streambros-scale-style');
+            if (!el) {
+                el = document.createElement('style');
+                el.id = 'streambros-scale-style';
+                (document.head || document.documentElement).appendChild(el);
+            }
+            var css = '';
+            // Icons: the side menu and the icon buttons everywhere (the box grows with the icon).
+            if (icon !== 1 && !killSwitchOff('icon-scale')) {
+                css += '.app-rail mat-icon,.app-rail .mat-icon,.mat-mdc-icon-button,.mat-mdc-mini-fab{zoom:' + icon + '}';
+            }
+            // Category lists of Movies/Series and the Manage categories window.
+            if (cat !== 1 && !killSwitchOff('category-scale')) {
+                css += '.category-item,app-workspace-context-category-view .nav-item{zoom:' + cat + '}';
+            }
+            el.textContent = css;
+        }
+        api.applyScales = apply;
+        function start() {
+            apply();
+            // The page keeps its own choice of "look for a newer version"; the app is told at every start.
+            try {
+                var auto = localStorage.getItem(AUTO);
+                if (auto === 'off' || auto === 'on') post(JSON.stringify(['setAutoUpdate', auto === 'on']));
+            } catch (e) { /* no storage */ }
+        }
+        // After phone.js has marked the page (it runs before DOMContentLoaded), so the phone app is never scaled.
+        if (document.readyState === 'complete') setTimeout(start, 0);
+        else document.addEventListener('DOMContentLoaded', start);
+    })();
+
+    // "Dual screen" entry in the left menu (Fire TV app only): opens the native screen with two boxes (left, right).
+    // A copy of the page's own Settings link so it looks and focuses like its neighbours.
+    // Kill switch: localStorage['dual-screen-entry'] = 'off' (the native Settings also has a switch for the whole feature).
+    (function () {
+        if (!isAndroid || killSwitchOff('dual-screen-entry')) return;
         var scheduled = false;
         function ensure() {
             scheduled = false;
+            if (document.documentElement.classList.contains('streambros-phone')) return;
             var footer = document.querySelector('.app-rail .rail-footer');
-            if (!footer || footer.querySelector('[data-streambros-settings]')) return;
+            if (!footer || footer.querySelector('[data-streambros-dual]')) return;
             var links = footer.querySelectorAll('a.rail-shortcut');
             var model = null;
             for (var i = 0; i < links.length; i++) {
@@ -2881,20 +2936,20 @@
             }
             if (!model) return;
             var a = model.cloneNode(true);
-            a.setAttribute('data-streambros-settings', '1');
+            a.setAttribute('data-streambros-dual', '1');
             a.setAttribute('href', '#');
             a.removeAttribute('routerLink');
             a.removeAttribute('data-test-id');
-            a.setAttribute('aria-label', 'App settings');
+            a.setAttribute('aria-label', 'Dual screen');
             a.classList.remove('is-active');
             var icon = a.querySelector('mat-icon, .mat-icon');
-            if (icon) icon.textContent = 'tune';
+            if (icon) icon.textContent = 'vertical_split';
             var label = a.querySelector('.rail-label');
-            if (label) label.textContent = 'App settings';
+            if (label) label.textContent = 'Dual screen';
             a.addEventListener('click', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
-                try { post(JSON.stringify(['openSettings'])); } catch (err) { /* no bridge */ }
+                try { post(JSON.stringify(['openDual'])); } catch (err) { /* no bridge */ }
             }, true);
             footer.insertBefore(a, model);
         }

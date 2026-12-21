@@ -59,7 +59,8 @@ public final class LivePreload {
                     LiveClient client = new LiveClient(new HttpFetcher());
                     List<LiveTv.Category> cats = client.categories(account, servers);
                     List<LiveTv.Channel> chans = client.channels(account, servers);
-                    loaded = new Data(key, cats, chans);
+                    // An empty answer (a busy or throttled server) is not kept: the screen asks again itself.
+                    loaded = chans.isEmpty() || cats.isEmpty() ? null : new Data(key, cats, chans);
                 } catch (Exception ignored) {
                     loaded = null; // the screen reads them itself, as before
                 } catch (OutOfMemoryError ignored) {

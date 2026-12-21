@@ -50,6 +50,11 @@ final class GuideGridView extends View {
         /** OK on a block: play the channel of {@code row}. */
         void onOpen(int row);
 
+        /** OK held on a block: add the channel of {@code row} to the favorites, or take it out. */
+        void onFavorite(int row);
+
+        boolean isFavorite(LiveTv.Channel channel);
+
         /** The rows {@code first..last} are on screen: the host loads their programmes. */
         void onRowsShown(int first, int last);
     }
@@ -71,6 +76,9 @@ final class GuideGridView extends View {
     private final TextPaint titlePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint smallPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint namePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private static final long HOLD_MS = 700;
+    private boolean okDown, okHeld;
+    private final TextPaint starPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint numberPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
     private final Rect src = new Rect();
@@ -111,6 +119,8 @@ final class GuideGridView extends View {
         namePaint.setColor(TEXT);
         numberPaint.setTextSize(sp(12));
         numberPaint.setColor(DIM);
+        starPaint.setTextSize(sp(13));
+        starPaint.setColor(0xFFFFC857);
         line.setStrokeWidth(dp(2));
         setWindow(LiveTv.windowStart(nowSec, java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 1000L));
     }
@@ -296,11 +306,30 @@ final class GuideGridView extends View {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                if (event.getRepeatCount() == 0 && host.rowCount() > 0) host.onOpen(selRow);
+                // A short press opens the channel when the button is let go; holding it (0.7 s) marks the channel as a favorite instead.
+                if (event.getRepeatCount() == 0) {
+                    okDown = host.rowCount() > 0;
+                    okHeld = false;
+                } else if (okDown && !okHeld && event.getEventTime() - event.getDownTime() >= HOLD_MS) {
+                    okHeld = true;
+                    host.onFavorite(selRow);
+                }
                 return true;
             default:
                 return super.onKeyDown(keyCode, event);
         }
+    }
+
+    @Override
+    public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            boolean open = okDown && !okHeld && host != null && host.rowCount() > 0;
+            okDown = false;
+            okHeld = false;
+            if (open) host.onOpen(selRow);
+            return true;
+        }
+        return super.onKeyUp(keyCode, event);
     }
 
     // ---------------------------------------------------------------------- drawing
@@ -400,6 +429,7 @@ final class GuideGridView extends View {
             canvas.drawRoundRect(rect, dp(6), dp(6), fill);
         }
         canvas.drawText(String.valueOf(c.number), dp(8), top + dp(18), numberPaint);
+        if (host.isFavorite(c)) canvas.drawText("\u2605", chanW - dp(20), top + dp(18), starPaint);
         int textLeft = dp(8);
         Bitmap logo = host.logo(c);
         if (logo != null) {

@@ -28,10 +28,8 @@ import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mkv.MatroskaExtractor;
 import androidx.media3.ui.PlayerView;
 
-import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.R;
-import org.tvshell.iptvnator.backend.UpnpCast;
-import org.tvshell.iptvnator.server.CastService;
+import org.tvshell.iptvnator.flavor.Extras;
 
 /**
  * The built-in video player: Media3 ExoPlayer with the device's own decoders only (no software
@@ -92,6 +90,24 @@ public class NativePlayerActivity extends android.app.Activity {
 
     /** Channel change asked for in the last live session (-1 previous, +1 next, 0 none); read once by MainActivity. */
     private static volatile int pendingZap;
+    /** Holding Back in the last live session asked for the channel watched before; read once by NativeLiveActivity. */
+    private static volatile boolean pendingLast;
+    private static final String EXTRA_CAN_LAST = "canLast";
+    /** How long Back is held before it means "previous channel" instead of "leave". */
+    private static final long HOLD_BACK_MS = 800;
+    private long backDownAt;
+    private boolean backHoldDone;
+
+    static boolean takeLast() {
+        boolean last = pendingLast;
+        pendingLast = false;
+        return last;
+    }
+
+    /** Marks a live full-screen request as having a channel watched before it (holding Back then switches to it). */
+    static Intent withLastChannel(Intent intent) {
+        return intent.putExtra(EXTRA_CAN_LAST, true);
+    }
 
     static int takeZap() {
         int zap = pendingZap;
@@ -129,66 +145,6 @@ public class NativePlayerActivity extends android.app.Activity {
         return intent;
     }
 
-    /** Lists the TVs on the Wi-Fi and sends this stream to the one picked; the phone stops playing it. */
-    private void castDialog() {
-        final String url = getIntent().getStringExtra(EXTRA_URL);
-        final String title = getIntent().getStringExtra(EXTRA_TITLE);
-        if (url == null) return;
-        // Android 13+: the "casting" notification (with its Stop button) needs this permission; asked once.
-        if (android.os.Build.VERSION.SDK_INT >= 33
-            && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[] {"android.permission.POST_NOTIFICATIONS"}, 77);
-        }
-        Toast.makeText(this, "Looking for TVs\u2026", Toast.LENGTH_SHORT).show();
-        final CastService service = CastService.get(this);
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final List<UpnpCast.Renderer> found = service.find();
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        if (isFinishing()) return;
-                        if (found.isEmpty()) {
-                            Toast.makeText(NativePlayerActivity.this,
-                                "No TVs found. Same Wi-Fi as the phone, and the TV on?", Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        String[] names = new String[found.size()];
-                        for (int i = 0; i < names.length; i++) names[i] = found.get(i).name;
-                        new android.app.AlertDialog.Builder(NativePlayerActivity.this)
-                            .setTitle("Cast to a TV")
-                            .setItems(names, new android.content.DialogInterface.OnClickListener() {
-                                @Override public void onClick(android.content.DialogInterface d, final int which) {
-                                    sendToTv(service, found.get(which), url, title);
-                                }
-                            })
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                    }
-                });
-            }
-        }, "cast-find").start();
-    }
-
-    private void sendToTv(final CastService service, final UpnpCast.Renderer tv, final String url, final String title) {
-        Toast.makeText(this, "Sending to " + tv.name + "\u2026", Toast.LENGTH_SHORT).show();
-        new Thread(new Runnable() {
-            @Override public void run() {
-                final String error = service.playOn(tv, url, title);
-                runOnUiThread(new Runnable() {
-                    @Override public void run() {
-                        if (error != null) {
-                            Toast.makeText(NativePlayerActivity.this, error, Toast.LENGTH_LONG).show();
-                            return;
-                        }
-                        Toast.makeText(NativePlayerActivity.this, "Playing on " + tv.name, Toast.LENGTH_LONG).show();
-                        if (player != null) player.pause();
-                        finish();
-                    }
-                });
-            }
-        }, "cast-send").start();
-    }
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -197,9 +153,15 @@ public class NativePlayerActivity extends android.app.Activity {
             finish();
             return;
         }
+        // Dual streaming: the first stream was kept (Menu), and this is the second one picked: show both.
+        if (DualStream.complete(this, url, getIntent().getStringExtra(EXTRA_TITLE))) {
+            finish();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         live = getIntent().getBooleanExtra(EXTRA_LIVE, false);
         pendingZap = 0;
+        pendingLast = false;
         view = new PlayerView(this);
         view.setKeepScreenOn(true);
         view.setControllerShowTimeoutMs(4000);
@@ -237,28 +199,36 @@ public class NativePlayerActivity extends android.app.Activity {
             android.view.Gravity.TOP | android.view.Gravity.START);
         backParams.setMargins((int) (24 * density), (int) (24 * density), 0, 0);
         root.addView(back, backParams);
-        // Phone build only: send this stream to a TV on the Wi-Fi.
-        final android.widget.Button cast = new android.widget.Button(this);
-        if (BuildConfig.PHONE) {
-            cast.setText("Cast");
-            cast.setAllCaps(false);
-            cast.setTextColor(android.graphics.Color.WHITE);
-            cast.setTextSize(18);
-            cast.setBackground(backBg.getConstantState().newDrawable());
-            cast.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { castDialog(); }
+        // Phone app only (the TV app has no such button): send this stream to a TV on the Wi-Fi.
+        final View cast = Extras.addCastButton(this, root, backBg.getConstantState().newDrawable(), density, url,
+            getIntent().getStringExtra(EXTRA_TITLE), new Runnable() {
+                @Override public void run() {
+                    if (player != null) player.pause();
+                    finish();
+                }
             });
-            android.widget.FrameLayout.LayoutParams castParams = new android.widget.FrameLayout.LayoutParams(-2, -2,
-                android.view.Gravity.TOP | android.view.Gravity.END);
-            castParams.setMargins(0, (int) (24 * density), (int) (24 * density), 0);
-            root.addView(cast, castParams);
-        } else {
-            cast.setVisibility(View.GONE);
-        }
+        // TV app only (the phone has the Cast button there): keep this stream and go pick a second one.
+        final android.widget.Button dual = new android.widget.Button(this);
+        dual.setText("Dual screen");
+        dual.setAllCaps(false);
+        dual.setTextColor(android.graphics.Color.WHITE);
+        dual.setTextSize(18);
+        dual.setBackground(backBg.getConstantState().newDrawable());
+        dual.setFocusable(true);
+        dual.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { startDual(); }
+        });
+        android.widget.FrameLayout.LayoutParams dualParams = new android.widget.FrameLayout.LayoutParams(-2, -2,
+            android.view.Gravity.TOP | android.view.Gravity.END);
+        dualParams.setMargins(0, (int) (24 * density), (int) (24 * density), 0);
+        final boolean dualOffered = cast == null && new org.tvshell.iptvnator.Prefs(this).dualStream();
+        if (dualOffered) root.addView(dual, dualParams);
+        dual.setVisibility(View.GONE);
         view.setControllerVisibilityListener(new PlayerView.ControllerVisibilityListener() {
             @Override public void onVisibilityChanged(int visibility) {
+                dual.setVisibility(dualOffered && visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
                 back.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
-                if (BuildConfig.PHONE) cast.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
+                if (cast != null) cast.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
             }
         });
         String[] following = getIntent().getStringArrayExtra(EXTRA_NEXT);
@@ -424,7 +394,7 @@ public class NativePlayerActivity extends android.app.Activity {
             player = null;
         }
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setExtensionRendererMode(org.tvshell.iptvnator.flavor.Extras.extensionRendererMode())
             .setEnableDecoderFallback(true);
         if (software) renderers.setMediaCodecSelector(softwareFirstSelector());
         // Providers often redirect http to https (or back) and some refuse unknown clients.
@@ -442,6 +412,7 @@ public class NativePlayerActivity extends android.app.Activity {
         androidx.media3.exoplayer.LoadControl buffer = PlayerBuffer.loadControl(live);
         if (buffer != null) builder.setLoadControl(buffer);
         player = builder.build();
+        if (!live && new org.tvshell.iptvnator.Prefs(this).englishAudio()) AudioPick.preferEnglish(player);
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
@@ -630,6 +601,39 @@ public class NativePlayerActivity extends android.app.Activity {
                 return true;
             }
         }
+        if (event.getKeyCode() == KeyEvent.KEYCODE_MENU && event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0 && new org.tvshell.iptvnator.Prefs(this).dualStream()
+                && startDual()) {
+            return true;
+        }
+        if (live && event.getKeyCode() == KeyEvent.KEYCODE_BACK && getIntent().getBooleanExtra(EXTRA_CAN_LAST, false)) {
+            // Hold Back: the channel watched before. A short press still leaves, as it always did.
+            // Only a press that STARTED in this screen counts: when the swap opens the next player the finger is
+            // still on the button, and its repeats and its release reach the new screen too (that made it flip back
+            // and forth, and the release would have left the new channel).
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.getRepeatCount() == 0) {
+                    backDownAt = android.os.SystemClock.uptimeMillis();
+                    backHoldDone = false;
+                    return true;
+                }
+                if (backDownAt != 0 && !backHoldDone
+                        && android.os.SystemClock.uptimeMillis() - backDownAt >= HOLD_BACK_MS) {
+                    backHoldDone = true;
+                    pendingLast = true;
+                    finish();
+                }
+                return true;
+            }
+            if (event.getAction() == KeyEvent.ACTION_UP) {
+                boolean ours = backDownAt != 0;
+                boolean held = backHoldDone;
+                backDownAt = 0;
+                backHoldDone = false;
+                if (ours && !held) finish(); // a short press: leave
+                return true;
+            }
+        }
         if (live && view != null && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
             int keyCode = event.getKeyCode();
             boolean controls = view.isControllerFullyVisible();
@@ -671,6 +675,15 @@ public class NativePlayerActivity extends android.app.Activity {
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** This stream becomes the left screen of a dual screen, and the two-box screen opens for the right one. */
+    private boolean startDual() {
+        String current = getIntent().getStringExtra(EXTRA_URL);
+        if (current == null || current.isEmpty()) return false;
+        DualStream.useAsFirst(this, current, getIntent().getStringExtra(EXTRA_TITLE));
+        finish();
+        return true;
     }
 
     /** Keep where a movie or episode stopped (a finished one counts as the whole length). */

@@ -8,6 +8,7 @@ import {
     VideoPlayer,
 } from '@iptvnator/shared/interfaces';
 import {
+    isFireTvApp,
     meetsSettingsRequirements,
     SETTINGS_SECTION_DEFINITIONS,
 } from '@iptvnator/workspace/shell/util/settings-search';
@@ -180,6 +181,7 @@ export function buildSettingsSectionNavItems({
         'epg-display': supportsEpg,
         'remote-control': supportsRemoteControl,
         'server-storage': supportsServerStorage,
+        firetv: isFireTvApp(),
     };
     return SETTINGS_SECTION_DEFINITIONS.map((section) => ({
         id: section.id,

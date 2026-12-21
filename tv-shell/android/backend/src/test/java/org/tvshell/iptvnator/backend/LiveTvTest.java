@@ -27,6 +27,44 @@ public class LiveTvTest {
         assertEquals("null", 0, Integer.valueOf(LiveTv.parseCategories(null).size()));
     }
 
+    public void testHiddenCategoriesAndFavorites() {
+        List<LiveTv.Category> cats = LiveTv.parseCategories(CATEGORIES);
+        List<LiveTv.Channel> chans = LiveTv.parseChannels(STREAMS);
+        java.util.Set<String> hidden = new java.util.HashSet<String>(Arrays.asList("5"));
+        assertEquals("a hidden category leaves the category list", 1, Integer.valueOf(LiveTv.visibleCategories(cats, hidden).size()));
+        assertEquals("kept category", "7", LiveTv.visibleCategories(cats, hidden).get(0).id);
+        assertEquals("its channels leave 'All channels'", 1, Integer.valueOf(LiveTv.withoutCategories(chans, hidden).size()));
+        assertEquals("nothing hidden changes nothing", 3, Integer.valueOf(LiveTv.withoutCategories(chans, new java.util.HashSet<String>()).size()));
+        assertEquals("null hides nothing", 3, Integer.valueOf(LiveTv.withoutCategories(chans, null).size()));
+        java.util.Set<String> favs = new java.util.HashSet<String>(Arrays.asList("102", "101", "999"));
+        List<LiveTv.Channel> picked = LiveTv.favorites(chans, favs);
+        assertEquals("favorites that exist", 2, Integer.valueOf(picked.size()));
+        assertEquals("favorites keep the channel order", "101", picked.get(0).id);
+        assertEquals("no favorites", 0, Integer.valueOf(LiveTv.favorites(chans, null).size()));
+        assertEquals("favorites ignore hidden categories", 1, Integer.valueOf(LiveTv.favorites(chans, new java.util.HashSet<String>(Arrays.asList("101"))).size()));
+    }
+
+    public void testCategoryPrefixAndGroups() {
+        assertEquals("pipe", "USA", LiveTv.categoryPrefix("USA | News"));
+        assertEquals("symbols and brackets first", "EN", LiveTv.categoryPrefix("|EN| Kids"));
+        assertEquals("bracket", "EN", LiveTv.categoryPrefix("[EN] Kids"));
+        assertEquals("dash", "Canada", LiveTv.categoryPrefix("Canada - Sports"));
+        assertEquals("short caps word", "USA", LiveTv.categoryPrefix("USA Sports"));
+        assertEquals("plain name has none", "", LiveTv.categoryPrefix("Premier League"));
+        assertEquals("single word has none", "", LiveTv.categoryPrefix("Sports"));
+        assertEquals("null", "", LiveTv.categoryPrefix(null));
+        List<LiveTv.Category> cats = new ArrayList<LiveTv.Category>();
+        String[] names = {"USA | News", "Canada - Sports", "USA | Sports", "Kids", "canada - Movies", "UK | Docs"};
+        for (int i = 0; i < names.length; i++) cats.add(new LiveTv.Category("" + i, names[i]));
+        List<LiveTv.CategoryGroup> groups = LiveTv.groupCategories(cats);
+        assertEquals("two groups and the rest", 3, Integer.valueOf(groups.size()));
+        assertEquals("first group by first member", "USA", groups.get(0).label);
+        assertEquals("usa members", 2, Integer.valueOf(groups.get(0).categories.size()));
+        assertEquals("case-insensitive key", 2, Integer.valueOf(groups.get(1).categories.size()));
+        assertEquals("last is Other", "Other", groups.get(2).label);
+        assertEquals("a lone prefix and a plain name go to Other", 2, Integer.valueOf(groups.get(2).categories.size()));
+    }
+
     public void testChannelsParse() {
         List<LiveTv.Channel> list = LiveTv.parseChannels(STREAMS);
         assertEquals("nameless entries skipped", 3, Integer.valueOf(list.size()));

@@ -4,12 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Phone Cast build: find TVs on the Wi-Fi (SSDP multicast). -->
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- "Update" in Settings: hands the downloaded APK to Android's installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- TV devices: no touch screen, Leanback optional (Fire TV uses the plain launcher). -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -68,10 +64,18 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.TvShell" />
 
-        <service
-            android:name=".server.CastKeepAliveService"
+        <activity
+            android:name=".ui.DualPickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
             android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
+            android:theme="@style/Theme.TvShell" />
+
+        <activity
+            android:name=".ui.DualStreamActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.TvShell" />
 
         <activity
             android:name=".ui.NativeLiveActivity"
@@ -84,5 +88,16 @@
             android:name=".ui.SettingsActivity"
             android:exported="false"
             android:label="@string/settings_title" />
+
+        <!-- Shares the downloaded update APK (cache/updates) with the system installer. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updates"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
     </application>
 </manifest>

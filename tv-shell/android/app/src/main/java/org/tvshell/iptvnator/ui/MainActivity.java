@@ -39,7 +39,6 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import org.tvshell.iptvnator.Prefs;
-import org.tvshell.iptvnator.BuildConfig;
 import org.tvshell.iptvnator.R;
 import org.tvshell.iptvnator.ShellApp;
 import org.tvshell.iptvnator.backend.DiagnosticRedactor;
@@ -387,6 +386,7 @@ public class MainActivity extends Activity {
         webView.loadUrl(url);
         webView.requestFocus(View.FOCUS_DOWN);
         armWatchdog();
+        UpdateFlow.startQuiet(this);
     }
 
     private void bindBridge() {
@@ -659,7 +659,7 @@ public class MainActivity extends Activity {
         top *= scale;
         width *= scale;
         height *= scale;
-        if (preview == null) preview = new PreviewPlayer(this, root, BuildConfig.PHONE ? new Runnable() {
+        if (preview == null) preview = new PreviewPlayer(this, root, org.tvshell.iptvnator.flavor.Extras.isPhone() ? new Runnable() {
             @Override public void run() { closePreviewFromButton(); }
         } : null);
         preview.start(url, (int) Math.round(left), (int) Math.round(top), (int) Math.round(width), (int) Math.round(height));
@@ -764,20 +764,63 @@ public class MainActivity extends Activity {
         if (imm != null) imm.hideSoftInputFromWindow(inputView.getWindowToken(), 0);
     }
 
+    /** "Dual screen" in the left menu (Fire TV): the two-box screen. */
+    void openDual() {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!prefs.dualStream()) {
+                    android.widget.Toast.makeText(MainActivity.this,
+                        "Dual screen is switched off in Settings", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                startActivity(new Intent(MainActivity.this, DualPickActivity.class));
+            }
+        });
+    }
+
     void openSettings() {
         startActivity(new Intent(this, SettingsActivity.class));
     }
 
+    /** "Check for updates" in the page's Settings (Fire TV app). */
+    void checkForUpdate() {
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing()) UpdateFlow.start(MainActivity.this, true);
+            }
+        });
+    }
+
+    /** The page's "look for a newer version when the app opens" switch. */
+    void setAutoUpdate(boolean on) {
+        prefs.setUpdateCheck(on);
+    }
+
+    /** The page's "Screen size" choice: only the sizes the page offers, then the page is loaded again at that width. */
+    void applyLayoutWidth(final int width) {
+        if (width != 640 && width != 800 && width != 960 && width != 1280 && width != 1600) return;
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || server == null || prefs.layoutWidth() == width) return;
+                prefs.setLayoutWidth(width);
+                load();
+            }
+        });
+    }
+
     /**
-     * Live TV was picked in the page: the native screen when it is switched on in Settings (Fire TV app) and the
-     * login is known, otherwise the page's own Live TV (the page opens it when told to).
+     * Live TV was picked in the page: the native screen (the page's own Live TV is not used in this app). When the app
+     * does not know the login yet (nothing has asked the provider since it started) it says so instead.
      */
     void openNativeLive() {
-        if (prefs.nativeLive() && org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
+        if (org.tvshell.iptvnator.backend.LiveTv.lastAccount() != null) {
             startActivity(new Intent(this, NativeLiveActivity.class));
             return;
         }
-        js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
+        toast("Signing in to the server, try Live TV again in a moment.");
     }
 
     // ---------------------------------------------------------- lifecycle
@@ -793,6 +836,8 @@ public class MainActivity extends Activity {
         webView.onResume();
         webView.resumeTimers();
         pauseWebForPlayer = false;
+        // The app stays in memory on a Fire TV (it is resumed, not started again), so a build published meanwhile is looked for here too.
+        UpdateFlow.startQuiet(this);
         String movedTo = ServerPair.takeSwitched();
         if (movedTo != null) js("window.__tvServerSet && window.__tvServerSet(" + org.json.JSONObject.quote(movedTo) + ")");
         String closeDebug = NativePlayerActivity.takeCloseDebug();
@@ -803,8 +848,6 @@ public class MainActivity extends Activity {
         }
         js("window.__tvNativeClosed && window.__tvNativeClosed(" + NativePlayerActivity.takeZap() + ")");
         js("window.__tvShell && typeof window.__tvShell.setForeground === 'function' && window.__tvShell.setForeground(true)");
-        // The native Live TV screen handed over to the web one ("Full guide").
-        if (NativeLiveActivity.takeWantWeb()) js("window.__tvShell && window.__tvShell.liveWeb && window.__tvShell.liveWeb()");
         if (errorPanel.getVisibility() != View.VISIBLE) webView.requestFocus(View.FOCUS_DOWN);
         // Give a foreground startup a fresh ready budget.
         if (!pageReady && errorPanel.getVisibility() != View.VISIBLE) armWatchdog();

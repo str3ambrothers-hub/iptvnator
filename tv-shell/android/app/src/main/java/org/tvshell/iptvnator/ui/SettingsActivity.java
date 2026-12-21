@@ -42,11 +42,11 @@ public class SettingsActivity extends Activity {
         // Layout width
         RadioGroup widthGroup = findViewById(R.id.width_group);
         int width = prefs.layoutWidth();
-        ((RadioButton) findViewById(width == 960 ? R.id.width_960 : width == 1600 ? R.id.width_1600 : R.id.width_1280)).setChecked(true);
+        ((RadioButton) findViewById(width == 640 ? R.id.width_640 : width == 800 ? R.id.width_800 : width == 960 ? R.id.width_960 : width == 1600 ? R.id.width_1600 : R.id.width_1280)).setChecked(true);
         widthGroup.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(RadioGroup group, int checkedId) {
-                prefs.setLayoutWidth(checkedId == R.id.width_960 ? 960 : checkedId == R.id.width_1600 ? 1600 : 1280);
+                prefs.setLayoutWidth(checkedId == R.id.width_640 ? 640 : checkedId == R.id.width_800 ? 800 : checkedId == R.id.width_960 ? 960 : checkedId == R.id.width_1600 ? 1600 : 1280);
             }
         });
 
@@ -99,16 +99,6 @@ public class SettingsActivity extends Activity {
             }
         });
 
-        // Native Live TV (Fire TV app only)
-        CheckBox nativeLive = findViewById(R.id.native_live);
-        nativeLive.setChecked(prefs.nativeLive());
-        nativeLive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                prefs.setNativeLive(isChecked);
-            }
-        });
-
         CheckBox nativeLiveGrid = findViewById(R.id.native_live_grid);
         nativeLiveGrid.setChecked(prefs.nativeLiveGrid());
         nativeLiveGrid.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -142,6 +132,73 @@ public class SettingsActivity extends Activity {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 prefs.setLiveClock12(isChecked);
+            }
+        });
+
+        CheckBox lastChannel = findViewById(R.id.native_live_last_channel);
+        lastChannel.setChecked(prefs.liveLastChannel());
+        lastChannel.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setLiveLastChannel(isChecked);
+            }
+        });
+
+        // App updates
+        CheckBox updateCheck = findViewById(R.id.update_check);
+        updateCheck.setChecked(prefs.updateCheck());
+        updateCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setUpdateCheck(isChecked);
+            }
+        });
+        CheckBox englishAudio = findViewById(R.id.english_audio);
+        englishAudio.setChecked(prefs.englishAudio());
+        englishAudio.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setEnglishAudio(isChecked);
+            }
+        });
+        CheckBox dtsConvert = findViewById(R.id.dts_convert);
+        if (org.tvshell.iptvnator.flavor.Extras.isPhone()) {
+            dtsConvert.setVisibility(android.view.View.VISIBLE);
+            dtsConvert.setChecked(prefs.dtsConvert());
+            dtsConvert.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                @Override
+                public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                    prefs.setDtsConvert(isChecked);
+                }
+            });
+        }
+        CheckBox dualStream = findViewById(R.id.dual_stream);
+        dualStream.setChecked(prefs.dualStream());
+        dualStream.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                prefs.setDualStream(isChecked);
+            }
+        });
+        ((TextView) findViewById(R.id.update_status)).setText(UpdateFlow.installedText(this));
+        if (getIntent().getBooleanExtra(UpdateFlow.EXTRA_INSTALL_NOW, false)) {
+            getIntent().removeExtra(UpdateFlow.EXTRA_INSTALL_NOW);
+            UpdateFlow.start(this, true, true);
+        }
+        findViewById(R.id.licences).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new android.app.AlertDialog.Builder(SettingsActivity.this)
+                        .setTitle(R.string.licence_title)
+                        .setMessage(R.string.licence_text)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+            }
+        });
+        findViewById(R.id.update_now).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                UpdateFlow.start(SettingsActivity.this, true);
             }
         });
 

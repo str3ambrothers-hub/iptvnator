@@ -1938,12 +1938,23 @@ console.log('13. TV sign-in: only a username and a password, on the built-in ser
     await login.waitForTimeout(500);
     const seen = await dlg.evaluate((el) => ({
         heading: (el.querySelector('h2, [mat-dialog-title], .app-dialog__title')?.textContent || '').trim(),
-        fields: [...el.querySelectorAll('input')].map((i) => i.id || i.type),
+        fields: [...el.querySelectorAll('input:not([type=checkbox])')].map((i) => i.id || i.type),
         methodTiles: el.querySelectorAll('.apd-method').length,
         signIn: [...el.querySelectorAll('button')].some((b) => /^\s*Sign in\s*$/.test(b.textContent || '')),
     }));
     check(seen.fields.join() === 'username,password' && seen.methodTiles === 0 && seen.signIn,
         'the sign-in has just a username, a password and a Sign in button: ' + JSON.stringify(seen));
+    // "Use my own server": unticked hides the server fields, ticked shows two blank ones.
+    const ownBox = dlg.locator('[data-test-id="own-server-checkbox"] input');
+    check(await ownBox.count() === 1 && await dlg.locator('#ownServerUrl').count() === 0,
+        'the own-server box is there and the server fields are hidden');
+    await ownBox.check();
+    await login.waitForTimeout(300);
+    check(await dlg.locator('#ownServerUrl').inputValue() === '' && await dlg.locator('#ownBackupServerUrl').count() === 1,
+        'ticking the own-server box shows blank server fields');
+    await ownBox.uncheck();
+    await login.waitForTimeout(300);
+    check(await dlg.locator('#ownServerUrl').count() === 0, 'unticking hides them again');
     await loginContext.close();
 }
 console.log(failures ? `${failures} check(s) failed` : 'all checks passed');

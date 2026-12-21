@@ -1,4 +1,4 @@
-/** Fire TV app: an "App settings" entry next to the page's Settings link opens the app's own settings screen. */
+/** Fire TV app: a "Dual screen" entry next to the page's Settings link opens the two-box screen (not in the phone app). */
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -33,23 +33,27 @@ async function run(setup) {
 }
 
 let page = await run();
-check(await page.locator('[data-streambros-settings]').count() === 1, 'one "App settings" entry is added to the menu footer');
-check((await page.locator('[data-streambros-settings] .rail-label').textContent()) === 'App settings', 'it is labelled "App settings"');
-check((await page.locator('.rail-footer a').nth(0).getAttribute('data-streambros-settings')) === '1', 'it sits above the page\'s own Settings link');
+check(await page.locator('[data-streambros-dual]').count() === 1, 'one "Dual screen" entry is added to the menu footer');
+check((await page.locator('[data-streambros-dual] .rail-label').textContent()) === 'Dual screen', 'it is labelled "Dual screen"');
+check((await page.locator('.rail-footer a').nth(0).getAttribute('data-streambros-dual')) === '1', 'it sits above the page\'s own Settings link');
 await page.evaluate(() => document.querySelector('.rail-footer').appendChild(document.createElement('i')));
 await page.waitForTimeout(600);
-check(await page.locator('[data-streambros-settings]').count() === 1, 'it is not added twice');
-await page.click('[data-streambros-settings]');
+check(await page.locator('[data-streambros-dual]').count() === 1, 'it is not added twice');
+await page.click('[data-streambros-dual]');
 await page.waitForTimeout(300);
-check(await page.evaluate(() => window.__msgs.some((m) => /openSettings/.test(m))), 'clicking it asks the app to open its settings');
+check(await page.evaluate(() => window.__msgs.some((m) => /openDual/.test(m))), 'clicking it asks the app to open the two-box screen');
 check(page.url().endsWith('/vod'), 'and the page does not navigate');
-await page.evaluate(() => document.querySelector('[data-streambros-settings]').remove());
+await page.evaluate(() => document.querySelector('[data-streambros-dual]').remove());
 await page.waitForTimeout(700);
-check(await page.locator('[data-streambros-settings]').count() === 1, 'it comes back if the page re-draws the menu');
+check(await page.locator('[data-streambros-dual]').count() === 1, 'it comes back if the page re-draws the menu');
 await page.close();
 
-page = await run(() => { try { localStorage.setItem('app-settings-link', 'off'); } catch (e) { /* ignore */ } });
-check(await page.locator('[data-streambros-settings]').count() === 0, 'with the switch off, nothing is added');
+page = await run(() => { try { localStorage.setItem('dual-screen-entry', 'off'); } catch (e) { /* ignore */ } });
+check(await page.locator('[data-streambros-dual]').count() === 0, 'with the switch off, nothing is added');
+await page.close();
+
+page = await run(() => { document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('streambros-phone')); });
+check(await page.locator('[data-streambros-dual]').count() === 0, 'the phone app gets no entry');
 await page.close();
 
 await browser.close(); srv.close();

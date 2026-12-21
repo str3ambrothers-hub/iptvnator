@@ -12,12 +12,21 @@ public class Prefs {
     public static final String KEY_EXTERNAL_PLAYER = "externalPlayerPackage";
     public static final String KEY_SERVER_PORT = "serverPort";
     public static final String KEY_DEBUG = "webDebug";
-    public static final String KEY_NATIVE_LIVE = "nativeLive";
     public static final String KEY_NATIVE_LIVE_GRID = "nativeLiveGrid";
     public static final String KEY_LIVE_ONLY_EPG = "liveOnlyEpg";
     public static final String KEY_LIVE_PREVIEW_ON_OK = "livePreviewOnOk";
     public static final String KEY_LIVE_HIDE_CATEGORIES = "liveHideCategories";
     public static final String KEY_LIVE_CLOCK12 = "liveClock12";
+    public static final String KEY_LIVE_LAST_CHANNEL = "liveLastChannel";
+    public static final String KEY_DUAL_STREAM = "dualStream";
+    public static final String KEY_ENGLISH_AUDIO = "englishAudio";
+    public static final String KEY_DTS_CONVERT = "dtsConvert";
+    public static final String KEY_DUAL_STACKED = "dualStacked";
+    public static final String KEY_DUAL_PICTURE = "dualPicture";
+    public static final String KEY_UPDATE_CHECK = "updateCheck";
+    public static final String KEY_UPDATE_CHECKED_AT = "updateCheckedAt";
+    public static final String KEY_UPDATE_SNOOZED_AT = "updateSnoozedAt";
+    public static final String KEY_UPDATE_SNOOZED_CODE = "updateSnoozedCode";
 
     public static final int DEFAULT_LAYOUT_WIDTH = 1280;
 
@@ -77,13 +86,21 @@ public class Prefs {
         prefs.edit().putBoolean(KEY_DEBUG, value).apply();
     }
 
-    /** Native Live TV screen instead of the web one (Fire TV app; on unless switched off in Settings). */
-    public boolean nativeLive() {
-        return prefs.getBoolean(KEY_NATIVE_LIVE, true);
+    /** Live TV categories the owner hid / channels picked as favorites, per login ({@code account} = server|user). */
+    public java.util.Set<String> liveHidden(String account) {
+        return new java.util.HashSet<String>(prefs.getStringSet("liveHidden:" + account, new java.util.HashSet<String>()));
     }
 
-    public void setNativeLive(boolean value) {
-        prefs.edit().putBoolean(KEY_NATIVE_LIVE, value).apply();
+    public void setLiveHidden(String account, java.util.Set<String> ids) {
+        prefs.edit().putStringSet("liveHidden:" + account, new java.util.HashSet<String>(ids)).apply();
+    }
+
+    public java.util.Set<String> liveFavorites(String account) {
+        return new java.util.HashSet<String>(prefs.getStringSet("liveFavorites:" + account, new java.util.HashSet<String>()));
+    }
+
+    public void setLiveFavorites(String account, java.util.Set<String> ids) {
+        prefs.edit().putStringSet("liveFavorites:" + account, new java.util.HashSet<String>(ids)).apply();
     }
 
     /** The native Live TV screen shows the time grid (on) or the simple channel list (off). */
@@ -103,6 +120,91 @@ public class Prefs {
     /** Native Live TV guide times as 1:30 PM (off: 13:30). */
     public boolean liveClock12() {
         return prefs.getBoolean(KEY_LIVE_CLOCK12, true);
+    }
+
+    /** Native Live TV: holding Back in the full-screen player goes to the channel watched before (off: Back always leaves). */
+    public boolean liveLastChannel() {
+        return prefs.getBoolean(KEY_LIVE_LAST_CHANNEL, true);
+    }
+
+    /** Two streams on one screen (Menu key in the full-screen player). On unless switched off in Settings. */
+    public boolean dualStream() {
+        return prefs.getBoolean(KEY_DUAL_STREAM, true);
+    }
+
+    public void setDualStream(boolean value) {
+        prefs.edit().putBoolean(KEY_DUAL_STREAM, value).apply();
+    }
+
+    /** Dual screen picture: 0 fit (whole picture), 1 fill (crops the edges), 2 stretch (distorts). */
+    public int dualPicture() {
+        int v = prefs.getInt(KEY_DUAL_PICTURE, 0);
+        return v < 0 || v > 2 ? 0 : v;
+    }
+
+    public void setDualPicture(int value) {
+        prefs.edit().putInt(KEY_DUAL_PICTURE, value).apply();
+    }
+
+    /** Phone app: a cast whose sound is DTS goes through the phone, which turns the sound into AAC (on unless switched off). */
+    public boolean dtsConvert() {
+        return prefs.getBoolean(KEY_DTS_CONVERT, true);
+    }
+
+    public void setDtsConvert(boolean value) {
+        prefs.edit().putBoolean(KEY_DTS_CONVERT, value).apply();
+    }
+
+    /** Movies and episodes start with the English sound track when they have one (on unless switched off in Settings). */
+    public boolean englishAudio() {
+        return prefs.getBoolean(KEY_ENGLISH_AUDIO, true);
+    }
+
+    public void setEnglishAudio(boolean value) {
+        prefs.edit().putBoolean(KEY_ENGLISH_AUDIO, value).apply();
+    }
+
+    /** Dual screen layout: false = side by side, true = one above the other. */
+    public boolean dualStacked() {
+        return prefs.getBoolean(KEY_DUAL_STACKED, false);
+    }
+
+    public void setDualStacked(boolean value) {
+        prefs.edit().putBoolean(KEY_DUAL_STACKED, value).apply();
+    }
+
+    /** Look for a newer build when the app opens (on unless switched off in Settings). */
+    public boolean updateCheck() {
+        return prefs.getBoolean(KEY_UPDATE_CHECK, true);
+    }
+
+    public void setUpdateCheck(boolean value) {
+        prefs.edit().putBoolean(KEY_UPDATE_CHECK, value).apply();
+    }
+
+    /** "Later" on the update question: that build is not offered again for a few hours (a newer one is). */
+    public void snoozeUpdate(long code, long millis) {
+        prefs.edit().putLong(KEY_UPDATE_SNOOZED_CODE, code).putLong(KEY_UPDATE_SNOOZED_AT, millis).apply();
+    }
+
+    public long updateSnoozedCode() {
+        return prefs.getLong(KEY_UPDATE_SNOOZED_CODE, 0);
+    }
+
+    public long updateSnoozedAt() {
+        return prefs.getLong(KEY_UPDATE_SNOOZED_AT, 0);
+    }
+
+    public long updateCheckedAt() {
+        return prefs.getLong(KEY_UPDATE_CHECKED_AT, 0);
+    }
+
+    public void setUpdateCheckedAt(long millis) {
+        prefs.edit().putLong(KEY_UPDATE_CHECKED_AT, millis).apply();
+    }
+
+    public void setLiveLastChannel(boolean value) {
+        prefs.edit().putBoolean(KEY_LIVE_LAST_CHANNEL, value).apply();
     }
 
     public void setLiveClock12(boolean value) {
@@ -129,5 +231,18 @@ public class Prefs {
 
     public void setLiveOnlyEpg(boolean value) {
         prefs.edit().putBoolean(KEY_LIVE_ONLY_EPG, value).apply();
+    }
+
+    /** Where an episode or film was left off when casting through the phone (milliseconds), 0 when unknown. */
+    public long castPosition(String key) {
+        return prefs.getLong("castpos." + key, 0L);
+    }
+
+    public void setCastPosition(String key, long ms) {
+        prefs.edit().putLong("castpos." + key, ms).apply();
+    }
+
+    public void clearCastPosition(String key) {
+        prefs.edit().remove("castpos." + key).apply();
     }
 }

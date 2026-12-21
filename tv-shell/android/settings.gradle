@@ -14,4 +14,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "iptvnator-tv-shell"
 include(":backend")
+include(":cast")
+include(":ffmpeg")
 include(":app")

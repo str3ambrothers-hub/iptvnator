@@ -188,3 +188,39 @@
         background: var(--app-selection-surface);
     }
 }
+
+.category-group-header {
+    display: flex;
+    align-items: center;
+    padding: 0 10px;
+    min-height: 34px;
+    gap: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    background-color: var(--mat-sys-surface-container-low);
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-bottom: 1px solid var(--mat-sys-surface-container);
+
+    &:hover {
+        background-color: var(--mat-sys-surface-container);
+    }
+}
+
+.category-group-header__chevron {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+}
+
+
+// A platform's genres sit under it, indented, and its chevron opens them.
+.category-item--genre {
+    padding-left: 56px;
+}
+
+.platform-chevron {
+    flex: none;
+}

@@ -13,6 +13,7 @@ import {
 import { SETTINGS_SEARCH_ENTRIES } from './settings-search-entries';
 import { rankSearchMatch, tokenizeSearchQuery } from './settings-search-rank';
 import {
+    isFireTvApp,
     meetsSettingsRequirements,
     SETTINGS_SECTION_DEFINITIONS,
 } from './settings-search-sections';
@@ -73,6 +74,7 @@ export class SettingsSearchService {
             'embedded-mpv-frame-copy':
                 !!this.embeddedMpvSupport()?.frameCopyAvailable,
             'server-storage': this.serverStorageStatus.isActive(),
+            firetv: isFireTvApp(),
         };
     }
 

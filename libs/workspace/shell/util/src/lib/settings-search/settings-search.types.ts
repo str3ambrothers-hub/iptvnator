@@ -19,7 +19,9 @@ export type SettingsSearchRequirement =
     | 'embedded-mpv'
     | 'embedded-mpv-frame-copy'
     /** The PWA runs against self-hosted server storage. */
-    | 'server-storage';
+    | 'server-storage'
+    /** The Fire TV app (not the phone, Windows or a TV browser): its Layout page and update card. */
+    | 'firetv';
 
 export type SettingsSearchCapabilities = Readonly<
     Record<SettingsSearchRequirement, boolean>

@@ -11,6 +11,8 @@ import {
     StartupWindowModeOption,
 } from './settings.models';
 import { markSectionForCheckOnFormEvents } from './settings-section-form-render';
+import { isFireTvApp } from '@iptvnator/workspace/shell/util/settings-search';
+import { SettingsFireTvUpdatesCardComponent } from './settings-fire-tv-updates-card.component';
 import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-defaults';
 
 @Component({
@@ -22,6 +24,7 @@ import { provideFormFieldDefaults } from '@iptvnator/ui/components/form-field-de
         MatSelectModule,
         MatSlideToggleModule,
         ReactiveFormsModule,
+        SettingsFireTvUpdatesCardComponent,
         TranslateModule,
     ],
     templateUrl: './settings-general-section.component.html',
@@ -44,4 +47,14 @@ export class SettingsGeneralSectionComponent {
     /** Desktop only: the window-mode select needs the main-process mirror and F11 */
     readonly supportsStartupWindowMode = input(false);
     readonly supportsPortalConnectivityGuard = input(false);
+    /** The Fire TV app only: its own "App updates" card closes this page. */
+    readonly fireTv = isFireTvApp();
+    /** The phone app has the same "App updates" card (phone.js marks the page with this class). */
+    readonly phone = (() => {
+        try {
+            return document.documentElement.classList.contains('streambros-phone');
+        } catch {
+            return false;
+        }
+    })();
 }

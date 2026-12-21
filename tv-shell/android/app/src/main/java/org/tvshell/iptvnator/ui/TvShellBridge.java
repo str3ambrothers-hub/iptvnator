@@ -87,8 +87,22 @@ final class TvShellBridge {
             case "openNativeLive":
                 activity.openNativeLive();
                 break;
+            case "openDual":
+                activity.openDual();
+                break;
             case "openSettings":
                 activity.openSettings();
+                break;
+            case "checkUpdate":
+                activity.checkForUpdate();
+                break;
+            case "setAutoUpdate":
+                if (args.size() > 1 && args.get(1) instanceof Boolean) {
+                    activity.setAutoUpdate((Boolean) args.get(1));
+                }
+                break;
+            case "setLayoutWidth":
+                activity.applyLayoutWidth((int) Math.round(numberAt(args, 1)));
                 break;
         }
     }

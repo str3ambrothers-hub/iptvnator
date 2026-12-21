@@ -23,6 +23,8 @@ import org.tvshell.iptvnator.R;
 public final class CastKeepAliveService extends Service {
 
     static final String ACTION_STOP = "org.tvshell.iptvnator.CAST_STOP";
+    static final String ACTION_SKIP = "org.tvshell.iptvnator.CAST_SKIP";
+    static final String EXTRA_SECONDS = "seconds";
     private static final String CHANNEL = "cast";
     private static final int NOTIFICATION_ID = 4301;
     private static final long MAX_MS = 8L * 60 * 60 * 1000;
@@ -57,9 +59,11 @@ public final class CastKeepAliveService extends Service {
     }
 
     private static volatile boolean running;
+    private static volatile String lastLine = "";
 
     /** Shows the relay's latest event (for example a provider reconnect) in the casting notification. */
     static void status(Context context, String line) {
+        lastLine = line; // kept so a notification that starts a moment later still shows it
         if (!running) return; // never bring the notification back after casting ended
         try {
             NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -73,6 +77,10 @@ public final class CastKeepAliveService extends Service {
         Intent stop = new Intent(context, CastKeepAliveService.class).setAction(ACTION_STOP);
         int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent stopPi = PendingIntent.getService(context, 0, stop, piFlags);
+        PendingIntent backPi = PendingIntent.getService(context, 1,
+                new Intent(context, CastKeepAliveService.class).setAction(ACTION_SKIP).putExtra(EXTRA_SECONDS, -60), piFlags);
+        PendingIntent forwardPi = PendingIntent.getService(context, 2,
+                new Intent(context, CastKeepAliveService.class).setAction(ACTION_SKIP).putExtra(EXTRA_SECONDS, 60), piFlags);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(context, CHANNEL) : new Notification.Builder(context);
         String text = detail == null || detail.isEmpty() ? "Keep this on to keep the stream going. Tap Stop to end it." : detail;
         b.setSmallIcon(R.mipmap.ic_launcher)
@@ -81,6 +89,8 @@ public final class CastKeepAliveService extends Service {
             .setStyle(new Notification.BigTextStyle().bigText(text))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .addAction(new Notification.Action.Builder(null, "-1 min", backPi).build())
+            .addAction(new Notification.Action.Builder(null, "+1 min", forwardPi).build())
             .addAction(new Notification.Action.Builder(null, "Stop casting", stopPi).build());
         return b.build();
     }
@@ -96,12 +106,18 @@ public final class CastKeepAliveService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && ACTION_SKIP.equals(intent.getAction())) {
+            // Only schedules the jump (no network work here).
+            CastService.get(this).skip(intent.getIntExtra(EXTRA_SECONDS, 0) * 1000L);
+            if (!running) stopSelf();
+            return START_NOT_STICKY;
+        }
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm != null) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Casting", NotificationManager.IMPORTANCE_LOW));
         }
         running = true;
-        Notification n = build(this, "");
+        Notification n = build(this, lastLine);
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else startForeground(NOTIFICATION_ID, n);
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -124,6 +140,7 @@ public final class CastKeepAliveService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        lastLine = "";
         handler.removeCallbacks(limit);
         if (cpu != null && cpu.isHeld()) cpu.release();
         if (wifi != null && wifi.isHeld()) wifi.release();
