@@ -1,0 +1,92 @@
+name: iPhone app in the simulator (screenshots)
+
+# Builds the iPhone app for the iOS simulator on a Mac runner, starts it and saves screenshots and logs as an artifact.
+# No signing and no secrets. Starts when this file or tv-shell/ios/SIMULATOR_TRIGGER changes on an ios/** branch, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios/**]
+    paths: [".github/workflows/ios-simulator.yml", "tv-shell/ios/SIMULATOR_TRIGGER"]
+
+concurrency:
+  group: ios-simulator
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build the PWA
+        env:
+          NX_TASKS_RUNNER_DYNAMIC_OUTPUT: false
+          BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          node tools/build/inject-build-commit.mjs
+          pnpm nx build web --configuration=pwa --skip-nx-cache
+          test -f dist/apps/web/index.html
+          tv-shell/scripts/bundle-pwa-ios.sh dist/apps/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
+          retention-days: 1
+
+  simulator:
+    needs: web
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
+      - name: Use the newest Xcode on the runner
+        run: |
+          NEWEST="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$NEWEST" ]; then sudo xcode-select -s "$NEWEST"; fi
+          xcodebuild -version
+      - name: Build for the simulator
+        working-directory: tv-shell/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild build -project StreamBros.xcodeproj -scheme StreamBros \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO
+      - name: Start an iPhone, install and open the app, take screenshots
+        run: |
+          mkdir -p out
+          APP="$(find "$RUNNER_TEMP/dd/Build/Products" -name '*.app' -maxdepth 3 | head -1)"
+          echo "app: $APP"
+          xcrun simctl list devices available | grep -i iphone | head -20 | tee out/devices.txt
+          UDID="$(xcrun simctl list devices available | grep -E 'iPhone' | grep -vi 'se' | tail -1 | grep -oE '[0-9A-F-]{36}')"
+          echo "using $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          BID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+          xcrun simctl io "$UDID" recordVideo --codec=h264 out/launch.mp4 & REC=$!
+          xcrun simctl launch "$UDID" "$BID" | tee out/launch.txt
+          sleep 8;  xcrun simctl io "$UDID" screenshot out/1-after-8s.png
+          sleep 12; xcrun simctl io "$UDID" screenshot out/2-after-20s.png
+          xcrun simctl ui "$UDID" appearance dark || true
+          sleep 3;  xcrun simctl io "$UDID" screenshot out/3-dark.png
+          kill -INT $REC || true; sleep 2
+          xcrun simctl spawn "$UDID" log show --last 3m --predicate 'process == "StreamBros" OR subsystem CONTAINS "tvshell"' --style compact > out/app-log.txt 2>&1 || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tee out/crash-reports.txt || true
+          cp ~/Library/Logs/DiagnosticReports/*StreamBros* out/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-screens
+          path: out
+          retention-days: 7
