@@ -92,18 +92,16 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Archive (signed by Apple's cloud signing)
+      - name: Archive (not signed yet: signing happens at the export)
         working-directory: tv-shell/ios
         run: |
+          # An automatically signed archive needs a development profile, which needs a registered test device.
+          # Archiving unsigned and letting the export sign it with Apple's cloud-managed distribution certificate avoids that.
           xcodebuild archive \
             -project StreamBros.xcodeproj -scheme StreamBros \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/StreamBros.xcarchive" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$KEY_PATH" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=YES \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
       - name: Export and upload to TestFlight
         run: |
