@@ -92,7 +92,7 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate
-      - name: Archive (not signed yet: signing happens at the export)
+      - name: Archive (not signed yet, signing happens at the export)
         working-directory: tv-shell/ios
         run: |
           # An automatically signed archive needs a development profile, which needs a registered test device.
