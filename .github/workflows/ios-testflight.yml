@@ -70,14 +70,21 @@ jobs:
         run: |
           mkdir -p "$HOME/private_keys"
           KEY="$HOME/private_keys/AuthKey_${ASC_KEY_ID}.p8"
-          # accepted as the pasted text of the .p8 file (also with the line breaks as \n, or as base64 of the file)
-          if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
-            printf '%s' "$ASC_KEY_P8" | sed 's/\\n/\n/g' > "$KEY"
+          # accepted as: the text of the .p8 file; the same with the line breaks as \n; base64 of the file;
+          # or only the base64 lines between the BEGIN and END lines
+          RAW="$(printf '%s' "$ASC_KEY_P8" | sed 's/\\n/\n/g')"
+          if printf '%s' "$RAW" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$RAW" > "$KEY"
           else
-            printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]' | base64 -d > "$KEY" \
-              || { echo "::error::ASC_KEY_P8 is neither the text of the .p8 file nor base64 of it"; exit 1; }
+            BODY="$(printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]"')"
+            if printf '%s' "$BODY" | base64 -d 2>/dev/null | grep -q "BEGIN PRIVATE KEY"; then
+              printf '%s' "$BODY" | base64 -d > "$KEY"
+            else
+              { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$BODY" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+            fi
           fi
-          grep -q "BEGIN PRIVATE KEY" "$KEY" || { echo "::error::ASC_KEY_P8 does not look like a .p8 key file"; exit 1; }
+          openssl pkey -in "$KEY" -noout 2>/dev/null \
+            || { echo "::error::ASC_KEY_P8 is not a usable .p8 key: copy the whole content of the AuthKey_XXXX.p8 file into the secret"; exit 1; }
           chmod 600 "$KEY"
           echo "KEY_PATH=$KEY" >> "$GITHUB_ENV"
       - name: Install XcodeGen and generate the project
