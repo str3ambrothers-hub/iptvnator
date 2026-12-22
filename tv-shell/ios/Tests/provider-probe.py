@@ -8,11 +8,12 @@ USER, PASS = os.environ["TEST_USER"].strip(), os.environ["TEST_PASS"].strip()
 src = open(os.path.join(REPO, "libs/shared/interfaces/src/lib/xtream-server-failover.ts")).read()
 SERVERS = re.findall(r"STREAMBROS_(?:MAIN|BACKUP)_SERVER = '([^']+)'", src)
 UA = "VLC/3.0.20 LibVLC/3.0.20"
-lib = ctypes.CDLL(sys.argv[1])
+lib = ctypes.CDLL(sys.argv[1] if len(sys.argv) > 1 else None)
 READ = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_void_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_uint8), ctypes.c_int64)
-lib.mkv_open.restype = ctypes.c_void_p; lib.mkv_summary.restype = lib.mkv_silent_codec.restype = ctypes.c_char_p
-lib.mkv_duration.restype = ctypes.c_double
-for f in ("mkv_summary", "mkv_silent_codec", "mkv_duration", "mkv_segment_count", "mkv_close"): getattr(lib, f).argtypes = [ctypes.c_void_p]
+if len(sys.argv) > 1:
+    lib.mkv_open.restype = ctypes.c_void_p; lib.mkv_summary.restype = lib.mkv_silent_codec.restype = ctypes.c_char_p
+    lib.mkv_duration.restype = ctypes.c_double
+    for f in ("mkv_summary", "mkv_silent_codec", "mkv_duration", "mkv_segment_count", "mkv_close"): getattr(lib, f).argtypes = [ctypes.c_void_p]
 libc = ctypes.CDLL(None); libc.free.argtypes = [ctypes.c_void_p]
 
 def clean(e):
@@ -125,6 +126,13 @@ for v in random.sample(ser, min(10, len(ser))):
         if eps: x = random.choice(eps); jobs.append(("series", x["id"], x.get("container_extension")))
     except Exception as x: print("series info failed", clean(x))
 print("episodes of those series", kinds.most_common(6))
+if os.environ.get("LINKS_FILE"):  # for the simulator test: a few of each kind, written to a file on the build machine only
+    want = {("film", "mkv"): 3, ("film", "mp4"): 2, ("series", "mkv"): 3, ("series", "mp4"): 1}
+    with open(os.environ["LINKS_FILE"], "w") as o:
+        for kind, sid, ext in jobs:
+            if want.get((kind, ext), 0) > 0:
+                want[(kind, ext)] -= 1; o.write(f"{kind} {ext} {base.rstrip('/')}/{'movie' if kind == 'film' else 'series'}/{USER}/{PASS}/{sid}.{ext}\n")
+    sys.exit(0)
 good = 0
 for k, (kind, sid, ext) in enumerate(jobs):
     url = f"{base.rstrip('/')}/{'movie' if kind == 'film' else 'series'}/{USER}/{PASS}/{sid}.{ext}"; tag = f"[{k} {kind} {ext}]"
