@@ -130,6 +130,7 @@
         #viewport
         class="epg-guide__viewport"
         role="grid"
+        [style.--epg-guide-scroll-left.px]="view.scrollLeft()"
         [attr.tabindex]="rows().length ? null : 0"
         [attr.aria-label]="'EPG.GUIDE.TITLE' | translate"
         [attr.aria-rowcount]="rows().length"
