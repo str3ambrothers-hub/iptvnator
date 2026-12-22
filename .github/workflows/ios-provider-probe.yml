@@ -1,0 +1,27 @@
+name: iPhone app, real films check (Linux)
+
+# Runs the app's .mkv code on films and episodes of the test account (secrets TEST_USER / TEST_PASS). The log is public:
+# only counts, formats, status codes and times are printed. Starts when this file or PROBE_TRIGGER changes, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios/**]
+    paths: [".github/workflows/ios-provider-probe.yml", "tv-shell/ios/PROBE_TRIGGER"]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TEST_USER: ${{ secrets.TEST_USER }}
+      TEST_PASS: ${{ secrets.TEST_PASS }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libavcodec-dev libswresample-dev libavutil-dev > /dev/null
+          I=tv-shell/ios
+          gcc -O2 -shared -fPIC -I$I/Sources/Mkv -I$I/Sound $I/Sources/Mkv/mkvhls.c $I/Sound/soundconv.c -o /tmp/libmkv.so -lavcodec -lswresample -lavutil -lm
+          python3 $I/Tests/provider-probe.py /tmp/libmkv.so 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"
