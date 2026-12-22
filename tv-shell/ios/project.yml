@@ -46,10 +46,20 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGNING_ALLOWED: NO
+  StreamBrosUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: StreamBros
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGNING_ALLOWED: NO
 schemes:
   StreamBros:
     build:
       targets:
         StreamBros: all
     test:
-      targets: [StreamBrosTests]
+      targets: [StreamBrosTests, StreamBrosUITests]

@@ -1,0 +1,83 @@
+name: iPhone app UI test (signs in with the test account)
+
+# Runs a UI test in the iOS simulator that signs in with the repository secrets TEST_USER and TEST_PASS and walks through
+# the app. The log only contains the app's own button and field names, counts and pass/fail (this repository is public).
+# Starts when this file or tv-shell/ios/UITEST_TRIGGER changes on an ios/** branch, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios/**]
+    paths: [".github/workflows/ios-uitest.yml", "tv-shell/ios/UITEST_TRIGGER"]
+
+concurrency:
+  group: ios-uitest
+  cancel-in-progress: false
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6.1.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build the PWA
+        env:
+          NX_TASKS_RUNNER_DYNAMIC_OUTPUT: false
+          BUILD_COMMIT: ${{ github.sha }}
+        run: |
+          node tools/build/inject-build-commit.mjs
+          pnpm nx build web --configuration=pwa --skip-nx-cache
+          test -f dist/apps/web/index.html
+          tv-shell/scripts/bundle-pwa-ios.sh dist/apps/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
+          retention-days: 1
+
+  uitest:
+    needs: web
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      TEST_USER: ${{ secrets.TEST_USER }}
+      TEST_PASS: ${{ secrets.TEST_PASS }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the test account secrets are there
+        run: |
+          for v in TEST_USER TEST_PASS; do
+            if [ -z "${!v}" ]; then echo "::error::the repository secret $v is missing"; exit 1; fi
+          done
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-resources
+          path: tv-shell/ios/Resources
+      - name: Use the newest Xcode on the runner
+        run: |
+          NEWEST="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$NEWEST" ]; then sudo xcode-select -s "$NEWEST"; fi
+          xcodebuild -version
+      - name: Run the UI test
+        working-directory: tv-shell/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          set +e
+          TEST_RUNNER_TEST_USER="$TEST_USER" TEST_RUNNER_TEST_PASS="$TEST_PASS" \
+          xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros \
+            -destination 'platform=iOS Simulator,name=iPhone 16' \
+            -only-testing:StreamBrosUITests -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/xcodebuild.log" 2>&1
+          STATUS=$?
+          echo "xcodebuild exit status: $STATUS"
+          echo "---- test log"
+          cat /tmp/uitest.log 2>/dev/null | sed "s/${TEST_USER}/<user>/g" || echo "(no test log)"
+          echo "---- xcodebuild summary"
+          grep -E "Test Case|Executed|error:|TEST (SUCCEEDED|FAILED)|XCTAssert" "$RUNNER_TEMP/xcodebuild.log" | sed "s/${TEST_USER}/<user>/g" | head -40
+          exit $STATUS
