@@ -136,9 +136,11 @@ final class MediaTests: XCTestCase {
         XCTAssertNil(preview.player)
         XCTAssertTrue(Player.shared.inBackground)
         // another film takes over the same player
+        let firstItem = player.currentItem
         try send(["onSilentPlayback", base + "/movie/u/p/h264_aac.mkv", "Second film", 20, ""])
         wait(30, "player opened again") { Player.shared.controller != nil }
         XCTAssertTrue(Player.shared.player === player)
+        wait(60, "second film loaded") { player.currentItem != nil && player.currentItem !== firstItem }
         assertPlays(player, from: 20, "second cast film")
         Player.shared.controller?.presentingViewController?.dismiss(animated: false)
         wait(20, "closed again") { Player.shared.controller == nil && Player.shared.inBackground }

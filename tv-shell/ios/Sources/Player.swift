@@ -150,7 +150,8 @@ final class Player: NSObject {
 
     private weak var model: ShellModel?
     private var queue: [String] = []
-    private var current = ""
+    private var current = ""        // asked for
+    private var loaded = ""         // in the player (the one before it, while a new film is still being opened)
     private var title = ""
     private var mkv: MkvStream?
     private var mkvOnNetwork = false
@@ -251,6 +252,7 @@ final class Player: NSObject {
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
+        loaded = ""
         queue = []
         if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
     }
@@ -346,6 +348,7 @@ final class Player: NSObject {
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.finished()
         }
+        loaded = link
         player.replaceCurrentItem(with: item)
     }
 
@@ -376,10 +379,10 @@ final class Player: NSObject {
     }
 
     private func reportPosition() {
-        guard !Streams.isLive(current), let item = player?.currentItem, item.status == .readyToPlay else { return }
+        guard !loaded.isEmpty, !Streams.isLive(loaded), let item = player?.currentItem, item.status == .readyToPlay else { return }
         let t = item.currentTime().seconds, d = item.duration.seconds
         guard t.isFinite, d.isFinite, d > 0,
-              let data = try? JSONSerialization.data(withJSONObject: [current]), let list = String(data: data, encoding: .utf8) else { return }
+              let data = try? JSONSerialization.data(withJSONObject: [loaded]), let list = String(data: data, encoding: .utf8) else { return }
         model?.js("window.__tvNativePosition && window.__tvNativePosition(\(list.dropFirst().dropLast()),\(t),\(d),\"\")")
     }
 }
