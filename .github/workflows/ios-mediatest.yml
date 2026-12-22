@@ -37,8 +37,12 @@ jobs:
 
   play:
     needs: media
-    runs-on: macos-15
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel] # the first one can wait a long time for a free machine
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     permissions:
       contents: write
     steps:
@@ -56,7 +60,7 @@ jobs:
           UDID="$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')"
           python3 Tests/media-server.py ../../media 8899 > "$RUNNER_TEMP/server.log" 2>&1 &
           mkdir -p shots
-          ( for i in $(seq 1 60); do sleep 12; xcrun simctl io "$UDID" screenshot "shots/$(printf %02d $i).png" > /dev/null 2>&1; done ) &
+          ( for i in $(seq 1 90); do sleep 15; xcrun simctl io "$UDID" screenshot "shots/$(printf %02d $i).png" > /dev/null 2>&1; done ) &
           set +e
           TEST_RUNNER_MEDIA_BASE=http://127.0.0.1:8899 xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros \
             -destination "id=$UDID" -only-testing:StreamBrosTests -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/x.log" 2>&1
@@ -66,6 +70,6 @@ jobs:
           grep -E "error:|MEDIATEST|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCC|FAIL)|BUILD FAIL" "$RUNNER_TEMP/x.log" | head -80
           echo "---- connections the films used"; head -60 "$RUNNER_TEMP/server.log"
           echo "---- app"; xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "StreamBros" AND eventMessage CONTAINS "StreamBrosPlayer"' --style compact | tail -40
-          cd shots && ls -la && git init -q -b ios-media-screens && git config user.name ios-sim && git config user.email ios-sim@users.noreply.github.com \
-            && git add -A && git commit -qm "media test ${{ github.run_id }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-media-screens
+          cd shots && ls -la && git init -q -b ios-media-screens-${{ matrix.os }} && git config user.name ios-sim && git config user.email ios-sim@users.noreply.github.com \
+            && git add -A && git commit -qm "media test ${{ github.run_id }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-media-screens-${{ matrix.os }}
           exit $STATUS
