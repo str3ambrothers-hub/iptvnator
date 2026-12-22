@@ -15,7 +15,8 @@ final class StreamBrosUITests: XCTestCase {
     }
 
     func names(_ query: XCUIElementQuery, limit: Int = 40) -> String {
-        query.allElementsBoundByIndex.prefix(limit).map { $0.label }
+        // Elements of a web page come and go while this runs, so read each one through a snapshot and skip the ones that vanished.
+        query.allElementsBoundByIndex.prefix(limit).compactMap { (try? $0.snapshot())?.label }
             .filter { !$0.isEmpty && $0.count <= 40 }.joined(separator: " | ")
     }
 
@@ -63,7 +64,8 @@ final class StreamBrosUITests: XCTestCase {
         else if app.keyboards.buttons["Done"].exists { app.keyboards.buttons["Done"].tap() }
         say("buttons now: " + names(app.buttons))
 
-        let submit = app.buttons.matching(NSPredicate(format: "label MATCHES[c] '.*(sign in|log in|login|connect|add playlist|add|import|save).*'")).allElementsBoundByIndex.last
+        let submit = app.buttons.matching(NSPredicate(format: "label MATCHES[c] '.*(sign in|log in|login|connect|import|save).*'")).allElementsBoundByIndex.last
+            ?? app.buttons.matching(NSPredicate(format: "label MATCHES[c] '.*(add).*'")).allElementsBoundByIndex.last
         if let submit = submit {
             say("tapping button: \(submit.label)")
             submit.tap()
