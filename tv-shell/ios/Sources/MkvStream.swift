@@ -82,6 +82,8 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
         cond.lock(); defer { cond.unlock() }
         if total >= 0, offset >= total { return 0 }
         var done: Int64 = 0, tries = 0
+        var silentAt: Int64 = -1, silentSince = ProcessInfo.processInfo.systemUptime
+        var trickleFrom: (time: Double, end: Int64)?
         while done < len {
             if closed || aborted { return -1 }
             let want = offset + done
@@ -134,7 +136,15 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
             }
             if line.paused { line.paused = false; line.task.resume() }
             // Usually answered within 3 s; one that stays silent this long is given up and asked again.
-            if !cond.wait(until: Date().addingTimeInterval(12)), line.end <= want, !line.ended, line.failure == nil { line.failure = "no answer" }
+            // (By the clock that never jumps: the phone's own time can be corrected while a film plays.)
+            let now = ProcessInfo.processInfo.systemUptime
+            if line.end != silentAt { silentAt = line.end; silentSince = now; trickleFrom = trickleFrom ?? (now, line.end) }
+            if let t = trickleFrom, now - t.time > 5 {
+                NSLog("StreamBrosPlayer: waiting for data at %lld KB, %lld KB came in %.0f s, state %d", want >> 10, (line.end - t.end) >> 10, now - t.time, line.task.state.rawValue)
+                trickleFrom = (now, line.end)
+            }
+            if now - silentSince > 12, line.end <= want, !line.ended, line.failure == nil { line.failure = "no answer"; continue }
+            _ = cond.wait(until: Date().addingTimeInterval(1))
         }
         return done
     }

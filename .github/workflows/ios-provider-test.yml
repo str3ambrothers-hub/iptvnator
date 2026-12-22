@@ -76,6 +76,6 @@ jobs:
           STATUS=$?
           echo "---- results (exit $STATUS)"
           { grep -E "error:|PROVIDER|Executed|TEST (SUCC|FAIL)|BUILD FAIL" "$RUNNER_TEMP/x.log" | head -80
-          echo "---- app"; xcrun simctl spawn "$UDID" log show --last 25m --predicate 'process == "StreamBros" AND eventMessage CONTAINS "StreamBrosPlayer"' --style compact | tail -60; } | sed -E "s#https?://[^ '\"]+#<url>#g"
+          echo "---- app"; xcrun simctl spawn "$UDID" log show --last 25m --predicate 'process == "StreamBros" AND eventMessage CONTAINS "StreamBrosPlayer"' --style compact | tail -120; } | sed -E "s#https?://[^ '\"]+#<url>#g"
           rm -f "$LINKS_FILE"
           exit $STATUS

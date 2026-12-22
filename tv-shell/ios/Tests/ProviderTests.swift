@@ -28,6 +28,9 @@ final class ProviderTests: XCTestCase {
         var hook = ""
         XCTAssertTrue(spin(240) { page.evaluateJavaScript("typeof window.__tvOpenNative") { r, _ in hook = r as? String ?? "" }; return hook == "function" }, "page hook")
         say("page ready")
+        // a simulator that has just started is busy for a while and would blur the times
+        let warm = Date(); _ = spin(45) { false }
+        say("warm-up of 45 s took \(Int(Date().timeIntervalSince(warm))) s")
         var good = 0
         for (n, job) in jobs.enumerated() {
             let tag = "[\(n) \(job[0]) \(job[1])]", start = Date()
@@ -35,7 +38,7 @@ final class ProviderTests: XCTestCase {
             let quoted = String(decoding: try JSONSerialization.data(withJSONObject: [job[2]]), as: UTF8.self).dropFirst().dropLast()
             var taken = "?"
             page.evaluateJavaScript("String(window.__tvOpenNative(\(quoted), 'Test'))") { r, e in taken = r as? String ?? "error \(String(describing: (e as NSError?)?.code))" }
-            guard spin(15, until: { Player.shared.controller != nil }) else { say("\(tag) FAIL player did not open, page said \(taken)"); continue }
+            guard spin(30, until: { Player.shared.controller != nil }) else { say("\(tag) FAIL player did not open, page said \(taken)"); continue }
             let out = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
             var item: AVPlayerItem?, alert: String?, ready = "", first = ""
             let played = spin(90) {

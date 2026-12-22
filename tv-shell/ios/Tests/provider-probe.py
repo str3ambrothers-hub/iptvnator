@@ -130,7 +130,9 @@ for v in random.sample(ser, min(10, len(ser))):
     except Exception as x: print("series info failed", clean(x))
 print("episodes of those series", kinds.most_common(6))
 if os.environ.get("LINKS_FILE"):  # for the simulator test: a few of each kind, written to a file on the build machine only
-    want = {("film", "mkv"): 3, ("film", "mp4"): 2, ("series", "mkv"): 3, ("series", "mp4"): 1}
+    jobs = jobs + [j for j in jobs if j[2] == "mkv"][:1]
+    want = {("film", "mkv"): 4, ("film", "mp4"): 2, ("series", "mkv"): 3, ("series", "mp4"): 1}
+
     with open(os.environ["LINKS_FILE"], "w") as o:
         for kind, sid, ext in jobs:
             if want.get((kind, ext), 0) > 0:
