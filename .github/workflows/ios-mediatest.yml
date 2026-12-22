@@ -1,0 +1,71 @@
+name: iPhone app media test (plays test films in the simulator)
+
+# Makes short test films (.mkv with several sound formats) and a test channel, serves them like a provider does, and plays
+# them in the iPhone simulator through the app's own player. No account, no secrets, no real streams.
+# Starts when this file or tv-shell/ios/MEDIATEST_TRIGGER changes on an ios/** branch, or by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios/**]
+    paths: [".github/workflows/ios-mediatest.yml", "tv-shell/ios/MEDIATEST_TRIGGER"]
+
+concurrency:
+  group: ios-mediatest
+  cancel-in-progress: true
+
+jobs:
+  media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Make the test films and channel
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir media && cd media
+          FF="ffmpeg -v error -y"
+          SRC="-f lavfi -i testsrc2=s=1280x720:r=24000/1001:d=60 -f lavfi -i sine=440:r=48000:d=60 -pix_fmt yuv420p"
+          $FF $SRC -c:v libx264 -preset veryfast -bf 3 -g 72 -c:a ac3 -ac 2 h264_ac3.mkv
+          $FF $SRC -c:v libx265 -preset ultrafast -x265-params log-level=error:keyint=60 -c:a eac3 -b:a 192k h265_eac3.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 50 -c:a aac h264_aac.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -x264-params open-gop=1:keyint=60:bframes=5:b-pyramid=normal -c:a libmp3lame opengop_mp3.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a dca -strict -2 dtsonly.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a aac -movflags +faststart plain.mp4
+          $FF $SRC -c:v libx264 -preset veryfast -g 48 -sc_threshold 0 -c:a aac -f segment -segment_time 2 live%d.ts
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with: { name: ios-test-media, path: media, retention-days: 1 }
+
+  play:
+    needs: media
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with: { name: ios-test-media, path: media }
+      - name: Build and play
+        working-directory: tv-shell/ios
+        run: |
+          NEWEST="$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -n "$NEWEST" ]; then sudo xcode-select -s "$NEWEST"; fi
+          xcodebuild -version
+          brew install xcodegen > /dev/null
+          xcodegen generate
+          UDID="$(xcrun simctl list devices available | grep -E 'iPhone 1[67]' | head -1 | grep -oE '[0-9A-F-]{36}')"
+          python3 Tests/media-server.py ../../media 8899 > "$RUNNER_TEMP/server.log" 2>&1 &
+          mkdir -p shots
+          ( for i in $(seq 1 60); do sleep 12; xcrun simctl io "$UDID" screenshot "shots/$(printf %02d $i).png" > /dev/null 2>&1; done ) &
+          set +e
+          TEST_RUNNER_MEDIA_BASE=http://127.0.0.1:8899 xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros \
+            -destination "id=$UDID" -only-testing:StreamBrosTests -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/x.log" 2>&1
+          STATUS=$?
+          kill %2
+          echo "---- results (exit $STATUS)"
+          grep -E "error:|MEDIATEST|Test Case .*(passed|failed|skipped)|Executed|TEST (SUCC|FAIL)|BUILD FAIL" "$RUNNER_TEMP/x.log" | head -80
+          echo "---- connections the films used"; head -60 "$RUNNER_TEMP/server.log"
+          echo "---- app"; xcrun simctl spawn "$UDID" log show --last 15m --predicate 'process == "StreamBros" AND eventMessage CONTAINS "StreamBrosPlayer"' --style compact | tail -40
+          cd shots && ls -la && git init -q -b ios-media-screens && git config user.name ios-sim && git config user.email ios-sim@users.noreply.github.com \
+            && git add -A && git commit -qm "media test ${{ github.run_id }}" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-media-screens
+          exit $STATUS

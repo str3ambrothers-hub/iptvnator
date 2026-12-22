@@ -49,7 +49,7 @@ final class PreviewPlayer: NSObject {
     private let spinner = UIActivityIndicatorView(style: .medium)
     private weak var web: UIView?
     private weak var model: ShellModel?
-    private var player: AVPlayer?
+    private(set) var player: AVPlayer?
     private var watch: NSKeyValueObservation?
     private var link = ""
 
@@ -127,6 +127,7 @@ final class Player: NSObject {
     private weak var model: ShellModel?
     private var queue: [String] = []
     private var current = ""
+    private var mkv: MkvStream?
     private var watch: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
     private var backgroundObserver: NSObjectProtocol?
@@ -155,7 +156,23 @@ final class Player: NSObject {
     private func open(_ link: String, resume: Double) {
         current = link
         let ending = Streams.ending(link)
-        if ending == "mkv" || ending == "avi" || ending == "wmv" || ending == "flv" {
+        if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
+        if ending == "mkv", let url = URL(string: link) {
+            let stream = MkvStream(url: url)
+            mkv = stream
+            stream.open { [weak self] problem in
+                guard let self = self, self.mkv === stream else { return }
+                if let p = problem { self.fail(p.message); return }
+                MkvHub.shared.add(stream)
+                // The pieces come from this phone, so an AirPlay TV could not fetch them (screen mirroring still works).
+                self.controller?.player?.allowsExternalPlayback = false
+                self.start(AVPlayerItem(url: stream.playlistUrl), link: link, resume: resume)
+                if !stream.silentCodec.isEmpty { Toast.show("No sound: this film only has \(stream.silentCodec) sound, which the iPhone can't play yet.", seconds: 7) }
+            }
+            return
+        }
+        controller?.player?.allowsExternalPlayback = true
+        if ending == "avi" || ending == "wmv" || ending == "flv" {
             fail("This video format (.\(ending)) can't be played on iPhone yet.")
             return
         }
@@ -226,6 +243,7 @@ final class Player: NSObject {
         controller?.player?.pause()
         controller?.player?.replaceCurrentItem(with: nil)
         controller = nil
+        if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
         UIApplication.shared.isIdleTimerDisabled = false
         model?.js("window.__tvNativeClosed && window.__tvNativeClosed(0)")
         model?.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(true)")

@@ -39,6 +39,9 @@ final class ShellModel: NSObject, ObservableObject, WKScriptMessageHandler, WKNa
             guard let self = self else { return }
             self.url = self.server.baseUrl
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.server.revive()
+        }
     }
 
     func webView(_ w: WKWebView, didFinish n: WKNavigation!) {
@@ -114,7 +117,7 @@ enum Toast {
         a.addAction(UIAlertAction(title: "OK", style: .default))
         topController()?.present(a, animated: true)
     }
-    static func show(_ text: String) {
+    static func show(_ text: String, seconds: Double = 2.5) {
         guard let view = topController()?.view else { return }
         let label = UILabel()
         label.text = "  \(text)  "
@@ -132,7 +135,7 @@ enum Toast {
             label.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -90),
             label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
         ])
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { label.removeFromSuperview() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { label.removeFromSuperview() }
     }
 }
 

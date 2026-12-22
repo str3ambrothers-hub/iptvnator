@@ -15,6 +15,7 @@ final class LocalServer {
     func start(ready: @escaping () -> Void) {
         let params = NWParameters.tcp
         params.requiredInterfaceType = .loopback
+        params.allowLocalEndpointReuse = true
         guard let port = NWEndpoint.Port(rawValue: LocalServer.port), let l = try? NWListener(using: params, on: port) else { return }
         listener = l
         l.stateUpdateHandler = { state in
@@ -22,6 +23,18 @@ final class LocalServer {
         }
         l.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
         l.start(queue: queue)
+    }
+
+    /// iOS can take the listening socket away while the phone is locked: check it when the app comes back, and listen again.
+    func revive() {
+        var r = URLRequest(url: baseUrl.appendingPathComponent("api/health"))
+        r.timeoutInterval = 3
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: r) { [weak self] _, response, _ in
+            if (response as? HTTPURLResponse)?.statusCode == 200 { return }
+            NSLog("StreamBrosPage: local server gone, starting it again")
+            DispatchQueue.main.async { self?.listener?.cancel(); self?.start {} }
+        }.resume()
     }
 
     private func accept(_ conn: NWConnection) {
@@ -83,6 +96,8 @@ final class LocalServer {
             var inner = req
             inner.path = sub
             backend.handle(inner) { [weak self] r in self?.send(conn, r) }
+        } else if req.path.hasPrefix("/hls/") {
+            MkvHub.shared.handle(req.path) { [weak self] r in self?.send(conn, r) }
         } else {
             send(conn, site.serve(req.path))
         }
