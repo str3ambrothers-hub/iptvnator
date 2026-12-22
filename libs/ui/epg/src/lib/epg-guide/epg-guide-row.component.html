@@ -86,6 +86,8 @@
             [class.is-focused]="focusedBlock() === index"
             [style.left.px]="item.leftPx"
             [style.width.px]="item.widthPx"
+            [style.--epg-guide-block-left.px]="item.leftPx"
+            [style.--epg-guide-block-width.px]="item.widthPx"
             [matTooltip]="
                 item.tier === 'micro' || item.tier === 'narrow'
                     ? item.block.program.title
@@ -104,7 +106,7 @@
             <span class="epg-guide-row__time">
                 {{ item.block.startMs | date: 'HH:mm' }}
                 @if (density() === 'comfortable') {
-                    &ndash; {{ item.block.stopMs | date: 'HH:mm' }}
+                    &ndash;&nbsp;{{ item.block.stopMs | date: 'HH:mm' }}
                 }
             </span>
             <span class="epg-guide-row__title">{{

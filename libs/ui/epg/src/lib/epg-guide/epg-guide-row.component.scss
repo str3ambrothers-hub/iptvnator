@@ -344,3 +344,28 @@
     line-height: 1.15;
     text-overflow: clip;
 }
+
+// StreamBros apps: a programme that began before the visible part of the guide keeps its name and time in view, instead
+// of sliding under the channel column: the text starts where the visible part starts. The hidden part of the card is
+// (scroll position - the card's left edge); the padding never exceeds the card, or the card would grow.
+// Switch: set localStorage `guide-title-visible` to `off`.
+:host-context(html.tv-shell:not(.guide-titlevisible-off)) .epg-guide-row__block:not([data-tier='micro']) {
+    padding-left: max(
+        10px,
+        min(
+            var(--epg-guide-scroll-left, 0px) - var(--epg-guide-block-left, 0px) + 10px,
+            var(--epg-guide-block-width, 0px) - 12px
+        )
+    );
+
+    // The "on now" mark sits at the right end of the same line as the time: without room for both times, only the
+    // start time is shown (the rest wraps to a second line that is not displayed).
+    &.is-now:not([data-tier='narrow']) .epg-guide-row__time {
+        flex: 0 0 auto;
+        height: 1.3em;
+        margin-right: 66px;
+        line-height: 1.3;
+        white-space: normal;
+        overflow: hidden;
+    }
+}
