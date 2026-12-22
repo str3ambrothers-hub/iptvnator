@@ -1,4 +1,4 @@
 ---
 type: added
 ---
-iPhone app now loads the same StreamBros layer as the Android phone app (tv.js, phone.js) and has a native movie player.
+iPhone app: looks and works like the Android phone app, with its own player. Live TV plays in the corner picture and full screen, movies and episodes play including .mkv files, resume where you left off, and go on to the next episode. While something plays on a TV with AirPlay you can close the player and keep browsing the app.

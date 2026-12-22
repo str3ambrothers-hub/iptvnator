@@ -40,7 +40,7 @@ static size_t fullbox(Buf *b, const char *type, int version, uint32_t flags) {
 static void end(Buf *b, size_t at) { set32(b, at, (uint32_t)(b->n - at)); }
 
 /* ---- types ---- */
-enum { A_NONE, A_AAC, A_AC3, A_EAC3, A_MP3, A_FLAC };
+enum { A_NONE, A_AAC, A_AC3, A_EAC3, A_FLAC };
 
 typedef struct {
     uint64_t number;
@@ -222,7 +222,6 @@ static void parse_track(MkvFile *f, const uint8_t *p, uint64_t n) {
     if (!strncmp(t->codec, "A_AAC", 5)) t->akind = A_AAC;
     else if (!strcmp(t->codec, "A_AC3") || !strncmp(t->codec, "A_AC3/", 6)) t->akind = A_AC3;
     else if (!strcmp(t->codec, "A_EAC3")) t->akind = A_EAC3;
-    else if (!strcmp(t->codec, "A_MPEG/L3")) t->akind = A_MP3;
     else if (!strcmp(t->codec, "A_FLAC") && t->privn >= 42) t->akind = A_FLAC;
     if (t->encrypted || t->bad_compression) t->akind = A_NONE;
     f->ntr++;
@@ -234,6 +233,7 @@ static void nice_audio(const char *codec, char *out, size_t n) {
     const char *s = codec;
     if (!strncmp(codec, "A_DTS", 5)) s = "DTS";
     else if (!strncmp(codec, "A_TRUEHD", 8)) s = "Dolby TrueHD";
+    else if (!strncmp(codec, "A_MPEG", 6)) s = "MP3"; /* tried: Apple's player refuses it in this form (CoreMedia -12848) */
     else if (!strncmp(codec, "A_OPUS", 6)) s = "Opus";
     else if (!strncmp(codec, "A_VORBIS", 8)) s = "Vorbis";
     else if (!strncmp(codec, "A_PCM", 5)) s = "PCM";
@@ -379,10 +379,6 @@ static int setup_audio(MkvFile *f) {
         f->a_frame = total;
         return total > 0;
     }
-    case A_MP3:
-        if (n < 4 || p[0] != 0xff || (p[1] & 0xe0) != 0xe0) return 0;
-        f->a_frame = (p[1] >> 3 & 3) == 3 ? 1152 : 576;
-        return 1;
     case A_FLAC: {
         const uint8_t *s = t->priv + (memcmp(t->priv, "fLaC", 4) ? 0 : 4);
         f->a_frame = s[4 + 2] << 8 | s[4 + 3]; /* largest block size */
@@ -654,7 +650,6 @@ static void audio_entry(const MkvFile *f, Buf *b) {
     size_t e = box(b, t->akind == A_AC3 ? "ac-3" : t->akind == A_EAC3 ? "ec-3" : t->akind == A_FLAC ? "fLaC" : "mp4a");
     wz(b, 6); w16(b, 1); wz(b, 8); w16(b, (unsigned)f->a_channels); w16(b, 16); w32(b, 0); w32(b, f->a_rate < 65536 ? (uint32_t)f->a_rate << 16 : 0);
     if (t->akind == A_AAC) esds(b, 0x40, t->priv, t->privn > 100 ? 100 : t->privn);
-    else if (t->akind == A_MP3) esds(b, f->a_frame == 1152 ? 0x6B : 0x69, NULL, 0);
     else if (t->akind == A_FLAC) {
         const uint8_t *s = t->priv; size_t n = t->privn;
         if (!memcmp(s, "fLaC", 4)) { s += 4; n -= 4; }

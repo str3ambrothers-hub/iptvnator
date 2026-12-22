@@ -27,7 +27,9 @@ jobs:
           $FF $SRC -c:v libx264 -preset veryfast -bf 3 -g 72 -c:a ac3 -ac 2 h264_ac3.mkv
           $FF $SRC -c:v libx265 -preset ultrafast -x265-params log-level=error:keyint=60 -c:a eac3 -b:a 192k h265_eac3.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 50 -c:a aac h264_aac.mkv
-          $FF $SRC -c:v libx264 -preset veryfast -x264-params open-gop=1:keyint=60:bframes=5:b-pyramid=normal -c:a libmp3lame opengop_mp3.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -x264-params open-gop=1:keyint=60:bframes=5:b-pyramid=normal -c:a ac3 opengop_ac3.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a libmp3lame mp3only.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a flac flac.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a dca -strict -2 dtsonly.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a aac -movflags +faststart plain.mp4
           $FF $SRC -c:v libx264 -preset veryfast -g 48 -sc_threshold 0 -c:a aac -f segment -segment_time 2 live%d.ts

@@ -1,6 +1,6 @@
 # Playing .mkv on iPhone without VLC / FFmpeg (design, not built)
 
-Status: design only (2026-12-10). Nothing here has been built or tested. Owner chose this route over VLC's
+Status: BUILT 2026-12-21, in C (`Sources/Mkv/mkvhls.c`) instead of Swift so it can be tested on Linux; see STREAMBROS.md. The text below is the original design. Owner chose this route over VLC's
 library because of licensing (VLC's library is LGPL; the owner wants no libVLC/FFmpeg in the apps).
 
 ## Why

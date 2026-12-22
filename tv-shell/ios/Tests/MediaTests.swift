@@ -14,6 +14,13 @@ final class MediaTests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// A failed test must not leave its player over the page.
+    override func tearDown() {
+        Player.shared.controller?.presentingViewController?.dismiss(animated: false)
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        Player.shared.stopBackground()
+    }
+
     private func wait(_ seconds: Double, _ what: String, until ok: () -> Bool) {
         let limit = Date().addingTimeInterval(seconds)
         while !ok() {
@@ -79,7 +86,9 @@ final class MediaTests: XCTestCase {
     func testMkvH264Ac3() throws { try playFilm("h264_ac3.mkv") }
     func testMkvH265Eac3() throws { try playFilm("h265_eac3.mkv") }
     func testMkvH264AacResumes() throws { try playFilm("h264_aac.mkv", resume: 30) }
-    func testMkvOpenGopMp3() throws { try playFilm("opengop_mp3.mkv") }
+    func testMkvOpenGop() throws { try playFilm("opengop_ac3.mkv") }
+    func testMkvFlac() throws { try playFilm("flac.mkv") }
+    func testMkvWithOnlyMp3PlaysSilently() throws { try playFilm("mp3only.mkv") }
     func testMkvWithOnlyDtsPlaysSilently() throws { try playFilm("dtsonly.mkv") }
     func testMp4StillPlays() throws { try playFilm("plain.mp4") }
 
