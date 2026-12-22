@@ -33,11 +33,13 @@ def connect(url, off, hops=None):
     raise OSError("redirect loop")
 
 class Source:
-    def __init__(self, url): self.url, self.c, self.r, self.at, self.log, self.total = url, None, None, -1, [], -1
+    budget = 0 # bytes one piece may read, 0 = no limit
+    def __init__(self, url): self.spent = 0; self.url, self.c, self.r, self.at, self.log, self.total = url, None, None, -1, [], -1
     def close(self):
         if self.c: self.c.close(); self.c = None
     def read(self, off, n):
-        out = b""; tries = 0
+        out = b""; tries = 0; self.spent += n
+        if self.budget and self.spent > self.budget: self.log.append("RUNAWAY"); return None
         while len(out) < n:
             want = off + len(out)
             if self.total >= 0 and want >= self.total: break
@@ -86,9 +88,9 @@ def check_mkv(url, tag):
     longest = max(float(x) for x in re.findall(r"EXTINF:([\d.]+)", pl))
     lib.mkv_init_segment(ctypes.c_void_p(f), ctypes.byref(p), ctypes.byref(ln)); data = ctypes.string_at(p, ln.value); libc.free(p)
     sizes = []
-    for i in (0, 1, n // 2, n // 2 + 1):
+    for i in (0, 1, 2, 3, n // 2, n // 2 + 1, n - 1):
         if i >= n: continue
-        k = len(s.log); t = time.time()
+        k = len(s.log); t = time.time(); s.spent = 0; s.budget = 300 << 20
         r = lib.mkv_segment(ctypes.c_void_p(f), i, ctypes.byref(p), ctypes.byref(ln))
         if r: ok = False; print(f"{tag}   piece {i} FAILED | http {s.log[k:]}"); continue
         d = ctypes.string_at(p, ln.value); libc.free(p); sizes.append(f"{i}:{len(d)/1e6:.1f}MB/{time.time()-t:.1f}s")
@@ -116,6 +118,7 @@ vod = api(base, action="get_vod_streams"); print("films", len(vod), collections.
 ser = api(base, action="get_series"); print("series", len(ser))
 random.seed(int(time.time())); newest = sorted(vod, key=lambda v: int(v.get("added") or 0), reverse=True)
 pick = newest[:6] + random.sample(vod, min(8, len(vod)))
+if os.environ.get("NEWEST_MKV"): pick = [v for v in newest if v.get("container_extension") == "mkv"][:int(os.environ["NEWEST_MKV"])]; ser = []
 jobs = [("film", v["stream_id"], v.get("container_extension")) for v in pick]
 kinds = collections.Counter()
 for v in random.sample(ser, min(10, len(ser))):

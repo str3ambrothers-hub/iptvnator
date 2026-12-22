@@ -825,6 +825,10 @@ int mkv_segment(MkvFile *f, int index, uint8_t **out, size_t *len) {
             if (t && (t == vt || t == at)) {
                 int64_t ns = (ts + rel) * f->scale;
                 int key = id == 0xA3 ? fl >> 7 & 1 : group_key;
+                /* A frame the index points at is a starting point even when the file does not flag it as one: without this a
+                   piece of such a film had no end and the whole film was read (2026-12-22). */
+                if (t == vt && !key && (llabs(ns - stop_ns) <= half || (!started && llabs(ns - f->segs[index].ns) <= half))) key = 1;
+                if (t == vt && !key && stop_ns != INT64_MAX && ns > stop_ns + 20000000000LL) key = 1; /* the index is wrong: cut anyway */
                 if (t == vt && key) {
                     if (ns >= stop_ns - half) { f->next_index = index + 1; f->next_pos = id == 0xA3 ? pos : group_pos; f->next_cluster_ts = ts; break; }
                     if (!started && ns >= f->segs[index].ns - half) started = 1;

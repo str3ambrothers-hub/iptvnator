@@ -23,5 +23,11 @@ jobs:
       - run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libavcodec-dev libswresample-dev libavutil-dev > /dev/null
           I=tv-shell/ios
-          gcc -O2 -shared -fPIC -I$I/Sources/Mkv -I$I/Sound $I/Sources/Mkv/mkvhls.c $I/Sound/soundconv.c -o /tmp/libmkv.so -lavcodec -lswresample -lavutil -lm
-          python3 $I/Tests/provider-speed.py 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"
+          LIBS="-lavcodec -lswresample -lavutil -lm"
+          gcc -O2 -shared -fPIC -I$I/Sources/Mkv -I$I/Sound $I/Sources/Mkv/mkvhls.c $I/Sound/soundconv.c -o /tmp/libmkv.so $LIBS
+          run() { python3 $I/Tests/provider-probe.py "$1" 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"; }
+          if [ -f $I/Tests/old_mkvhls.c ]; then
+            echo "== before"; gcc -O2 -shared -fPIC -I$I/Sources/Mkv -I$I/Sound $I/Tests/old_mkvhls.c $I/Sound/soundconv.c -o /tmp/libold.so $LIBS; NEWEST_MKV=3 run /tmp/libold.so
+          fi
+          echo "== newest"; NEWEST_MKV=14 run /tmp/libmkv.so
+          echo "== a mix"; run /tmp/libmkv.so
