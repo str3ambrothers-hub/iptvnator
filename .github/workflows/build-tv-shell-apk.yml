@@ -28,6 +28,10 @@ on:
         description: "With create_release: also publish the TV app. Off: only the phone Cast link is refreshed (a phone-only change)"
         type: boolean
         default: true
+      use_debug_key:
+        description: "Sign with the committed debug key even when the private key secrets exist (same signer as the installed apps: they update without a reinstall)"
+        type: boolean
+        default: false
   pull_request:
     paths:
       - "tv-shell/**"
@@ -209,7 +213,7 @@ jobs:
         shell: bash
         working-directory: ${{ env.SHELL_DIR }}/android
         env:
-          TVSHELL_KEYSTORE_B64: ${{ secrets.TVSHELL_KEYSTORE_B64 }}
+          TVSHELL_KEYSTORE_B64: ${{ !inputs.use_debug_key && secrets.TVSHELL_KEYSTORE_B64 || '' }}
           TVSHELL_KEYSTORE_PASSWORD: ${{ secrets.TVSHELL_KEYSTORE_PASSWORD }}
           TVSHELL_KEY_ALIAS: ${{ secrets.TVSHELL_KEY_ALIAS }}
           TVSHELL_KEY_PASSWORD: ${{ secrets.TVSHELL_KEY_PASSWORD }}
@@ -301,7 +305,7 @@ jobs:
         shell: bash
         working-directory: ${{ env.SHELL_DIR }}/android
         env:
-          TVSHELL_KEYSTORE_B64: ${{ secrets.TVSHELL_KEYSTORE_B64 }}
+          TVSHELL_KEYSTORE_B64: ${{ !inputs.use_debug_key && secrets.TVSHELL_KEYSTORE_B64 || '' }}
           TVSHELL_KEYSTORE_PASSWORD: ${{ secrets.TVSHELL_KEYSTORE_PASSWORD }}
           TVSHELL_KEY_ALIAS: ${{ secrets.TVSHELL_KEY_ALIAS }}
           TVSHELL_KEY_PASSWORD: ${{ secrets.TVSHELL_KEY_PASSWORD }}
