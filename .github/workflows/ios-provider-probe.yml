@@ -25,3 +25,4 @@ jobs:
           I=tv-shell/ios
           gcc -O2 -shared -fPIC -I$I/Sources/Mkv -I$I/Sound $I/Sources/Mkv/mkvhls.c $I/Sound/soundconv.c -o /tmp/libmkv.so -lavcodec -lswresample -lavutil -lm
           python3 $I/Tests/provider-probe.py /tmp/libmkv.so 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"
+          python3 $I/Tests/provider-timing.py 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"
