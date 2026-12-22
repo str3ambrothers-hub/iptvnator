@@ -24,7 +24,11 @@ final class MediaTests: XCTestCase {
     private func wait(_ seconds: Double, _ what: String, until ok: () -> Bool) {
         let limit = Date().addingTimeInterval(seconds)
         while !ok() {
-            if Date() > limit { XCTFail("timed out: \(what)"); return }
+            if Date() > limit {
+                let p = Player.shared.player ?? container()?.preview.player, i = p?.currentItem
+                XCTFail("timed out: \(what) [player \(p == nil ? "none" : String(p!.timeControlStatus.rawValue)), waiting \(p?.reasonForWaitingToPlay?.rawValue ?? "-"), item status \(i?.status.rawValue ?? -1), at \(i?.currentTime().seconds ?? -1), loaded \(i?.loadedTimeRanges.count ?? -1), requests \(i?.accessLog()?.events.last?.numberOfMediaRequests ?? -1), \(Streams.reason(i))]")
+                return
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
     }

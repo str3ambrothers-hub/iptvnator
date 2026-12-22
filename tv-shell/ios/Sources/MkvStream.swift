@@ -3,6 +3,7 @@ import Foundation
 /// One http connection reading a film from a position on, with what it has fetched so far. HttpSource's lock guards it.
 private final class Line {
     let task: URLSessionDataTask
+    let since = Date()
     var buffer = Data()
     var bufferAt: Int64             // position in the film of buffer's first byte
     var usedTo: Int64               // read up to here; what is before it is dropped in larger steps
@@ -70,6 +71,7 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
         r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let line = Line(task: session.dataTask(with: r), at: offset, direct: direct != nil)
         lines.append(line)
+        NSLog("StreamBrosPlayer: connection %@ at %lld MB, %d open", direct == nil ? "through the provider" : "to the film server", offset >> 20, lines.count)
         line.task.resume()
     }
 
@@ -131,7 +133,8 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
                 continue
             }
             if line.paused { line.paused = false; line.task.resume() }
-            if !cond.wait(until: Date().addingTimeInterval(40)) { line.failure = "no answer" }
+            // Usually answered within 3 s; one that stays silent this long is given up and asked again.
+            if !cond.wait(until: Date().addingTimeInterval(12)), line.end <= want, !line.ended, line.failure == nil { line.failure = "no answer" }
         }
         return done
     }
@@ -164,6 +167,7 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
         } else {
             line.failure = "HTTP \(http.statusCode)"; cond.broadcast(); completionHandler(.cancel); return
         }
+        NSLog("StreamBrosPlayer: connection answered %d after %.1f s", http.statusCode, Date().timeIntervalSince(line.since))
         completionHandler(.allow)
     }
 
@@ -209,6 +213,7 @@ final class MkvStream {
     private var pieces: [(index: Int, data: Data)] = [] // the last few, the player sometimes asks again
     private let lock = NSLock()
     private var building = -1
+    private var lastAsked = -10
     private var closed = false
     /// Where the player should begin (seconds): it then asks for the piece there at once, not for the first ones.
     private var startAt = 0.0
@@ -256,9 +261,16 @@ final class MkvStream {
         if name.hasPrefix("seg-"), let index = Int(name.dropFirst(4).prefix { $0 != "." }) {
             // A jump: the piece being made is not wanted any more.
             lock.lock()
+            let jump = abs(index - lastAsked) > 3
+            lastAsked = index
             if building >= 0, abs(index - building) > 3 { source.abort() }
             lock.unlock()
-            queue.async { done(self.piece(index)) }
+            if jump { NSLog("StreamBrosPlayer: asked for piece %d", index) }
+            queue.async {
+                // Asked for before a jump and not wanted any more: do not let it hold up the piece the viewer waits for.
+                self.lock.lock(); let stale = abs(index - self.lastAsked) > 8; self.lock.unlock()
+                done(stale ? .text(503, "not wanted any more") : self.piece(index))
+            }
             return
         }
         queue.async {
@@ -288,12 +300,15 @@ final class MkvStream {
         source.clearAbort()
         lock.unlock()
         defer { lock.lock(); building = -1; lock.unlock() }
+        let since = Date()
         var p: UnsafeMutablePointer<UInt8>?, n = 0
         guard let f = file, mkv_segment(f, Int32(index), &p, &n) == 0, let q = p else {
             NSLog("StreamBrosPlayer: piece %d not made (%@)", index, source.lastError)
             return .text(503, "not available")
         }
         let data = Data(bytesNoCopy: q, count: n, deallocator: .free)
+        let took = Date().timeIntervalSince(since)
+        if took > 2 || index < 2 { NSLog("StreamBrosPlayer: piece %d (%.1f MB) took %.1f s", index, Double(n) / 1e6, took) }
         pieces.append((index, data))
         if pieces.count > 3 { pieces.removeFirst() }
         return HttpResponse(status: 200, contentType: "video/iso.segment", body: data)
