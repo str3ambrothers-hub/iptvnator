@@ -37,6 +37,48 @@ final class LocalServer {
         }.resume()
     }
 
+    // MARK: films for a TV
+
+    private static var filmListener: NWListener?
+    private static let filmPort: UInt16 = 43331
+    private static let filmQueue = DispatchQueue(label: "streambros.films", attributes: .concurrent)
+
+    /// Lets an AirPlay TV on the same Wi-Fi fetch the .mkv being played: a second listener that only knows /hls/<random id>/,
+    /// never the app's own pages or its backend. Returns the address to give the TV, nil without Wi-Fi.
+    static func shareFilms() -> String? {
+        guard let ip = wifiAddress() else { return nil }
+        if filmListener == nil {
+            let params = NWParameters.tcp
+            params.allowLocalEndpointReuse = true
+            guard let port = NWEndpoint.Port(rawValue: filmPort), let l = try? NWListener(using: params, on: port) else { return nil }
+            let films = LocalServer(filmsOnly: true)
+            l.newConnectionHandler = { conn in films.accept(conn) }
+            l.stateUpdateHandler = { state in
+                if case .failed = state { DispatchQueue.main.async { filmListener = nil } }
+            }
+            l.start(queue: filmQueue)
+            filmListener = l
+        }
+        return "http://\(ip):\(filmPort)"
+    }
+
+    private static func wifiAddress() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        var next = list
+        while let i = next {
+            defer { next = i.pointee.ifa_next }
+            guard let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET), String(cString: i.pointee.ifa_name) == "en0" else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(a, socklen_t(a.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 { return String(cString: host) }
+        }
+        return nil
+    }
+
+    private let filmsOnly: Bool
+    init(filmsOnly: Bool = false) { self.filmsOnly = filmsOnly }
+
     private func accept(_ conn: NWConnection) {
         conn.start(queue: queue)
         receive(conn, Data())
@@ -90,7 +132,10 @@ final class LocalServer {
     }
 
     private func respond(_ conn: NWConnection, _ req: HttpRequest) {
-        if req.path == "/api" || req.path.hasPrefix("/api/") {
+        if filmsOnly {
+            guard req.path.hasPrefix("/hls/") else { send(conn, .text(404, "not here")); return }
+            MkvHub.shared.handle(req.path) { r in self.send(conn, r) }
+        } else if req.path == "/api" || req.path.hasPrefix("/api/") {
             var sub = String(req.path.dropFirst(4))
             if sub.isEmpty { sub = "/" }
             var inner = req

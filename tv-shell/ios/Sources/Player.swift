@@ -52,6 +52,7 @@ final class PreviewPlayer: NSObject {
     private(set) var player: AVPlayer?
     private var watch: NSKeyValueObservation?
     private var link = ""
+    private let note = UILabel()
 
     func attach(to parent: UIView, over web: UIView) {
         self.web = web
@@ -61,6 +62,13 @@ final class PreviewPlayer: NSObject {
         spinner.color = .white
         spinner.hidesWhenStopped = true
         picture.addSubview(spinner)
+        note.text = "Tap to play this channel on the TV"
+        note.textColor = .white
+        note.font = .systemFont(ofSize: 13)
+        note.numberOfLines = 0
+        note.textAlignment = .center
+        note.isHidden = true
+        picture.addSubview(note)
         picture.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
         parent.addSubview(picture)
     }
@@ -74,6 +82,13 @@ final class PreviewPlayer: NSObject {
         picture.frame = CGRect(x: web.frame.minX + rect.minX * scale, y: web.frame.minY + rect.minY * scale,
                                width: rect.width * scale, height: rect.height * scale)
         spinner.center = CGPoint(x: picture.bounds.midX, y: picture.bounds.midY)
+        if Player.shared.inBackground {
+            // The TV keeps what it is showing until the viewer decides (and many accounts allow one stream at a time).
+            note.frame = picture.bounds.insetBy(dx: 12, dy: 8)
+            note.isHidden = false
+            picture.isHidden = false
+            return
+        }
         spinner.startAnimating()
         let item = Streams.item(url)
         let p = AVPlayer(playerItem: item)
@@ -103,6 +118,8 @@ final class PreviewPlayer: NSObject {
         player = nil
         picture.playerLayer.player = nil
         picture.isHidden = true
+        note.isHidden = true
+        link = ""
         spinner.stopAnimating()
     }
 
@@ -112,7 +129,7 @@ final class PreviewPlayer: NSObject {
     }
 
     @objc private func tapped() {
-        guard let model = model, player != nil else { return }
+        guard let model = model, !link.isEmpty else { return }
         let link = self.link
         closeAndTellPage()
         Player.shared.play(link, title: "", resume: 0, queued: [], model: model)
@@ -121,37 +138,145 @@ final class PreviewPlayer: NSObject {
 
 /// Full-screen player (Apple's) with the behaviour of the Android built-in player: starts where the page says (resume),
 /// plays the queued next episodes, reports the position to the page when it closes, then tells the page it closed.
+/// While it plays on a TV (AirPlay) it can be closed and goes on there: the app shows a small bar and stays usable.
 final class Player: NSObject {
     static let shared = Player()
     private(set) var controller: PlayerController?
+    private(set) var player: AVPlayer?
+    /// Playing on a TV with the full-screen player closed.
+    private(set) var inBackground = false
+    /// The tests have no TV.
+    var onTV: (AVPlayer) -> Bool = { $0.isExternalPlaybackActive }
+
     private weak var model: ShellModel?
     private var queue: [String] = []
     private var current = ""
+    private var title = ""
     private var mkv: MkvStream?
+    private var mkvOnNetwork = false
     private var watch: NSKeyValueObservation?
+    private var tvWatch: NSKeyValueObservation?
+    private var playWatch: NSKeyValueObservation?
     private var endObserver: NSObjectProtocol?
-    private var backgroundObserver: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     func play(_ link: String, title: String, resume: Double, queued: [String], model: ShellModel) {
         guard controller == nil else { return }
         self.model = model
         model.container?.preview.stop()
+        if inBackground { reportPosition() } // something new for the TV: keep the place in what was on
         queue = queued
-        let c = PlayerController()
-        c.player = AVPlayer()
-        c.modalPresentationStyle = .fullScreen
-        c.allowsPictureInPicturePlayback = false // needs the background audio permission; not set up yet
-        c.onClose = { [weak self] in self?.closed() }
-        controller = c
-        model.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(false)")
-        UIApplication.shared.isIdleTimerDisabled = true
-        // Swiping the app away while a film runs must not lose the place.
-        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.reportPosition()
-        }
-        topController()?.present(c, animated: true)
+        self.title = title
+        if player == nil { setUp() }
+        showFullScreen()
         open(link, resume: resume)
     }
+
+    private func setUp() {
+        let p = AVPlayer()
+        player = p
+        let center = NotificationCenter.default
+        // Swiping the app away while a film runs must not lose the place.
+        observers = [
+            center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.reportPosition()
+            },
+            center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                self?.routeChanged()
+            },
+        ]
+        tvWatch = p.observe(\.isExternalPlaybackActive) { [weak self] p, _ in
+            DispatchQueue.main.async { self?.tvChanged() }
+        }
+        playWatch = p.observe(\.timeControlStatus) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.refreshBar() }
+        }
+    }
+
+    // MARK: full screen and the bar
+
+    func showFullScreen() {
+        guard controller == nil, let player = player else { return }
+        inBackground = false
+        model?.container?.bar.hide()
+        let c = PlayerController()
+        c.player = player
+        c.modalPresentationStyle = .fullScreen
+        c.allowsPictureInPicturePlayback = false // not set up yet
+        c.onClose = { [weak self] in self?.closed() }
+        controller = c
+        model?.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(false)")
+        UIApplication.shared.isIdleTimerDisabled = true
+        topController()?.present(c, animated: true)
+    }
+
+    private func closed() {
+        guard let p = player else { return }
+        let keep = onTV(p) && p.currentItem != nil && p.currentItem?.status != .failed
+        let wasPlaying = p.timeControlStatus != .paused
+        reportPosition()
+        controller?.player = nil // the closing player screen must not pause what the TV shows
+        controller = nil
+        UIApplication.shared.isIdleTimerDisabled = false
+        if keep {
+            inBackground = true
+            if wasPlaying { p.play() }
+            refreshBar()
+        } else {
+            tearDown()
+        }
+        tellPageClosed()
+    }
+
+    private func tellPageClosed() {
+        model?.js("window.__tvNativeClosed && window.__tvNativeClosed(0)")
+        model?.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(true)")
+    }
+
+    /// Ends playback on the TV (the bar's Stop button, the end of the film, the TV going away).
+    func stopBackground() {
+        guard inBackground else { return }
+        reportPosition()
+        tearDown()
+    }
+
+    private func tearDown() {
+        inBackground = false
+        model?.container?.bar.hide()
+        watch = nil; tvWatch = nil; playWatch = nil
+        if let o = endObserver { NotificationCenter.default.removeObserver(o) }
+        endObserver = nil
+        observers.forEach { NotificationCenter.default.removeObserver($0) }
+        observers = []
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+        queue = []
+        if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
+    }
+
+    private func refreshBar() {
+        guard inBackground, let p = player else { return }
+        let tv = AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName ?? "TV"
+        model?.container?.bar.show(title: title.isEmpty ? "Playing on \(tv)" : title, detail: "Playing on \(tv)", paused: p.timeControlStatus == .paused)
+    }
+
+    func togglePause() {
+        guard let p = player else { return }
+        if p.timeControlStatus == .paused { p.play() } else { p.pause() }
+    }
+
+    /// The TV was switched off or AirPlay ended while the app was showing something else: do not go on, heard only, on the phone.
+    /// (It also drops out for a moment between two films.)
+    private func tvChanged() {
+        guard inBackground, let p = player, !onTV(p) else { refreshBar(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self = self, self.inBackground, let p = self.player, !self.onTV(p) else { return }
+            self.stopBackground()
+        }
+    }
+
+    // MARK: streams
 
     private func open(_ link: String, resume: Double) {
         current = link
@@ -164,28 +289,44 @@ final class Player: NSObject {
                 guard let self = self, self.mkv === stream else { return }
                 if let p = problem { self.fail(p.message); return }
                 MkvHub.shared.add(stream)
-                // The pieces come from this phone, so an AirPlay TV could not fetch them (screen mirroring still works).
-                self.controller?.player?.allowsExternalPlayback = false
-                self.start(AVPlayerItem(url: stream.playlistUrl), link: link, resume: resume)
+                self.startMkv(stream, resume: resume)
                 if !stream.silentCodec.isEmpty { Toast.show("No sound: this film only has \(stream.silentCodec) sound, which the iPhone can't play yet.", seconds: 7) }
             }
             return
         }
-        controller?.player?.allowsExternalPlayback = true
         if ending == "avi" || ending == "wmv" || ending == "flv" {
             fail("This video format (.\(ending)) can't be played on iPhone yet.")
             return
         }
         guard let url = Streams.playable(link) else { fail("This stream has no valid address."); return }
+        player?.allowsExternalPlayback = true
         start(Streams.item(url), link: link, resume: resume)
     }
 
+    /// The pieces of an .mkv come from this phone. A TV has to fetch them over the Wi-Fi, so with AirPlay chosen the film is
+    /// given with the phone's Wi-Fi address; without it the address only this phone can reach.
+    private func startMkv(_ stream: MkvStream, resume: Double) {
+        let network = Self.airPlayChosen ? LocalServer.shareFilms() : nil
+        mkvOnNetwork = network != nil
+        player?.allowsExternalPlayback = network != nil
+        start(AVPlayerItem(url: stream.playlistUrl(base: network)), link: current, resume: resume)
+    }
+
+    private static var airPlayChosen: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
+
+    private func routeChanged() {
+        refreshBar()
+        guard let stream = mkv, let item = player?.currentItem, item.status == .readyToPlay, Self.airPlayChosen != mkvOnNetwork else { return }
+        let at = item.currentTime().seconds
+        startMkv(stream, resume: at.isFinite ? at : 0)
+    }
+
     private func start(_ item: AVPlayerItem, link: String, resume: Double) {
-        guard let player = controller?.player, current == link else { return }
+        guard let player = player, current == link else { return }
         var ready = false
         watch = item.observe(\.status) { [weak self] item, _ in
             DispatchQueue.main.async {
-                guard let self = self, self.controller?.player?.currentItem === item else { return }
+                guard let self = self, self.player?.currentItem === item else { return }
                 if item.status == .failed {
                     let why = Streams.reason(item)
                     NSLog("StreamBrosPlayer: failed %@", why)
@@ -211,14 +352,23 @@ final class Player: NSObject {
     /// The film or episode ended: the next queued episode, otherwise back to the page.
     private func finished() {
         reportPosition()
-        if queue.isEmpty { controller?.presentingViewController?.dismiss(animated: true) } else { open(queue.removeFirst(), resume: 0) }
+        if !queue.isEmpty { open(queue.removeFirst(), resume: 0) }
+        else if inBackground { tearDown() }
+        else { close() }
+    }
+
+    /// Closes the full-screen player for good (also when it plays on a TV).
+    private func close() {
+        let c = controller
+        player?.replaceCurrentItem(with: nil)
+        c?.presentingViewController?.dismiss(animated: true)
     }
 
     private func fail(_ message: String) {
-        guard let c = controller else { Toast.alert(message); return }
-        let show: () -> Void = {
+        guard let c = controller else { tearDown(); Toast.alert(message); return }
+        let show: () -> Void = { [weak self] in
             let a = UIAlertController(title: "StreamBros", message: message, preferredStyle: .alert)
-            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in c.presentingViewController?.dismiss(animated: true) })
+            a.addAction(UIAlertAction(title: "OK", style: .default) { _ in self?.close() })
             c.present(a, animated: true)
         }
         // The player may still be sliding in.
@@ -226,27 +376,11 @@ final class Player: NSObject {
     }
 
     private func reportPosition() {
-        guard !Streams.isLive(current), let item = controller?.player?.currentItem, item.status == .readyToPlay else { return }
+        guard !Streams.isLive(current), let item = player?.currentItem, item.status == .readyToPlay else { return }
         let t = item.currentTime().seconds, d = item.duration.seconds
         guard t.isFinite, d.isFinite, d > 0,
               let data = try? JSONSerialization.data(withJSONObject: [current]), let list = String(data: data, encoding: .utf8) else { return }
         model?.js("window.__tvNativePosition && window.__tvNativePosition(\(list.dropFirst().dropLast()),\(t),\(d),\"\")")
-    }
-
-    private func closed() {
-        reportPosition()
-        watch = nil
-        if let o = endObserver { NotificationCenter.default.removeObserver(o) }
-        if let o = backgroundObserver { NotificationCenter.default.removeObserver(o) }
-        endObserver = nil
-        backgroundObserver = nil
-        controller?.player?.pause()
-        controller?.player?.replaceCurrentItem(with: nil)
-        controller = nil
-        if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
-        UIApplication.shared.isIdleTimerDisabled = false
-        model?.js("window.__tvNativeClosed && window.__tvNativeClosed(0)")
-        model?.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(true)")
     }
 }
 
@@ -256,4 +390,58 @@ final class PlayerController: AVPlayerViewController {
         super.viewDidDisappear(animated)
         if isBeingDismissed || presentingViewController == nil { let f = onClose; onClose = nil; f?() }
     }
+}
+
+/// "Playing on the TV" bar under the page: tap it for the full player, or pause / stop from here.
+final class CastBar: UIView {
+    static let height: CGFloat = 56
+    private let name = UILabel(), detail = UILabel()
+    private let pause = UIButton(type: .system), stop = UIButton(type: .system)
+    var onVisible: ((Bool) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0.11, green: 0.24, blue: 0.40, alpha: 1)
+        clipsToBounds = true
+        name.font = .systemFont(ofSize: 15, weight: .semibold)
+        name.textColor = .white
+        detail.font = .systemFont(ofSize: 12)
+        detail.textColor = UIColor(white: 1, alpha: 0.75)
+        stop.setImage(UIImage(systemName: "stop.fill"), for: .normal)
+        stop.accessibilityLabel = "Stop on the TV"
+        for b in [pause, stop] {
+            b.tintColor = .white
+            b.widthAnchor.constraint(equalToConstant: 48).isActive = true
+        }
+        let texts = UIStackView(arrangedSubviews: [name, detail])
+        texts.axis = .vertical
+        let row = UIStackView(arrangedSubviews: [texts, pause, stop])
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            row.topAnchor.constraint(equalTo: topAnchor),
+            row.heightAnchor.constraint(equalToConstant: Self.height),
+        ])
+        addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(opened)))
+        pause.addTarget(self, action: #selector(paused), for: .touchUpInside)
+        stop.addTarget(self, action: #selector(stopped), for: .touchUpInside)
+        isHidden = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func show(title: String, detail text: String, paused: Bool) {
+        name.text = title
+        detail.text = title == text ? "Tap to open the player" : text
+        pause.setImage(UIImage(systemName: paused ? "play.fill" : "pause.fill"), for: .normal)
+        pause.accessibilityLabel = paused ? "Play" : "Pause"
+        if isHidden { isHidden = false; onVisible?(true) }
+    }
+    func hide() { if !isHidden { isHidden = true; onVisible?(false) } }
+
+    @objc private func opened() { Player.shared.showFullScreen() }
+    @objc private func paused() { Player.shared.togglePause() }
+    @objc private func stopped() { Player.shared.stopBackground() }
 }

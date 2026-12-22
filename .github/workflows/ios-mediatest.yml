@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel] # the first one can wait a long time for a free machine
+        os: [macos-15-intel] # macos-15 (Apple chip) never got a machine here: cancelled after 15 minutes in the queue
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:

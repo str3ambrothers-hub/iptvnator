@@ -35,6 +35,7 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
+        UIBackgroundModes: [audio] # a film on a TV (AirPlay) goes on while the phone is locked or in another app
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
   StreamBrosTests:

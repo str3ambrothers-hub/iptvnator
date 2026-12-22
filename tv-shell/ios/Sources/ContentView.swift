@@ -143,6 +143,8 @@ enum Toast {
 final class WebContainer: UIView {
     let web: WKWebView
     let preview: PreviewPlayer
+    let bar = CastBar()
+    private var barHeight: NSLayoutConstraint!
     init(web: WKWebView) {
         preview = PreviewPlayer()
         self.web = web
@@ -150,10 +152,18 @@ final class WebContainer: UIView {
         backgroundColor = Shell.pageBackground
         web.translatesAutoresizingMaskIntoConstraints = false
         addSubview(web)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(bar)
+        barHeight = bar.heightAnchor.constraint(equalToConstant: 0)
+        bar.onVisible = { [weak self] on in self?.barHeight.constant = on ? CastBar.height : 0 }
         preview.attach(to: self, over: web)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor),
-            web.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+            web.bottomAnchor.constraint(equalTo: bar.topAnchor),
+            bar.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            barHeight,
             web.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
         ])

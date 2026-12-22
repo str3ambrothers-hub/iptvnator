@@ -171,7 +171,8 @@ final class MkvStream {
 
     init(url: URL) { source = HttpSource(url: url) }
 
-    var playlistUrl: URL { URL(string: "http://127.0.0.1:\(LocalServer.port)/hls/\(id)/index.m3u8")! }
+    /// base: the phone's Wi-Fi address when a TV has to fetch the film from it; nil = only this phone.
+    func playlistUrl(base: String?) -> URL { URL(string: "\(base ?? "http://127.0.0.1:\(LocalServer.port)")/hls/\(id)/index.m3u8")! }
 
     /// Reads the film's track list and index. Calls back on the main queue.
     func open(done: @escaping (Problem?) -> Void) {

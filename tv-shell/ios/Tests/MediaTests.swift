@@ -61,7 +61,7 @@ final class MediaTests: XCTestCase {
     private func playFilm(_ file: String, resume: Double = 0) throws {
         try send(["onSilentPlayback", base + "/movie/u/p/" + file, "Test", resume, ""])
         wait(30, "\(file): player opened") { Player.shared.controller != nil }
-        let player = try XCTUnwrap(Player.shared.controller?.player)
+        let player = try XCTUnwrap(Player.shared.player)
         assertPlays(player, from: resume, file)
         let sound = player.currentItem?.tracks.filter { $0.assetTrack?.mediaType == .audio }.count ?? 0
         print("MEDIATEST \(file): plays, resume \(resume), sound tracks \(sound), length \(player.currentItem?.duration.seconds ?? 0)")
@@ -96,11 +96,47 @@ final class MediaTests: XCTestCase {
         wait(10, "corner closed") { preview.player == nil }
         try send(["onSilentPlayback", link, "Test", 0, ""])
         wait(30, "live full screen") { Player.shared.controller != nil }
-        let player = try XCTUnwrap(Player.shared.controller?.player)
+        let player = try XCTUnwrap(Player.shared.player)
         assertPlays(player, from: player.currentTime().seconds.isFinite ? max(0, player.currentTime().seconds) : 0, "live full screen")
         Player.shared.controller?.presentingViewController?.dismiss(animated: false)
         wait(20, "live closed") { Player.shared.controller == nil }
         print("MEDIATEST live full screen: PASS")
+    }
+
+    /// Closing the player while it plays on a TV (pretended here): it goes on, the bar shows, another film can be chosen.
+    func testCastGoesOnWhileBrowsing() throws {
+        let real = Player.shared.onTV
+        Player.shared.onTV = { _ in true }
+        defer { Player.shared.onTV = real }
+        try send(["onSilentPlayback", base + "/movie/u/p/h264_ac3.mkv", "First film", 0, ""])
+        wait(30, "player opened") { Player.shared.controller != nil }
+        let player = try XCTUnwrap(Player.shared.player)
+        assertPlays(player, from: 0, "cast film")
+        Player.shared.controller?.presentingViewController?.dismiss(animated: false)
+        wait(20, "closed") { Player.shared.controller == nil }
+        let bar = try XCTUnwrap(container()).bar
+        XCTAssertTrue(Player.shared.inBackground)
+        XCTAssertFalse(bar.isHidden)
+        let at = player.currentTime().seconds
+        wait(30, "goes on behind the page") { player.currentTime().seconds > at + 3 && player.timeControlStatus == .playing }
+        XCTAssertEqual(container()?.bar.bounds.height, CastBar.height)
+        // a channel in the guide does not disturb the TV
+        try send(["previewStart", base + "/live/u/p/1.ts", 10, 120, 300, 170, 390])
+        let preview = try XCTUnwrap(container()).preview
+        wait(20, "note in the corner") { !preview.picture.isHidden }
+        XCTAssertNil(preview.player)
+        XCTAssertTrue(Player.shared.inBackground)
+        // another film takes over the same player
+        try send(["onSilentPlayback", base + "/movie/u/p/h264_aac.mkv", "Second film", 20, ""])
+        wait(30, "player opened again") { Player.shared.controller != nil }
+        XCTAssertTrue(Player.shared.player === player)
+        assertPlays(player, from: 20, "second cast film")
+        Player.shared.controller?.presentingViewController?.dismiss(animated: false)
+        wait(20, "closed again") { Player.shared.controller == nil && Player.shared.inBackground }
+        Player.shared.stopBackground()
+        XCTAssertNil(Player.shared.player)
+        XCTAssertTrue(bar.isHidden)
+        print("MEDIATEST cast while browsing: PASS")
     }
 
     func testLiveAddresses() {
