@@ -138,7 +138,7 @@ final class Backend {
                 }
                 return
             }
-            if connectionTest { done(.json(200, ["action": action ?? "", "payload": ["ok": true]])); return }
+            // The sign-in check reads the provider's real account answer (user_info / auth), so a connection test returns it too.
             done(Backend.wrap(action: action, body: data ?? Data()))
         }.resume()
     }
