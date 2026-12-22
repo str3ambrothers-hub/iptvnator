@@ -450,6 +450,21 @@
                 <p>The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.</p>
                 <p>THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</p>
             </details>
+            @if (isIphoneApp) {
+                <!-- iPhone app only (tv-shell/ios/Sound): required by FFmpeg's LGPL. -->
+                <p data-test-id="ffmpeg-notice">
+                    This software uses libraries from the FFmpeg project (release 6.0,
+                    copyright the FFmpeg developers, https://ffmpeg.org) under the LGPL
+                    version 2.1 or later, to play DTS, Dolby TrueHD and other film sound.
+                    They are in the separate framework StreamBrosSound. Its source code and
+                    build script:
+                    https://github.com/str3ambrothers-hub/iptvnator (tv-shell/ios/Sound).
+                </p>
+                <details (toggle)="loadLgpl()">
+                    <summary>GNU LGPL version 2.1</summary>
+                    <pre class="licence-card__text">{{ lgplText() }}</pre>
+                </details>
+            }
         </div>
     </section>
 

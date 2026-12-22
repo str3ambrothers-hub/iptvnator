@@ -3,6 +3,7 @@ import {
     computed,
     input,
     output,
+    signal,
     ViewEncapsulation,
     ChangeDetectionStrategy,
 } from '@angular/core';
@@ -44,6 +45,10 @@ interface SettingsUpdateStatusChip {
     styleUrls: ['./settings-about-section.component.scss'],
 })
 export class SettingsAboutSectionComponent {
+    /** Set by the iPhone app's start script (tv-shell/ios ContentView.swift). */
+    readonly isIphoneApp =
+        (globalThis as { __STREAMBROS_IOS?: boolean }).__STREAMBROS_IOS === true;
+    readonly lgplText = signal('');
     readonly isDesktop = input(false);
     readonly version = input<string | undefined>();
     readonly buildCommit = input<string | undefined>();
@@ -276,4 +281,14 @@ export class SettingsAboutSectionComponent {
                 return 'SETTINGS.APP_UPDATE_IDLE';
         }
     });
+
+    async loadLgpl(): Promise<void> {
+        if (this.lgplText()) return;
+        try {
+            const response = await fetch('/tvshell/FFMPEG-LGPL-2.1.txt');
+            if (response.ok) this.lgplText.set(await response.text());
+        } catch {
+            // The text also stands in the app's StreamBrosSound framework.
+        }
+    }
 }

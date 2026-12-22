@@ -8,7 +8,26 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": arm64 # FFmpeg is built for the Intel simulator (the build machines are Intel)
 targets:
+  # FFmpeg's LGPL sound parts + soundconv.c: kept apart from the app so it can be replaced (LGPL). Needs Sound/build-ffmpeg.sh first.
+  StreamBrosSound:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sound/soundconv.c
+      - path: Sound/soundconv.h
+        headerVisibility: public
+      - path: Sound/COPYING.LGPLv2.1
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.tvshell.iptvnator.phone.ios.sound
+        GENERATE_INFOPLIST_FILE: YES
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Sound/ffmpeg/$(PLATFORM_NAME)/include
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Sound/ffmpeg/$(PLATFORM_NAME)/lib
+        OTHER_LDFLAGS: -lavcodec -lswresample -lavutil -Wl,-exported_symbol,_sc_*
+        CODE_SIGNING_ALLOWED: NO
   StreamBros:
     type: application
     platform: iOS
@@ -20,6 +39,9 @@ targets:
       - path: Resources/tvshell
         type: folder
         optional: true
+    dependencies:
+      - target: StreamBrosSound
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.tvshell.iptvnator.phone.ios

@@ -292,7 +292,7 @@ final class Player: NSObject {
                 if let p = problem { self.fail(p.message); return }
                 MkvHub.shared.add(stream)
                 self.startMkv(stream, resume: resume)
-                if !stream.silentCodec.isEmpty { Toast.show("No sound: this film only has \(stream.silentCodec) sound, which the iPhone can't play yet.", seconds: 7) }
+                if !stream.silentCodec.isEmpty { Toast.show("No sound: this film only has \(stream.silentCodec) sound, which this app can't play.", seconds: 7) }
             }
             return
         }

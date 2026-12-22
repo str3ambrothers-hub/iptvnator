@@ -1,4 +1,9 @@
 #include "mkvhls.h"
+#if __has_include(<StreamBrosSound/soundconv.h>)
+#include <StreamBrosSound/soundconv.h>
+#else
+#include "soundconv.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -40,7 +45,7 @@ static size_t fullbox(Buf *b, const char *type, int version, uint32_t flags) {
 static void end(Buf *b, size_t at) { set32(b, at, (uint32_t)(b->n - at)); }
 
 /* ---- types ---- */
-enum { A_NONE, A_AAC, A_AC3, A_EAC3, A_FLAC };
+enum { A_NONE, A_AAC, A_AC3, A_EAC3, A_FLAC, A_CONVERT /* anything else FFmpeg can decode: turned into AC-3 */ };
 
 typedef struct {
     uint64_t number;
@@ -51,7 +56,7 @@ typedef struct {
     int is_default, encrypted, bad_compression;
     uint8_t strip[64]; int stripn; /* "header stripping": bytes to put back in front of every frame */
     int w, h, dw, dh, dunit;
-    double rate; int channels;
+    double rate; int channels, depth;
     int akind;
 } Track;
 
@@ -72,6 +77,7 @@ struct MkvFile {
     /* sound format, from the track header and the first frame */
     int a_rate, a_channels, a_frame; /* samples per frame */
     uint8_t *aframe; size_t aframen;
+    SoundConv *conv; /* sound that is turned into AC-3 on the way */
     int64_t a_t0_ns; int have_t0;
     /* where the next piece starts (the reader is already there when pieces are asked for in order) */
     int next_index; int64_t next_pos, next_cluster_ts;
@@ -216,13 +222,15 @@ static void parse_track(MkvFile *f, const uint8_t *p, uint64_t n) {
             case 0x54B2: t->dunit = (int)uintv(v.d, v.size); break; } break; }
         case 0xE1: { Walk a = walk(w.d, w.size); while (next(&a)) switch (a.id) {
             case 0xB5: t->rate = floatv(a.d, a.size); break;
-            case 0x9F: t->channels = (int)uintv(a.d, a.size); break; } break; }
+            case 0x9F: t->channels = (int)uintv(a.d, a.size); break;
+            case 0x6264: t->depth = (int)uintv(a.d, a.size); break; } break; }
     }
     if (bcp[0]) snprintf(t->lang, sizeof t->lang, "%s", bcp);
     if (!strncmp(t->codec, "A_AAC", 5)) t->akind = A_AAC;
     else if (!strcmp(t->codec, "A_AC3") || !strncmp(t->codec, "A_AC3/", 6)) t->akind = A_AC3;
     else if (!strcmp(t->codec, "A_EAC3")) t->akind = A_EAC3;
     else if (!strcmp(t->codec, "A_FLAC") && t->privn >= 42) t->akind = A_FLAC;
+    else if (sc_supported(t->codec, t->depth)) t->akind = A_CONVERT;
     if (t->encrypted || t->bad_compression) t->akind = A_NONE;
     f->ntr++;
 }
@@ -352,6 +360,22 @@ static int setup_audio(MkvFile *f) {
     f->a_rate = (int)(t->rate + .5); f->a_channels = t->channels;
     switch (t->akind) {
     case A_AAC: setup_aac(f, t); return t->privn >= 2;
+    case A_CONVERT: {
+        size_t len = 0;
+        sc_close(f->conv);
+        f->conv = sc_open(t->codec, t->depth, t->priv, t->privn, f->a_rate, t->channels, p, n);
+        const uint8_t *frame = f->conv ? sc_sample_frame(f->conv, &len) : NULL;
+        uint8_t *copy = frame ? malloc(len) : NULL;
+        if (!copy) return 0;
+        memcpy(copy, frame, len);
+        free(f->aframe);
+        f->aframe = copy; f->aframen = len; /* from here on the film has AC-3 sound */
+        int kind = t->akind;
+        t->akind = A_AC3;
+        int ok = setup_audio(f);
+        t->akind = kind;
+        return ok;
+    }
     case A_AC3: {
         if (n < 7 || p[0] != 0x0B || p[1] != 0x77 || (p[4] >> 6) == 3 || (p[5] >> 3) > 10) return 0;
         f->a_rate = ac3_rates[p[4] >> 6];
@@ -553,6 +577,7 @@ MkvFile *mkv_open(mkv_read_fn read, void *ctx, char *err, size_t errlen) {
         if (best < 0) break;
         if (find_first_audio(f) && setup_audio(f)) break;
         tried[best] = 1; f->have_t0 = 0;
+        sc_close(f->conv); f->conv = NULL;
     }
     if (f->at < 0 && firsta >= 0) nice_audio(f->tr[firsta].codec, f->silent, sizeof f->silent);
 
@@ -564,14 +589,15 @@ MkvFile *mkv_open(mkv_read_fn read, void *ctx, char *err, size_t errlen) {
     free(cues);
     if (!ok) return fail(f, err, errlen, "This .mkv file has no index, or the server does not allow jumping inside it, so the iPhone can't play it yet.");
 
-    snprintf(f->summary, sizeof f->summary, "%s %dx%d, sound %s %s (%d sound tracks), %d pieces", v->codec, v->w, v->h,
-             f->at >= 0 ? f->tr[f->at].codec : "none usable", f->at >= 0 ? f->tr[f->at].lang : f->silent, naudio, f->nsegs);
+    snprintf(f->summary, sizeof f->summary, "%s %dx%d, sound %s%s %s (%d sound tracks), %d pieces", v->codec, v->w, v->h,
+             f->at >= 0 ? f->tr[f->at].codec : "none usable", f->conv ? " (converted)" : "", f->at >= 0 ? f->tr[f->at].lang : f->silent, naudio, f->nsegs);
     return f;
 }
 
 void mkv_close(MkvFile *f) {
     if (!f) return;
     for (int i = 0; i < f->ntr; i++) free(f->tr[i].priv);
+    sc_close(f->conv);
     free(f->segs); free(f->aframe); free(f->win); free(f);
 }
 
@@ -647,7 +673,8 @@ static void esds(Buf *b, unsigned oti, const uint8_t *cfg, size_t n) {
 static void audio_entry(const MkvFile *f, Buf *b) {
     const Track *t = &f->tr[f->at];
     const uint8_t *p = f->aframe;
-    size_t e = box(b, t->akind == A_AC3 ? "ac-3" : t->akind == A_EAC3 ? "ec-3" : t->akind == A_FLAC ? "fLaC" : "mp4a");
+    int kind = t->akind == A_CONVERT ? A_AC3 : t->akind;
+    size_t e = box(b, kind == A_AC3 ? "ac-3" : t->akind == A_EAC3 ? "ec-3" : t->akind == A_FLAC ? "fLaC" : "mp4a");
     wz(b, 6); w16(b, 1); wz(b, 8); w16(b, (unsigned)f->a_channels); w16(b, 16); w32(b, 0); w32(b, f->a_rate < 65536 ? (uint32_t)f->a_rate << 16 : 0);
     if (t->akind == A_AAC) esds(b, 0x40, t->priv, t->privn > 100 ? 100 : t->privn);
     else if (t->akind == A_FLAC) {
@@ -656,7 +683,7 @@ static void audio_entry(const MkvFile *f, Buf *b) {
         size_t d = fullbox(b, "dfLa", 0, 0);
         w8(b, 0x80); put(b, s + 1, 37 < n - 1 ? 37 : n - 1); /* only STREAMINFO, marked as the last block */
         end(b, d);
-    } else if (t->akind == A_AC3) {
+    } else if (kind == A_AC3) {
         size_t d = box(b, "dac3");
         unsigned fscod = p[4] >> 6, br = (p[4] & 0x3f) >> 1, bsid = p[5] >> 3, bsmod = p[5] & 7;
         Bits q = { p + 5, f->aframen - 5, 8 };
@@ -742,17 +769,26 @@ static int add_sample(Samples *s, size_t at, size_t len, int64_t ns, int key) {
 static int cmp_i64(const void *a, const void *b) { int64_t x = *(const int64_t *)a, y = *(const int64_t *)b; return x < y ? -1 : x > y; }
 static int64_t to_scale(int64_t ns, int64_t scale) { return (int64_t)floor((double)ns * (double)scale / 1e9 + .5); }
 
+typedef struct { Buf *b; Samples *s; } SoundOut;
+static int converted(void *ctx, const uint8_t *data, size_t len, int64_t at) {
+    SoundOut *o = ctx;
+    size_t a0 = o->b->n;
+    put(o->b, data, len);
+    return !o->b->bad && add_sample(o->s, a0, len, at, 1) ? 0 : -1; /* the time is already a sample number here */
+}
+
 int mkv_segment(MkvFile *f, int index, uint8_t **out, size_t *len) {
     if (index < 0 || index >= f->nsegs) return -1;
     int64_t stop_ns = index + 1 < f->nsegs ? f->segs[index + 1].ns : INT64_MAX;
     int64_t pos, ts = 0, half = f->scale / 2;
     int started;
     if (f->next_index == index) { pos = f->next_pos; ts = f->next_cluster_ts; started = 1; }
-    else { pos = f->segs[index].pos; started = index == 0; }
+    else { pos = f->segs[index].pos; started = index == 0; if (f->conv) sc_reset(f->conv); }
     f->next_index = -1;
     Track *vt = &f->tr[f->vt], *at = f->at >= 0 ? &f->tr[f->at] : NULL;
     Buf vd = { 0 }, ad = { 0 };
     Samples vs = { 0 }, as = { 0 };
+    SoundOut conv_out = { &ad, &as };
     int rc = 0, group_key = 1;
     int64_t group_pos = 0;
     uint32_t id; int64_t size; int h;
@@ -794,7 +830,23 @@ int mkv_segment(MkvFile *f, int index, uint8_t **out, size_t *len) {
                     if (!started && ns >= f->segs[index].ns - half) started = 1;
                 }
                 if (t == at) ns -= t->delay_ns;
-                if (started) {
+                if (started && t == at && f->conv) {
+                    size_t off = (size_t)bh, sizes[256];
+                    uint8_t *raw = load(f, d, size, 64 << 20);
+                    if (!raw) { rc = -1; break; }
+                    int n = lacing(raw, (size_t)size, fl, &off, sizes);
+                    int64_t step = n > 1 ? t->default_ns : 0;
+                    for (int i = 0; i < n && !rc; i++) {
+                        const uint8_t *p = raw + off;
+                        uint8_t *whole = NULL;
+                        if (t->stripn && (whole = malloc(sizes[i] + (size_t)t->stripn))) { memcpy(whole, t->strip, (size_t)t->stripn); memcpy(whole + t->stripn, p, sizes[i]); p = whole; }
+                        if (sc_packet(f->conv, p, sizes[i] + (whole ? (size_t)t->stripn : 0), ns + i * step + TIME_OFFSET_NS, converted, &conv_out) < 0) rc = -1;
+                        off += sizes[i];
+                        free(whole);
+                    }
+                    free(raw);
+                    if (rc) break;
+                } else if (started) {
                     Buf *o = t == vt ? &vd : &ad;
                     size_t off = (size_t)bh, sizes[256];
                     int64_t body = size - bh;
@@ -823,6 +875,7 @@ int mkv_segment(MkvFile *f, int index, uint8_t **out, size_t *len) {
         } else if (id == 0x1C53BB6B && index == f->nsegs - 1) break; /* the index after the last piece */
         pos = d + size;
     }
+    if (rc >= 0 && f->conv && index == f->nsegs - 1 && sc_finish(f->conv, converted, &conv_out) < 0) rc = -1;
     if (rc < 0 || vd.bad || ad.bad || !vs.n) { free(vd.p); free(ad.p); free(vs.s); free(as.s); return -1; }
 
     /* picture: decode times are the display times in order, a fixed lead earlier */
@@ -859,6 +912,7 @@ int mkv_segment(MkvFile *f, int index, uint8_t **out, size_t *len) {
         if (!at_s) { free(B.p); free(vd.p); free(ad.p); free(vs.s); free(as.s); return -1; }
         int64_t t0 = to_scale(f->a_t0_ns + TIME_OFFSET_NS, rate), tol = rate * 3 / 1000 + to_scale(f->scale, rate);
         for (int i = 0; i < as.n; i++) {
+            if (f->conv) { at_s[i] = as.s[i].ns; continue; }
             int64_t raw = to_scale(as.s[i].ns + TIME_OFFSET_NS, rate);
             int64_t k = (int64_t)floor((double)(raw - t0) / (double)fl + .5), snapped = t0 + k * fl;
             int64_t x = llabs(snapped - raw) <= tol ? snapped : raw;

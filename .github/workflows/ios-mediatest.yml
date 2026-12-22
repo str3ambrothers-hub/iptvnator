@@ -30,7 +30,10 @@ jobs:
           $FF $SRC -c:v libx264 -preset veryfast -x264-params open-gop=1:keyint=60:bframes=5:b-pyramid=normal -c:a ac3 opengop_ac3.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a libmp3lame mp3only.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a flac flac.mkv
-          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a dca -strict -2 dtsonly.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -af "aformat=channel_layouts=5.1(side)" -c:a dca -b:a 1509k -strict -2 dtsonly.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -af "aformat=channel_layouts=5.1(side)" -c:a truehd -strict -2 truehd.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a libopus opus.mkv
+          $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a wmav2 wma.mkv
           $FF $SRC -c:v libx264 -preset veryfast -g 60 -c:a aac -movflags +faststart plain.mp4
           $FF $SRC -c:v libx264 -preset veryfast -g 48 -sc_threshold 0 -c:a aac -f segment -segment_time 2 live%d.ts
           ls -la
@@ -49,6 +52,9 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/ios-sound
+        with:
+          sdk: iphonesimulator
       - uses: actions/download-artifact@v4
         with: { name: ios-test-media, path: media }
       - name: Build and play

@@ -18,7 +18,7 @@ Last updated: 2026-12-16 (phone DTS sound, see the last section) · earlier: mas
 2. **Kill switches** for user-visible changes (a `localStorage` key set to `off`; list below).
 3. **No merge until the owner says "merge"** (the owner said it on 2026-12-05; ask again for later work).
 4. **Fixed pre-release links** (below): builds overwrite the same link.
-5. **Keep the VLC fallback.** No libVLC, and no GPL FFmpeg, inside the apps (client licensing). Exception (owner, 2026-12-16): the **phone app** carries FFmpeg's LGPL audio-only build for DTS (module `tv-shell/android/ffmpeg`); never add `--enable-gpl`/`--enable-nonfree`, and note that ready-made Maven builds (Jellyfin's `media3-ffmpeg-decoder`, NextLib) are GPL, so do not use them.
+5. **Keep the VLC fallback.** No libVLC, and no GPL FFmpeg, inside the apps (client licensing). Exception (owner, 2026-12-16): the **phone app** carries FFmpeg's LGPL audio-only build for DTS, and since 2026-12-21 (owner) so does the **iPhone app** (sound only, `tv-shell/ios/Sound`) (module `tv-shell/android/ffmpeg`); never add `--enable-gpl`/`--enable-nonfree`, and note that ready-made Maven builds (Jellyfin's `media3-ffmpeg-decoder`, NextLib) are GPL, so do not use them.
 6. **Plain explanations** that say what is unverified. Never claim something works on a device it was not tried on.
 7. Do not run two publishing builds at the same time.
 8. Every user-visible change gets a note in `.changes/` (see `.changes/README.md`).
@@ -348,3 +348,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - Casting = AirPlay: closing the player while a TV plays keeps it going; `CastBar` (name, pause, stop, tap to reopen) sits under the page. While the TV is in use a channel tapped in the guide shows "Tap to play this channel on the TV" instead of starting a second stream. With AirPlay chosen an .mkv is served on the Wi-Fi address (port 43331, only `/hls/<random id>/`). Background mode `audio` added. NOT tested with a real TV. Android's DLNA cast is unchanged.
 - `LocalServer.revive()`: listens again after iOS took the socket away (phone locked).
 - Guide (all apps that use the page's guide: Android phone, iPhone, Windows): names of shows that began earlier stay visible beside the channel column. Kill switch `guide-title-visible`. The Fire TV app has its own native guide: not affected. The Android phone app gets it with its next build (the change is on this branch only so far).
+
+## iPhone: DTS / TrueHD / MP3 / Opus / Vorbis / PCM film sound (branch `ios/first-version`, 2026-12-21, owner approved LGPL FFmpeg for iPhone)
+- `tv-shell/ios/Sound`: `build-ffmpeg.sh` (FFmpeg release/6.0, pinned commit, sound decoders + AC-3 encoder only, stops unless "LGPL version 2.1 or later"), `soundconv.c` (own code). Both go into a separate framework, `StreamBrosSound`, so that part can be replaced as the LGPL asks. The licence text and source address are in Settings > About (iPhone app only) and in the framework.
+- `mkvhls.c` converts such sound to Dolby Digital AC-3 while it makes the pieces (5.1 at 448 kbit/s for more than two speakers, else stereo 256 kbit/s). AAC, AC-3, E-AC-3 and FLAC are still copied untouched. Track choice: English, then default.
+- Checked on the desktop against the source sound: same sound, no measurable delay (DTS, TrueHD, PCM 0 ms; Vorbis 3 ms). After a jump the sound starts up to 0.1 s after the picture.
+- FFmpeg's licence does not cover DTS / Dolby patents: the owner was told to check before selling widely.

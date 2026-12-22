@@ -43,6 +43,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/ios-sound
+        with:
+          sdk: iphonesimulator
       - uses: actions/download-artifact@v4
         with:
           name: ios-resources
@@ -59,4 +62,4 @@ jobs:
         working-directory: tv-shell/ios
         run: |
           DEVICE=$(xcrun simctl list devices available | grep -m1 -o 'iPhone [^(]*' | sed 's/ *$//')
-          xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros -destination "platform=iOS Simulator,name=$DEVICE" CODE_SIGNING_ALLOWED=NO
+          xcodebuild test -project StreamBros.xcodeproj -scheme StreamBros -destination "platform=iOS Simulator,name=$DEVICE" -only-testing:StreamBrosTests CODE_SIGNING_ALLOWED=NO

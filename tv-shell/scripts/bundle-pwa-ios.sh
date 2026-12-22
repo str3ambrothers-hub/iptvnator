@@ -12,4 +12,5 @@ cp -R "$SRC"/. "$DEST/www"/
 rm -f "$DEST"/www/ngsw-worker.js "$DEST"/www/ngsw.json "$DEST"/www/safety-worker.js "$DEST"/www/worker-basic.min.js
 cp "$HERE/../android/app/src/main/assets/tvshell/tv.js" "$DEST/tvshell/tv.js"
 cp "$HERE/../android/app/src/phone/assets/tvshell/phone.js" "$DEST/tvshell/phone.js"
+cp "$HERE/../ios/Sound/COPYING.LGPLv2.1" "$DEST/tvshell/FFMPEG-LGPL-2.1.txt" # shown under Settings > About
 echo "bundled into $DEST ($(du -sh "$DEST" | cut -f1))"

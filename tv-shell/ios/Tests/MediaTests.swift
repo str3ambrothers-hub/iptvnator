@@ -65,13 +65,14 @@ final class MediaTests: XCTestCase {
         player.currentItem?.remove(out)
     }
 
-    private func playFilm(_ file: String, resume: Double = 0) throws {
+    private func playFilm(_ file: String, resume: Double = 0, sound wantSound: Bool = true) throws {
         try send(["onSilentPlayback", base + "/movie/u/p/" + file, "Test", resume, ""])
         wait(30, "\(file): player opened") { Player.shared.controller != nil }
         let player = try XCTUnwrap(Player.shared.player)
         assertPlays(player, from: resume, file)
         let sound = player.currentItem?.tracks.filter { $0.assetTrack?.mediaType == .audio }.count ?? 0
         print("MEDIATEST \(file): plays, resume \(resume), sound tracks \(sound), length \(player.currentItem?.duration.seconds ?? 0)")
+        XCTAssertEqual(sound, wantSound ? 1 : 0, "\(file): sound tracks")
         // a jump by the viewer
         var landed = false
         player.seek(to: CMTime(seconds: 45, preferredTimescale: 600)) { _ in landed = true }
@@ -88,8 +89,12 @@ final class MediaTests: XCTestCase {
     func testMkvH264AacResumes() throws { try playFilm("h264_aac.mkv", resume: 30) }
     func testMkvOpenGop() throws { try playFilm("opengop_ac3.mkv") }
     func testMkvFlac() throws { try playFilm("flac.mkv") }
-    func testMkvWithOnlyMp3PlaysSilently() throws { try playFilm("mp3only.mkv") }
-    func testMkvWithOnlyDtsPlaysSilently() throws { try playFilm("dtsonly.mkv") }
+    // sound that is turned into AC-3 on the phone
+    func testMkvMp3HasSound() throws { try playFilm("mp3only.mkv") }
+    func testMkvTrueHdHasSound() throws { try playFilm("truehd.mkv") }
+    func testMkvOpusHasSound() throws { try playFilm("opus.mkv", resume: 20) }
+    func testMkvWithUnknownSoundPlaysSilently() throws { try playFilm("wma.mkv", sound: false) }
+    func testMkvDtsHasSound() throws { try playFilm("dtsonly.mkv") }
     func testMp4StillPlays() throws { try playFilm("plain.mp4") }
 
     func testLiveChannelInTheCornerThenFullScreen() throws {

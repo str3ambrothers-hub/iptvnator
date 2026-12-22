@@ -265,6 +265,7 @@ app-settings-about-section {
 
 .licence-card {
     padding: 16px;
+    overflow-wrap: anywhere;
 
     h4 {
         margin: 0 0 8px;
@@ -281,4 +282,11 @@ app-settings-about-section {
         margin: 4px 0 8px;
         font-weight: 500;
     }
+}
+
+.licence-card__text {
+    max-height: 60vh;
+    overflow: auto;
+    font-size: 0.7rem;
+    white-space: pre-wrap;
 }

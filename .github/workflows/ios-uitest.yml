@@ -49,6 +49,9 @@ jobs:
       TEST_PASS: ${{ secrets.TEST_PASS }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/ios-sound
+        with:
+          sdk: iphonesimulator
       - name: Check the test account secrets are there
         run: |
           for v in TEST_USER TEST_PASS; do
