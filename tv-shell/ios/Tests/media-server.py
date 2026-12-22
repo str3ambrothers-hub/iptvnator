@@ -26,6 +26,7 @@ class H(BaseHTTPRequestHandler):
                 lines += ["#EXTINF:2.0,", f"/hls/{PIECES[i % len(PIECES)]}"]
             return self.reply(200, "application/vnd.apple.mpegurl", ("\n".join(lines) + "\n").encode())
         if path.startswith("/movie/"):
+            time.sleep(1.5) # a real provider's redirect takes this long
             self.send_response(302); self.send_header("Location", f"http://localhost:{PORT}/files/{name}"); self.send_header("Content-Length", "0"); self.end_headers(); return
         file = os.path.join(ROOT, name)
         if not (path.startswith("/files/") or path.startswith("/hls/")) or not os.path.isfile(file): return self.reply(404, "text/plain", b"no")

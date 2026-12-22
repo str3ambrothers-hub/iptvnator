@@ -20,6 +20,7 @@ struct ContentView: View {
 }
 
 enum Shell {
+    static let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
     /// Behind the status bar and the home indicator: the page's own background, light or dark.
     /// The StreamBros layer (tv-shell) is dark, like the Android phone app.
     static let pageBackground = UIColor(red: 0.055, green: 0.086, blue: 0.125, alpha: 1)
@@ -184,6 +185,7 @@ struct WebView: UIViewRepresentable {
             source: """
             window.TvShell = { postMessage: function (s) { window.webkit.messageHandlers.TvShell.postMessage(String(s)); } };
             window.__STREAMBROS_IOS = true;
+            window.__STREAMBROS_IOS_BUILD = '\(Shell.build)';
             window.addEventListener('error', function (e) { try { window.webkit.messageHandlers.Log.postMessage('error: ' + e.message + ' @ ' + (e.filename || '') + ':' + e.lineno); } catch (x) {} });
             window.addEventListener('unhandledrejection', function (e) { try { window.webkit.messageHandlers.Log.postMessage('rejection: ' + String(e.reason)); } catch (x) {} });
             document.addEventListener('DOMContentLoaded', function () {

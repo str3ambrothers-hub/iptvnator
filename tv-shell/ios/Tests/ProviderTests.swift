@@ -56,6 +56,7 @@ final class ProviderTests: XCTestCase {
                 if mid.isFinite, mid > 60 {
                     Player.shared.player?.seek(to: CMTime(seconds: mid, preferredTimescale: 600))
                     let jumped = spin(60) { (item?.currentTime().seconds ?? 0) > mid + 3 && Player.shared.player?.timeControlStatus == .playing }
+                    // (3 s of it are playing time)
                     say("\(tag) jump to the middle: \(jumped ? "ok" : "FAIL") \(String(format: "%.1fs", Date().timeIntervalSince(s)))")
                 }
             }

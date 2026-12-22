@@ -1,7 +1,24 @@
 import Foundation
 
-/// Reads a film over http for the repackager: one connection at a time, kept open while pieces are asked for in order,
-/// a new one (Range request) only after a jump. Providers often allow a single connection per account.
+/// One http connection reading a film from a position on, with what it has fetched so far. HttpSource's lock guards it.
+private final class Line {
+    let task: URLSessionDataTask
+    var buffer = Data()
+    var bufferAt: Int64             // position in the film of buffer's first byte
+    var usedTo: Int64               // read up to here; what is before it is dropped in larger steps
+    var skip: Int64 = 0             // bytes to drop when the server ignored the Range request
+    var ended = false, paused = false
+    var failure: String?
+    var end: Int64 { bufferAt + Int64(buffer.count) }
+    let direct: Bool                // asked at the film server's own address, not through the provider's redirect
+    init(task: URLSessionDataTask, at: Int64, direct: Bool) { self.task = task; self.direct = direct; bufferAt = at; usedTo = at }
+    func reaches(_ want: Int64) -> Bool { want >= bufferAt && want <= end + 2 * 1024 * 1024 }
+}
+
+/// Reads a film over http for the repackager. Pieces are asked for in order, so one connection stays open; a jump opens a
+/// new one (Range request). Providers take seconds to answer and often count connections, so there is one at a time, except
+/// while the film is opened: the index is at the end of the file, and the connection at the start is kept for the first
+/// pieces meanwhile. If the server refuses the second one, the first is closed and it is asked again.
 final class HttpSource: NSObject, URLSessionDataDelegate {
     private let url: URL
     private let cond = NSCondition()
@@ -15,28 +32,31 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
         q.maxConcurrentOperationCount = 1
         return URLSession(configuration: c, delegate: self, delegateQueue: q)
     }()
-    private var task: URLSessionDataTask?
-    private var buffer = Data()
-    private var bufferAt: Int64 = 0     // position in the film of buffer's first byte
-    private var usedTo: Int64 = 0       // read up to here; what is before it is dropped in larger steps
-    private var ended = false
-    private var failure: String?
-    private var paused = false
+    private var lines: [Line] = []      // the one in use is last
+    /// Where the provider's redirect led. The redirect takes 1.5 to 2.5 s, the film server under 1 s, and its address can be
+    /// used again (measured 2026-12-22), so only the first connection goes through the redirect.
+    private var direct: URL?
+    private var opening = true
     private var closed = false
     private var aborted = false
-    private var skip: Int64 = 0         // bytes to drop when the server ignored the Range request
     private(set) var total: Int64 = -1
     private(set) var lastError = ""
 
     private static let high: Int64 = 24 * 1024 * 1024, low: Int64 = 8 * 1024 * 1024
-
     private static let noJumps = "the server does not allow jumping"
 
     init(url: URL) { self.url = url }
 
     func close() {
-        cond.lock(); closed = true; task?.cancel(); task = nil; cond.broadcast(); cond.unlock()
+        cond.lock(); closed = true; lines.forEach { $0.task.cancel() }; lines = []; cond.broadcast(); cond.unlock()
         session.invalidateAndCancel()
+    }
+
+    /// The film's index has been read: only the connection at the start of the film is still wanted.
+    func openingDone() {
+        cond.lock(); defer { cond.unlock() }
+        opening = false
+        if lines.count > 1 { lines.dropFirst().forEach { $0.task.cancel() }; lines = [lines[0]] }
     }
 
     /// Makes a read that is under way give up (the viewer jumped elsewhere).
@@ -44,16 +64,16 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
     func clearAbort() { cond.lock(); aborted = false; cond.unlock() }
 
     private func open(at offset: Int64) { // cond is held
-        task?.cancel()
-        buffer = Data(); bufferAt = offset; usedTo = offset; ended = false; failure = nil; paused = false; skip = 0
-        var r = URLRequest(url: url)
+        var r = URLRequest(url: direct ?? url)
         r.setValue("VLC/3.0.20 LibVLC/3.0.20", forHTTPHeaderField: "User-Agent")
         r.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
         r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let t = session.dataTask(with: r)
-        task = t
-        t.resume()
+        let line = Line(task: session.dataTask(with: r), at: offset, direct: direct != nil)
+        lines.append(line)
+        line.task.resume()
     }
+
+    private func drop(_ line: Line) { line.task.cancel(); lines.removeAll { $0 === line } }
 
     /// Blocks until len bytes at offset are there (or the film ends). Returns the count, -1 on failure.
     func read(_ offset: Int64, _ out: UnsafeMutablePointer<UInt8>, _ len: Int64) -> Int64 {
@@ -63,41 +83,62 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
         while done < len {
             if closed || aborted { return -1 }
             let want = offset + done
-            let have = bufferAt + Int64(buffer.count)
-            // Not reachable from the open connection (behind it, or a jump of more than 2 MB ahead): open a new one there.
-            if task == nil || want < bufferAt || want > have + 2 * 1024 * 1024 { open(at: want); continue }
-            if want < have {
-                let from = buffer.startIndex + Int(want - bufferAt)
-                let n = min(Int(len - done), buffer.endIndex - from)
-                buffer.copyBytes(to: out + Int(done), from: from..<(from + n))
-                done += Int64(n)
-                usedTo = want + Int64(n)
-                if usedTo - bufferAt > 6 * 1024 * 1024 {
-                    let drop = Int(usedTo - bufferAt) - 512 * 1024
-                    buffer = buffer.subdata(in: (buffer.startIndex + drop)..<buffer.endIndex)
-                    bufferAt += Int64(drop)
-                }
-                tries = 0
-                if paused, have - usedTo < Self.low { paused = false; task?.resume() }
+            guard let line = lines.last(where: { $0.reaches(want) }) else {
+                // No open connection leads there: a new one. The one at the start of the film is kept while opening.
+                let keep = opening ? lines.first : nil
+                lines.filter { $0 !== keep }.forEach { $0.task.cancel() }
+                lines = keep.map { [$0] } ?? []
+                open(at: want)
                 continue
             }
-            if ended { return done }
-            if let f = failure {
+            if want < line.end {
+                let from = line.buffer.startIndex + Int(want - line.bufferAt)
+                let n = min(Int(len - done), line.buffer.endIndex - from)
+                line.buffer.copyBytes(to: out + Int(done), from: from..<(from + n))
+                done += Int64(n)
+                line.usedTo = max(line.usedTo, want + Int64(n))
+                // While opening, the start of the film is kept whole: the first pieces need it again.
+                if !opening, line.usedTo - line.bufferAt > 6 * 1024 * 1024 {
+                    let gone = Int(want + Int64(n) - line.bufferAt) - 512 * 1024
+                    if gone > 0 {
+                        line.buffer = line.buffer.subdata(in: (line.buffer.startIndex + gone)..<line.buffer.endIndex)
+                        line.bufferAt += Int64(gone)
+                    }
+                }
+                tries = 0
+                if line.paused, line.end - line.usedTo < Self.low { line.paused = false; line.task.resume() }
+                continue
+            }
+            if line.ended { return done }
+            if let f = line.failure {
                 lastError = f
+                NSLog("StreamBrosPlayer: connection failed (%@), try %d, %d open", f, tries + 1, lines.count)
+                drop(line)
+                if line.direct, f != Self.noJumps, direct != nil {
+                    // The film server's address is no longer good: through the redirect again, at once.
+                    direct = nil
+                    lines.forEach { $0.task.cancel() }; lines = []
+                    open(at: want)
+                    continue
+                }
+                if !lines.isEmpty { lines.forEach { $0.task.cancel() }; lines = [] } // perhaps one connection too many
                 tries += 1
-                if tries > 3 || f == "HTTP 404" || f == Self.noJumps { task = nil; return -1 }
+                if tries > 3 || f == "HTTP 404" || f == Self.noJumps { return -1 }
                 // A dropped connection: go on from the same place after a short wait.
                 _ = cond.wait(until: Date().addingTimeInterval(Double(tries)))
                 if closed || aborted { return -1 }
                 open(at: want)
                 continue
             }
-            if !cond.wait(until: Date().addingTimeInterval(40)) { failure = "no answer" }
+            if line.paused { line.paused = false; line.task.resume() }
+            if !cond.wait(until: Date().addingTimeInterval(40)) { line.failure = "no answer" }
         }
         return done
     }
 
     // MARK: URLSession (its own queue)
+
+    private func line(_ t: URLSessionTask) -> Line? { lines.first { $0.task === t } }
 
     func urlSession(_ s: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
@@ -109,45 +150,46 @@ final class HttpSource: NSObject, URLSessionDataDelegate {
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         cond.lock(); defer { cond.unlock() }
-        guard dataTask === task, let http = response as? HTTPURLResponse else { completionHandler(.cancel); return }
+        guard let line = line(dataTask), let http = response as? HTTPURLResponse else { completionHandler(.cancel); return }
+        if http.statusCode == 206 || http.statusCode == 200, !line.direct, let to = http.url, to != url { direct = to }
         if http.statusCode == 206 {
             if let r = http.value(forHTTPHeaderField: "Content-Range"), let t = r.split(separator: "/").last, let n = Int64(t) { total = n }
         } else if http.statusCode == 200 {
             // The whole film from the start: usable when the wanted place is near the start.
-            if bufferAt > 4 * 1024 * 1024 {
-                failure = Self.noJumps; cond.broadcast(); completionHandler(.cancel); return
+            if line.bufferAt > 4 * 1024 * 1024 {
+                line.failure = Self.noJumps; cond.broadcast(); completionHandler(.cancel); return
             }
-            skip = bufferAt
+            line.skip = line.bufferAt
             if http.expectedContentLength > 0 { total = http.expectedContentLength }
         } else {
-            failure = "HTTP \(http.statusCode)"; cond.broadcast(); completionHandler(.cancel); return
+            line.failure = "HTTP \(http.statusCode)"; cond.broadcast(); completionHandler(.cancel); return
         }
         completionHandler(.allow)
     }
 
     func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         cond.lock(); defer { cond.unlock() }
-        guard dataTask === task else { return }
+        guard let line = line(dataTask) else { return }
         var d = data
-        if skip > 0 {
-            let n = min(Int64(d.count), skip)
-            skip -= n
+        if line.skip > 0 {
+            let n = min(Int64(d.count), line.skip)
+            line.skip -= n
             d = d.subdata(in: (d.startIndex + Int(n))..<d.endIndex)
         }
-        buffer.append(d)
-        if bufferAt + Int64(buffer.count) - usedTo > Self.high, !paused { paused = true; dataTask.suspend() }
+        line.buffer.append(d)
+        if line.end - line.usedTo > Self.high, !line.paused { line.paused = true; dataTask.suspend() }
         cond.broadcast()
     }
 
     func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError error: Error?) {
         cond.lock(); defer { cond.unlock() }
-        guard t === task else { return }
+        guard let line = line(t) else { return }
         if let e = error as NSError? {
-            if failure == nil { failure = "\(e.domain == NSURLErrorDomain ? "network" : e.domain) \(e.code)" }
-        } else if total >= 0, bufferAt + Int64(buffer.count) < total {
-            failure = "connection closed early"
+            if line.failure == nil { line.failure = "\(e.domain == NSURLErrorDomain ? "network" : e.domain) \(e.code)" }
+        } else if total >= 0, line.end < total {
+            line.failure = "connection closed early"
         } else {
-            ended = true
+            line.ended = true
         }
         cond.broadcast()
     }
@@ -168,11 +210,16 @@ final class MkvStream {
     private let lock = NSLock()
     private var building = -1
     private var closed = false
+    /// Where the player should begin (seconds): it then asks for the piece there at once, not for the first ones.
+    private var startAt = 0.0
 
     init(url: URL) { source = HttpSource(url: url) }
 
     /// base: the phone's Wi-Fi address when a TV has to fetch the film from it; nil = only this phone.
-    func playlistUrl(base: String?) -> URL { URL(string: "\(base ?? "http://127.0.0.1:\(LocalServer.port)")/hls/\(id)/index.m3u8")! }
+    func playlistUrl(base: String?, startAt: Double) -> URL {
+        lock.lock(); self.startAt = startAt; lock.unlock()
+        return URL(string: "\(base ?? "http://127.0.0.1:\(LocalServer.port)")/hls/\(id)/index.m3u8")!
+    }
 
     /// Reads the film's track list and index. Calls back on the main queue.
     func open(done: @escaping (Problem?) -> Void) {
@@ -183,6 +230,7 @@ final class MkvStream {
                 guard let ctx = ctx, let buf = buf else { return -1 }
                 return Unmanaged<HttpSource>.fromOpaque(ctx).takeUnretainedValue().read(off, buf, len)
             }, ctx, &err, err.count)
+            self.source.openingDone()
             var problem: Problem?
             if let f = f {
                 self.file = f
@@ -218,7 +266,10 @@ final class MkvStream {
             if name == "index.m3u8" {
                 var p: UnsafeMutablePointer<CChar>?, n = 0
                 guard mkv_playlist(f, &p, &n) == 0, let q = p else { done(gone); return }
-                done(HttpResponse(status: 200, contentType: "application/vnd.apple.mpegurl", body: Data(bytes: q, count: n)))
+                var text = String(decoding: Data(bytes: q, count: n), as: UTF8.self)
+                self.lock.lock(); let at = self.startAt; self.lock.unlock()
+                if at > 1 { text = text.replacingOccurrences(of: "#EXT-X-MEDIA-SEQUENCE", with: String(format: "#EXT-X-START:TIME-OFFSET=%.2f,PRECISE=YES\n#EXT-X-MEDIA-SEQUENCE", at)) }
+                done(HttpResponse(status: 200, contentType: "application/vnd.apple.mpegurl", body: Data(text.utf8)))
                 free(q)
             } else if name == "init.mp4" {
                 var p: UnsafeMutablePointer<UInt8>?, n = 0

@@ -136,6 +136,32 @@ final class PreviewPlayer: NSObject {
     }
 }
 
+/// Finds out where the provider sends a film from, without loading it.
+final class Redirect: NSObject, URLSessionTaskDelegate {
+    private var target: URL?
+
+    static func follow(_ url: URL, done: @escaping (URL?) -> Void) {
+        let me = Redirect()
+        let c = URLSessionConfiguration.ephemeral
+        c.timeoutIntervalForRequest = 15
+        c.httpShouldSetCookies = false
+        let session = URLSession(configuration: c, delegate: me, delegateQueue: nil)
+        var r = URLRequest(url: url)
+        r.setValue("VLC/3.0.20 LibVLC/3.0.20", forHTTPHeaderField: "User-Agent")
+        r.setValue("bytes=0-1", forHTTPHeaderField: "Range")
+        session.dataTask(with: r) { _, _, _ in
+            DispatchQueue.main.async { done(me.target) }
+        }.resume()
+        session.finishTasksAndInvalidate()
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        target = request.url
+        completionHandler(nil)
+    }
+}
+
 /// Full-screen player (Apple's) with the behaviour of the Android built-in player: starts where the page says (resume),
 /// plays the queued next episodes, reports the position to the page when it closes, then tells the page it closed.
 /// While it plays on a TV (AirPlay) it can be closed and goes on there: the app shows a small bar and stays usable.
@@ -205,6 +231,7 @@ final class Player: NSObject {
         c.modalPresentationStyle = .fullScreen
         c.allowsPictureInPicturePlayback = false // not set up yet
         c.onClose = { [weak self] in self?.closed() }
+        c.onLeave = { [weak self] in self?.close() }
         controller = c
         model?.js("window.__tvShell && window.__tvShell.setForeground && window.__tvShell.setForeground(false)")
         UIApplication.shared.isIdleTimerDisabled = true
@@ -258,6 +285,7 @@ final class Player: NSObject {
     }
 
     private func refreshBar() {
+        if player?.timeControlStatus == .playing { controller?.hideLoading() }
         guard inBackground, let p = player else { return }
         let tv = AVAudioSession.sharedInstance().currentRoute.outputs.first { $0.portType == .airPlay }?.portName ?? "TV"
         model?.container?.bar.show(title: title.isEmpty ? "Playing on \(tv)" : title, detail: "Playing on \(tv)", paused: p.timeControlStatus == .paused)
@@ -282,6 +310,7 @@ final class Player: NSObject {
 
     private func open(_ link: String, resume: Double) {
         current = link
+        controller?.showLoading()
         let ending = Streams.ending(link)
         if let old = mkv { MkvHub.shared.remove(old); mkv = nil }
         if ending == "mkv", let url = URL(string: link) {
@@ -302,7 +331,13 @@ final class Player: NSObject {
         }
         guard let url = Streams.playable(link) else { fail("This stream has no valid address."); return }
         player?.allowsExternalPlayback = true
-        start(Streams.item(url), link: link, resume: resume)
+        guard !Streams.isLive(link) else { start(Streams.item(url), link: link, resume: resume); return }
+        // Apple's player asks for a film in many small requests and would take the provider's slow redirect each time
+        // (11 to 26 s to start, measured): follow it once here and give the player the film server's address.
+        Redirect.follow(url) { [weak self] direct in
+            guard let self = self, self.current == link, self.player != nil, self.controller != nil || self.inBackground else { return }
+            self.start(Streams.item(direct ?? url), link: link, resume: resume, fallback: direct == nil ? nil : url)
+        }
     }
 
     /// The pieces of an .mkv come from this phone. A TV has to fetch them over the Wi-Fi, so with AirPlay chosen the film is
@@ -311,7 +346,7 @@ final class Player: NSObject {
         let network = Self.airPlayChosen ? LocalServer.shareFilms() : nil
         mkvOnNetwork = network != nil
         player?.allowsExternalPlayback = network != nil
-        start(AVPlayerItem(url: stream.playlistUrl(base: network)), link: current, resume: resume)
+        start(AVPlayerItem(url: stream.playlistUrl(base: network, startAt: resume)), link: current, resume: resume)
     }
 
     private static var airPlayChosen: Bool { AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .airPlay } }
@@ -323,7 +358,7 @@ final class Player: NSObject {
         startMkv(stream, resume: at.isFinite ? at : 0)
     }
 
-    private func start(_ item: AVPlayerItem, link: String, resume: Double) {
+    private func start(_ item: AVPlayerItem, link: String, resume: Double, fallback: URL? = nil) {
         guard let player = player, current == link else { return }
         var ready = false
         watch = item.observe(\.status) { [weak self] item, _ in
@@ -332,11 +367,18 @@ final class Player: NSObject {
                 if item.status == .failed {
                     let why = Streams.reason(item)
                     NSLog("StreamBrosPlayer: failed %@", why)
+                    if let url = fallback {
+                        // The film server's address may have run out (a long pause): once more through the provider.
+                        let at = ready ? item.currentTime().seconds : resume
+                        self.start(Streams.item(url), link: link, resume: at.isFinite ? at : resume)
+                        return
+                    }
                     self.fail(Streams.isLive(link) ? "This channel would not play. (\(why))" : "This video would not play. (\(why))")
                 } else if item.status == .readyToPlay, !ready {
                     ready = true
                     NSLog("StreamBrosPlayer: ready")
-                    if resume > 1 {
+                    // an .mkv already begins there (the playlist says so)
+                    if resume > 1, abs(item.currentTime().seconds - resume) > 12 {
                         player.seek(to: CMTime(seconds: resume, preferredTimescale: 600)) { _ in player.play() }
                     } else {
                         player.play()
@@ -367,7 +409,9 @@ final class Player: NSObject {
         c?.presentingViewController?.dismiss(animated: true)
     }
 
-    private func fail(_ message: String) {
+    private func fail(_ text: String) {
+        let message = text + "\n\nApp build \(Shell.build)"
+        controller?.hideLoading()
         guard let c = controller else { tearDown(); Toast.alert(message); return }
         let show: () -> Void = { [weak self] in
             let a = UIAlertController(title: "StreamBros", message: message, preferredStyle: .alert)
@@ -389,10 +433,57 @@ final class Player: NSObject {
 
 final class PlayerController: AVPlayerViewController {
     var onClose: (() -> Void)?
+    var onLeave: (() -> Void)?
+    private var loading: UIView?
+    private var timer: Timer?
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if isBeingDismissed || presentingViewController == nil { let f = onClose; onClose = nil; f?() }
+        if isBeingDismissed || presentingViewController == nil { timer?.invalidate(); let f = onClose; onClose = nil; f?() }
     }
+
+    /// Providers take several seconds to start a film: say so instead of a black screen, with a way out.
+    func showLoading() {
+        guard loading == nil else { return }
+        let cover = UIView(frame: view.bounds)
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        cover.backgroundColor = .black
+        let spinner = UIActivityIndicatorView(style: .large)
+        spinner.color = .white
+        spinner.startAnimating()
+        let text = UILabel()
+        text.text = "Loading…"
+        text.textColor = .white
+        text.font = .systemFont(ofSize: 17)
+        text.numberOfLines = 0
+        text.textAlignment = .center
+        let stack = UIStackView(arrangedSubviews: [spinner, text])
+        stack.axis = .vertical
+        stack.spacing = 16
+        let leave = UIButton(type: .system)
+        leave.setImage(UIImage(systemName: "xmark"), for: .normal)
+        leave.tintColor = .white
+        leave.accessibilityLabel = "Close"
+        leave.addTarget(self, action: #selector(left), for: .touchUpInside)
+        for v in [stack, leave] { v.translatesAutoresizingMaskIntoConstraints = false; cover.addSubview(v) }
+        let safe = cover.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            stack.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -48),
+            leave.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
+            leave.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 8),
+            leave.widthAnchor.constraint(equalToConstant: 48),
+            leave.heightAnchor.constraint(equalToConstant: 48),
+        ])
+        view.addSubview(cover)
+        loading = cover
+        timer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { _ in text.text = "Still loading, the server is slow to answer…" }
+    }
+
+    func hideLoading() { timer?.invalidate(); timer = nil; loading?.removeFromSuperview(); loading = nil }
+
+    @objc private func left() { onLeave?() }
 }
 
 /// "Playing on the TV" bar under the page: tap it for the full player, or pause / stop from here.

@@ -72,6 +72,7 @@ final class MediaTests: XCTestCase {
         assertPlays(player, from: resume, file)
         let sound = player.currentItem?.tracks.filter { $0.assetTrack?.mediaType == .audio }.count ?? 0
         print("MEDIATEST \(file): plays, resume \(resume), sound tracks \(sound), length \(player.currentItem?.duration.seconds ?? 0)")
+        if resume > 0 { XCTAssertLessThan(abs(player.currentTime().seconds - resume), 20, "\(file): begins at the resume point") }
         XCTAssertEqual(sound, wantSound ? 1 : 0, "\(file): sound tracks")
         // a jump by the viewer
         var landed = false

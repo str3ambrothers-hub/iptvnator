@@ -48,6 +48,8 @@ export class SettingsAboutSectionComponent {
     /** Set by the iPhone app's start script (tv-shell/ios ContentView.swift). */
     readonly isIphoneApp =
         (globalThis as { __STREAMBROS_IOS?: boolean }).__STREAMBROS_IOS === true;
+    readonly iphoneBuild = (globalThis as { __STREAMBROS_IOS_BUILD?: string })
+        .__STREAMBROS_IOS_BUILD;
     readonly lgplText = signal('');
     readonly isDesktop = input(false);
     readonly version = input<string | undefined>();
