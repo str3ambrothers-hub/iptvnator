@@ -20,6 +20,16 @@ public final class Extras {
         return true;
     }
 
+    /** Whether the app itself can decode this sound (a Media3 mime type). */
+    public static boolean canDecodeSound(String mime) {
+        return false;
+    }
+
+    /** The built-in player's decoders: the phone's own. */
+    public static androidx.media3.exoplayer.DefaultRenderersFactory renderers(Context context, boolean ownSoundFirst) {
+        return new androidx.media3.exoplayer.DefaultRenderersFactory(context);
+    }
+
     /** @return the handler for {@code /api/cast/...}. */
     public static CastHandler castHandler(Context context) {
         return CastService.get(context);

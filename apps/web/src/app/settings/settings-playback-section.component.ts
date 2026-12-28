@@ -93,6 +93,35 @@ export class SettingsPlaybackSectionComponent {
         }
     }
 
+    /** Fire TV app only: who decodes Dolby and DTS sound (kill switch: localStorage['movie-sound-setting']='off'). */
+    readonly showMovieSound = (() => {
+        try {
+            return (
+                document.documentElement.classList.contains('tv-movie-sound') &&
+                localStorage.getItem('movie-sound-setting') !== 'off'
+            );
+        } catch {
+            return false;
+        }
+    })();
+    readonly movieSound = signal<string>(
+        (() => {
+            try {
+                return localStorage.getItem('movie-sound') || 'auto';
+            } catch {
+                return 'auto';
+            }
+        })()
+    );
+    setMovieSound(value: string): void {
+        this.movieSound.set(value);
+        try {
+            localStorage.setItem('movie-sound', value);
+        } catch {
+            /* not saved */
+        }
+    }
+
     /** Windows app only: which player opens streams (kill switch: localStorage['desktop-player-setting']='off'). */
     readonly showDesktopPlayer = (() => {
         try {

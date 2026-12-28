@@ -133,7 +133,7 @@ final class PreviewPlayer {
             .setReadTimeoutMs(20_000)
             .setUserAgent("VLC/3.0.20 LibVLC/3.0.20");
         final ExoPlayer[] thisPlayer = new ExoPlayer[1];
-        player = new ExoPlayer.Builder(context)
+        player = new ExoPlayer.Builder(context, org.tvshell.iptvnator.flavor.Extras.renderers(context, MovieSound.ownFirst()))
             .setMediaSourceFactory(new DefaultMediaSourceFactory(context).setDataSourceFactory(http))
             .build();
         player.addListener(new Player.Listener() {
@@ -165,6 +165,10 @@ final class PreviewPlayer {
             public void onPlayerError(PlaybackException error) {
                 Log.w(ShellApp.TAG, "preview failed: " + error.getErrorCodeName() + " " + streamUrl.replaceAll("//[^/]*/.*", "//…"));
                 if (player != thisPlayer[0]) return;
+                if (streamUrl.equals(url) && MovieSound.takeOver(error)) {
+                    open(streamUrl);
+                    return;
+                }
                 // The provider drops a live connection now and then (or limits connections): a fresh
                 // connection a moment later usually works, so the picture comes back on its own.
                 if (retries < MAX_RETRIES && streamUrl.equals(url)) {

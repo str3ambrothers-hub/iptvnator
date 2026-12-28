@@ -80,6 +80,10 @@
             var level = localStorage.getItem('buffer-setting') === 'off' ? 'normal' : (localStorage.getItem('player-buffer') || 'normal');
             post(JSON.stringify(['setBuffer', level]));
         } catch (e) { /* ignore */ }
+        // Movie sound chosen in Settings (Playback). Kill switch: localStorage['movie-sound-setting'] = 'off'.
+        try {
+            if (isAndroid) post(JSON.stringify(['setMovieSound', localStorage.getItem('movie-sound-setting') === 'off' ? 'auto' : (localStorage.getItem('movie-sound') || 'auto')]));
+        } catch (e) { /* ignore */ }
         try { post(JSON.stringify(['setServers', pair ? pair.active : '', pair ? pair.other : ''])); } catch (e) { /* ignore */ }
     }
     function native(method) {
@@ -2583,6 +2587,8 @@
         if (killSwitchOff('rail-labels')) document.documentElement.classList.add('rail-labels-off');
         if (killSwitchOff('tv-categories-shown')) document.documentElement.classList.add('categories-shown-off');
         if (isAndroid) document.documentElement.classList.add('android-tv-shell');
+        // The app's own sound decoders are in the Fire TV app only (Settings, Playback, Movie sound).
+        if (!desktop && !tvBrowser) document.documentElement.classList.add('tv-movie-sound');
         document.body.classList.add('tv-shell');
         installStyle();
         installNetworkTracking();

@@ -24,6 +24,10 @@ on:
         description: "Also build (and, with create_release, publish) the phone Cast app. Off: only the TV app is built, and the phone link is left alone"
         type: boolean
         default: false
+      test_link:
+        description: "Publish the TV app only on this separate test link (release name, e.g. tv-sound-test). The link and the in-app update of all other clients stay as they are"
+        type: string
+        default: ""
   pull_request:
     paths:
       - "tv-shell/**"
@@ -200,6 +204,28 @@ jobs:
         working-directory: ${{ env.SHELL_DIR }}/android
         run: ./gradlew --no-daemon :backend:check
 
+      # FFmpeg's sound decoders (Dolby, DTS), LGPL build, for films whose sound the Stick cannot play. Built once and
+      # cached; see tv-shell/android/ffmpeg. The NDK also compiles the small JNI glue (ndkVersion in ffmpeg/build.gradle).
+      - name: Cache the FFmpeg sound decoders
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.SHELL_DIR }}/android/ffmpeg/src/main/jni/ffmpeg
+          key: ffmpeg-audio-${{ hashFiles('tv-shell/android/ffmpeg/build-ffmpeg.sh') }}
+
+      - name: Install the Android NDK
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1" > /dev/null
+          test -d "$ANDROID_HOME/ndk/26.1.10909125"
+
+      - name: Build the FFmpeg sound decoders
+        if: ${{ steps.ffmpeg-cache.outputs.cache-hit != 'true' }}
+        shell: bash
+        working-directory: ${{ env.SHELL_DIR }}/android
+        run: ffmpeg/build-ffmpeg.sh "$ANDROID_HOME/ndk/26.1.10909125"
+
       - name: Build the APK
         id: apk
         shell: bash
@@ -226,6 +252,9 @@ jobs:
           ./gradlew --no-daemon :app:assembleTvRelease
           APK=app/build/outputs/apk/tv/release/app-tv-release.apk
           test -f "$APK"
+          for abi in armeabi-v7a arm64-v8a; do
+            unzip -l "$APK" | grep -q "lib/$abi/libffmpegJNI.so" || { echo "::error::sound decoders for $abi are missing in the APK"; exit 1; }
+          done
           VERSION=$(grep -oP "versionName '\K[^']+" app/build.gradle)
           OUT="iptvnator-tv-shell-${VERSION}-${HEAD_SHA::7}.apk"
           mkdir -p ../../dist && cp "$APK" "../../dist/$OUT"
@@ -294,7 +323,30 @@ jobs:
           name: streambros-cast-apk
           path: dist
 
+      - name: Publish on a separate test link
+        if: ${{ inputs.test_link != '' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_NAME: ${{ needs.build.outputs.apk_name }}
+          TAG: ${{ inputs.test_link }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in *-test) ;; *) echo "::error::the test link's name must end in -test"; exit 1 ;; esac
+          cp "dist/${APK_NAME}" dist/streambros-tv-test.apk
+          gh release delete "$TAG" --cleanup-tag --yes 2>/dev/null || true
+          gh release create "$TAG" dist/streambros-tv-test.apk --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Fire TV test build (${TAG}, build ${GITHUB_RUN_NUMBER})" --notes "For testing only."
+          for attempt in 1 2 3 4 5; do
+            if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = "false" ]; then break; fi
+            gh release edit "$TAG" --draft=false --prerelease --latest=false || true
+            sleep 3
+          done
+          echo "Test link: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/streambros-tv-test.apk"
+
       - name: Publish a GitHub release
+        if: ${{ inputs.test_link == '' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -322,6 +374,7 @@ jobs:
       # https://github.com/<owner>/<repo>/releases/download/tv-shell-latest/streambros-tv.apk
       # The old name (iptvnator-tv.apk) is published too, so a short link made before the rename keeps working.
       - name: Refresh the fixed "latest" link
+        if: ${{ inputs.test_link == '' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -354,7 +407,7 @@ jobs:
       # Fixed link for the phone Cast app:
       # https://github.com/<owner>/<repo>/releases/download/phone-cast-latest/streambros-cast.apk
       - name: Refresh the fixed phone Cast link
-        if: ${{ inputs.build_phone }}
+        if: ${{ inputs.build_phone && inputs.test_link == '' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

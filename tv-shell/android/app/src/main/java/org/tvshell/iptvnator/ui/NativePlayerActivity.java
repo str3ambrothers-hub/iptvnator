@@ -393,7 +393,7 @@ public class NativePlayerActivity extends android.app.Activity {
             player.release();
             player = null;
         }
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
+        DefaultRenderersFactory renderers = org.tvshell.iptvnator.flavor.Extras.renderers(this, MovieSound.ownFirst())
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true);
         if (software) renderers.setMediaCodecSelector(softwareFirstSelector());
@@ -434,6 +434,10 @@ public class NativePlayerActivity extends android.app.Activity {
 
             @Override
             public void onPlayerError(PlaybackException error) {
+                if (player != null && MovieSound.takeOver(error)) {
+                    startPlayer(url, softwareDecoders, Math.max(0, player.getCurrentPosition()));
+                    return;
+                }
                 boolean decoderFailure = error.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
                     || error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
                     || error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES;
@@ -546,6 +550,7 @@ public class NativePlayerActivity extends android.app.Activity {
         androidx.media3.common.Format audio = seenAudio != null ? seenAudio : (player == null ? null : player.getAudioFormat());
         if (audio != null) detail.append("\nAudio: ").append(audio.sampleMimeType).append(" ").append(audio.channelCount).append("ch");
         if (softwareDecoders) detail.append("\n(software decoder tried)");
+        if (MovieSound.ownFirst()) detail.append("\n(sound decoded by the app)");
         if (sourceRetries > 0) detail.append("\n(reading the stream was retried ").append(sourceRetries).append(sourceRetries == 1 ? " time)" : " times)");
         if (detail.length() > 900) detail.setLength(900);
         final String url = getIntent().getStringExtra(EXTRA_URL);

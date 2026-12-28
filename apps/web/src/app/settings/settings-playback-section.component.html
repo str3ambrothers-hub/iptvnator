@@ -1116,5 +1116,41 @@
             </div>
         </section>
     }
+    @if (showMovieSound) {
+        <section class="settings-section">
+            <div class="settings-section__header">
+                <h3>Sound</h3>
+            </div>
+            <div class="settings-card">
+                <div class="setting-item" data-setting-id="movie-sound">
+                    <div class="setting-item__meta">
+                        <h4 id="movie-sound-label">Movie sound</h4>
+                        <p>
+                            Choose Stereo if some movies have no sound on your
+                            TV or soundbar. Automatic keeps surround sound where
+                            it works.
+                        </p>
+                    </div>
+                    <div class="setting-item__control">
+                        <mat-form-field
+                            class="settings-select"
+                            appearance="outline"
+                            subscriptSizing="dynamic"
+                        >
+                            <mat-select
+                                [value]="movieSound()"
+                                (selectionChange)="setMovieSound($event.value)"
+                                aria-labelledby="movie-sound-label"
+                                data-test-id="select-movie-sound"
+                            >
+                                <mat-option value="auto">Automatic</mat-option>
+                                <mat-option value="stereo">Stereo</mat-option>
+                            </mat-select>
+                        </mat-form-field>
+                    </div>
+                </div>
+            </div>
+        </section>
+    }
     <app-settings-network-tv-section />
 </section>

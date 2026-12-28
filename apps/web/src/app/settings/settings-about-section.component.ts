@@ -45,6 +45,9 @@ interface SettingsUpdateStatusChip {
 })
 export class SettingsAboutSectionComponent {
     readonly isDesktop = input(false);
+    /** The Fire TV app carries FFmpeg's sound decoders; their licence asks for this notice. */
+    readonly hasSoundDecoders =
+        document.documentElement.classList.contains('tv-movie-sound');
     readonly version = input<string | undefined>();
     readonly buildCommit = input<string | undefined>();
     readonly updateMessage = input<string | undefined>();

@@ -117,7 +117,7 @@ public class DualStreamActivity extends Activity {
 
         void open() {
             release();
-            DefaultRenderersFactory renderers = new DefaultRenderersFactory(DualStreamActivity.this)
+            DefaultRenderersFactory renderers = org.tvshell.iptvnator.flavor.Extras.renderers(DualStreamActivity.this, MovieSound.ownFirst())
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                 .setEnableDecoderFallback(true);
             DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
@@ -149,6 +149,12 @@ public class DualStreamActivity extends Activity {
 
                 @Override public void onPlayerError(PlaybackException error) {
                     if (player != p || isFinishing()) return;
+                    if (MovieSound.takeOver(error)) {
+                        final long at = Math.max(0, p.getCurrentPosition());
+                        open();
+                        if (!live && player != null) player.seekTo(at);
+                        return;
+                    }
                     if (retries < MAX_RETRIES) {
                         retries++;
                         showNote("Reconnecting…");

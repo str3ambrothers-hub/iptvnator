@@ -442,6 +442,20 @@
                 by 4gray, used under the MIT licence. It also uses other open-source
                 software (Angular, Angular Material, NgRx, Media3 and more) under their own licences.
             </p>
+            @if (hasSoundDecoders) {
+                <p data-test-id="ffmpeg-notice">
+                    This app contains FFmpeg audio decoders (release 6.0, built without
+                    GPL or non-free parts), licensed under the
+                    <a
+                        href="https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        >LGPL version 2.1 or later</a
+                    >. The source is at ffmpeg.org; the build script is
+                    tv-shell/android/ffmpeg/build-ffmpeg.sh in
+                    github.com/str3ambrothers-hub/iptvnator.
+                </p>
+            }
             <details>
                 <summary>IPTVnator MIT licence</summary>
                 <p>MIT License</p>

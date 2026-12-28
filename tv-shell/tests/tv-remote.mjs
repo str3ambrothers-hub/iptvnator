@@ -1925,6 +1925,24 @@ console.log('16. Settings: buffer size choice');
     await bufPage.evaluate(() => { localStorage.removeItem('buffer-setting'); localStorage.removeItem('player-buffer'); });
     await bufPage.close();
 }
+console.log('17. Settings: movie sound choice');
+{
+    const page = await context.newPage();
+    await page.goto(URL_ + '/workspace/settings/playback', { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => window.__tvShell);
+    await page.waitForTimeout(600);
+    const select = page.locator('[data-test-id="select-movie-sound"]');
+    check((await select.count()) === 1, 'the Movie sound choice is on the Playback settings page');
+    if ((await select.count()) === 1) {
+        await select.click();
+        await page.getByRole('option', { name: 'Stereo', exact: true }).click();
+        await page.waitForTimeout(300);
+        const saved = await page.evaluate(() => localStorage.getItem('movie-sound'));
+        check(saved === 'stereo', 'choosing Stereo is saved: ' + saved);
+    }
+    await page.evaluate(() => localStorage.removeItem('movie-sound'));
+    await page.close();
+}
 console.log('13. TV sign-in: only a username and a password, on the built-in servers');
 {
     // A fresh browser profile: no playlists yet, so the sources page offers the "Add" cards.

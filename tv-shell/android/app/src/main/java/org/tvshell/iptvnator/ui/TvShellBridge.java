@@ -60,6 +60,9 @@ final class TvShellBridge {
             case "setBuffer":
                 PlayerBuffer.set(stringAt(args, 1));
                 break;
+            case "setMovieSound":
+                MovieSound.set(stringAt(args, 1));
+                break;
             case "previewStop":
                 activity.previewStop();
                 break;
