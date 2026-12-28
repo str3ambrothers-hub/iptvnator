@@ -1,0 +1,3 @@
+ninja: Entering directory `/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64'
+[1/2] Building CXX object CMakeFiles/ffmpegJNI.dir/ffmpeg_jni.cc.o
+[2/2] Linking CXX shared library /home/claude/tvfix/tv-shell/android/ffmpeg/build/intermediates/cxx/RelWithDebInfo/1i261685/obj/x86_64/libffmpegJNI.so

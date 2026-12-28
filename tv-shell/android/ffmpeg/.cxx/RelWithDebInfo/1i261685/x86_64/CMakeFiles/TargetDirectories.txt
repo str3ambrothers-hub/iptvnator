@@ -1,0 +1,3 @@
+/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64/CMakeFiles/ffmpegJNI.dir
+/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64/CMakeFiles/edit_cache.dir
+/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64/CMakeFiles/rebuild_cache.dir

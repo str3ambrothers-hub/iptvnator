@@ -1,0 +1,4 @@
+/opt/asdk/cmake/3.22.1/bin/ninja \
+  -C \
+  /home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64 \
+  ffmpegJNI

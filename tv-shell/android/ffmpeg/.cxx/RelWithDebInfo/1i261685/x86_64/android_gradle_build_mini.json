@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "/home/claude/tvfix/tv-shell/android/ffmpeg/src/main/jni/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/opt/asdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/opt/asdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/claude/tvfix/tv-shell/android/ffmpeg/.cxx/RelWithDebInfo/1i261685/x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "ffmpegJNI::@6890427a1f51a3e7e1df": {
+      "artifactName": "ffmpegJNI",
+      "abi": "x86_64",
+      "output": "/home/claude/tvfix/tv-shell/android/ffmpeg/build/intermediates/cxx/RelWithDebInfo/1i261685/obj/x86_64/libffmpegJNI.so",
+      "runtimeFiles": []
+    }
+  }
+}
