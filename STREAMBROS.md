@@ -365,3 +365,9 @@ Owner's decision: a separate **Android-phone-only APK** (no iPhone) that can cas
 - No more StreamBros builds for iPhone. The branch `ios/first-version` stays as it is and isn't merged. The tester's last build is 0.1.0 (6) on TestFlight, which Apple ends 90 days after upload.
 - Windows, Fire Stick and the Android phone app go on as before.
 - Apple's email ITMS-90725 (2026-12-23, build 6): from April 2027 iPhone uploads need the iOS 27 SDK (Xcode 27). Nothing to do here unless the iPhone app is started again; then change the Mac runner to `xcode-27` first.
+
+## Fire TV: some films without sound for one client (2026-12-28, open)
+- Client (Fire Stick with a soundbar): about half the films fail, two named ones work, two don't. Checked with the test account (branch `probe/film-sound`, workflow `film-sound-probe.yml`): the ones that work have AAC stereo, every copy of the ones that fail from the right years has Dolby sound (AC3 or E-AC3, 5.1). All files decode without errors on a computer, so the files are fine.
+- How common Dolby is as first sound: 30 of the newest 40 films, 20 of 60 films picked at random, 17 of 34 episodes. DTS: 2 of the 60.
+- The TV app has no sound decoder of its own; it relies on the Stick's decoder or on the TV/soundbar taking Dolby. Not proven on the client's Stick: exact error text and model still missing. First try: Fire TV sound setting to PCM.
+- Possible fix, not started, waits for the owner: the phone app's LGPL FFmpeg sound decoder (`:ffmpeg`, has ac3/eac3/dca) in the TV app too, used when the Stick can't decode.
