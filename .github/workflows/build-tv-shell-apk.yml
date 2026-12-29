@@ -24,6 +24,10 @@ on:
         description: "Also build (and, with create_release, publish) the phone Cast app. Off: only the TV app is built, and the phone link is left alone"
         type: boolean
         default: false
+      use_debug_key:
+        description: "Sign with the committed debug key, as every installed Fire TV app so far (they update without a reinstall). Off: the private key from the secrets"
+        type: boolean
+        default: true
       test_link:
         description: "Publish the TV app only on this separate test link (release name, e.g. tv-sound-test). The link and the in-app update of all other clients stay as they are"
         type: string
@@ -231,7 +235,7 @@ jobs:
         shell: bash
         working-directory: ${{ env.SHELL_DIR }}/android
         env:
-          TVSHELL_KEYSTORE_B64: ${{ secrets.TVSHELL_KEYSTORE_B64 }}
+          TVSHELL_KEYSTORE_B64: ${{ !inputs.use_debug_key && secrets.TVSHELL_KEYSTORE_B64 || '' }}
           TVSHELL_KEYSTORE_PASSWORD: ${{ secrets.TVSHELL_KEYSTORE_PASSWORD }}
           TVSHELL_KEY_ALIAS: ${{ secrets.TVSHELL_KEY_ALIAS }}
           TVSHELL_KEY_PASSWORD: ${{ secrets.TVSHELL_KEY_PASSWORD }}
@@ -249,7 +253,12 @@ jobs:
           fi
           # Always a release (non-debuggable) build; without the secrets it is
           # signed with the versioned debug key (see app/build.gradle).
-          ./gradlew --no-daemon :app:assembleTvRelease
+          # Maven Central sometimes answers "429 Too Many Requests" to the runners: try again a few times.
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon :app:assembleTvRelease; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep $((attempt * 45))
+          done
           APK=app/build/outputs/apk/tv/release/app-tv-release.apk
           test -f "$APK"
           for abi in armeabi-v7a arm64-v8a; do
@@ -271,7 +280,7 @@ jobs:
         shell: bash
         working-directory: ${{ env.SHELL_DIR }}/android
         env:
-          TVSHELL_KEYSTORE_B64: ${{ secrets.TVSHELL_KEYSTORE_B64 }}
+          TVSHELL_KEYSTORE_B64: ${{ !inputs.use_debug_key && secrets.TVSHELL_KEYSTORE_B64 || '' }}
           TVSHELL_KEYSTORE_PASSWORD: ${{ secrets.TVSHELL_KEYSTORE_PASSWORD }}
           TVSHELL_KEY_ALIAS: ${{ secrets.TVSHELL_KEY_ALIAS }}
           TVSHELL_KEY_PASSWORD: ${{ secrets.TVSHELL_KEY_PASSWORD }}
