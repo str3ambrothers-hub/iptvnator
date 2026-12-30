@@ -203,22 +203,18 @@ def speed(url, off, secs=9):
     e = time.time() - t0; late = (got - half[1]) * 8e-6 / max(.1, e - half[0]) if half else -1
     c.close(); return where, f"{name} {got * 8e-6 / e:.0f} (later {late:.0f}) in {t:.1f}s"
 
-every = [f for f in films if (f.get("container_extension") or "") in ("mkv", "mp4")]
-def once(where, off, n=200000):
+
+def filled(l, k): return sum(1 for x in l if str(x.get(k) or "").strip() not in ("", "0", "None", "[]"))
+t = time.time(); shows = api(base, action="get_series"); took = time.time() - t
+print(f"film list has the fields: {sorted(films[0].keys())}")
+print(f"film filled in: {[(k, filled(films, k)) for k in sorted(films[0]) if k in ('cast', 'actors', 'director', 'plot', 'genre', 'tmdb', 'tmdb_id', 'year', 'rating')]} of {len(films)}; list {len(json.dumps(films)) >> 20} MB")
+print(f"film shows: {len(shows)} in {took:.0f} s, {len(json.dumps(shows)) >> 20} MB, fields {sorted(shows[0].keys())}")
+print(f"film shows filled in: {[(k, filled(shows, k)) for k in ('cast', 'director', 'plot', 'genre', 'tmdb', 'tmdb_id')]}; names per show {sum(len(str(x.get('cast') or '').split(',')) for x in shows if x.get('cast')) / max(1, filled(shows, 'cast')):.1f}; cast text altogether {sum(len(str(x.get('cast') or '')) for x in shows) >> 10} KB")
+have = 0; tm = 0; ts = []; keys = set(); n = 0
+for f in random.sample(films, 30):
     try:
-        t = time.time(); c, r, _, _, _ = reach2(where, off); b = len(r.read(n)) if r.status in (200, 206) else 0; c.close(); return f"{r.status}" + ("" if b == n or r.status not in (200, 206) else f" only {b >> 10} KB") + f" {time.time() - t:.1f}s"
-    except Exception as x: return clean(x)
-done = 0
-for k in range(12):
-    if done == 4: break
-    f = random.choice(every); e = f["container_extension"]; u = link("movie", f["stream_id"], e)
-    try:
-        c, r, w, n, t = reach2(u, 0); size = int((re.search(r"/(\d+)$", r.getheader("Content-Range") or "") or [0, 0])[1]); r.read(1000); c.close()
-        if r.status != 206 or size < 200 << 20: print("film", k + 1, "status", r.status); continue
-        done += 1; out = []
-        for j in range(6): out.append(once(w, size // 9 * (j + 1)))
-        print(f"film {k + 1} .{e} {n} lifetime words in the address: {len(re.findall('expires|token|ttl|sign', w))} | six times at once after another: {out}", flush=True)
-        c, r, _, _, _ = reach2(w, size // 2); a = r.status; r.read(100000); b = once(w, size // 3); more = len(r.read(3000000)); c.close(); print(f"   while one is open ({a}): {b}; the open one goes on: {more >> 10} KB", flush=True)
-        for wait in (20, 40, 90): time.sleep(wait); print(f"   {wait} s later: {once(w, size // 5)}", flush=True)
-        c, r, w2, _, _ = reach2(u, 0); r.read(1000); print(f"   a new address was given ({'the same' if w2 == w else 'another'}), the old one while the new is open: {once(w, size // 4)}", end=""); c.close(); time.sleep(1); print(f", after it: {once(w, size // 4)}, the new one again: {once(w2, size // 4)}", flush=True)
-    except Exception as x: print("film", k + 1, clean(x))
+        t = time.time(); x = (api(base, action="get_vod_info", vod_id=f["stream_id"]) or {}).get("info") or {}; ts.append(time.time() - t); n += 1
+        if isinstance(x, dict): keys |= set(x); have += bool(str(x.get("cast") or x.get("actors") or "").strip()); tm += bool(str(x.get("tmdb_id") or "").strip())
+    except Exception as e: print("film info", clean(e))
+    time.sleep(.3)
+print(f"film asked one by one: {n}, with actors {have}, with a TMDB number {tm}, {sum(ts) / max(1, len(ts)):.2f} s each; fields {sorted(keys)}")
