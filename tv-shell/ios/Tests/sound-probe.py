@@ -179,8 +179,38 @@ films = [f for f in api(base, action="get_vod_streams") if f.get("stream_id")]
 c = collections.Counter((f.get("container_extension") or "mp4") for f in films); print(len(films), "films", c.most_common(5))
 random.seed(11)
 new = sorted(films, key=lambda f: int(f.get("added") or 0), reverse=True)[:600]
-pick = lambda e, l, n: random.sample([f for f in l if (f.get("container_extension") or "mp4") == e] or l, n)
-for k, (e, l) in enumerate([("mkv", new), ("mkv", films), ("mp4", new), ("mkv", new), ("mp4", films), ("mkv", films)]):
-    f = pick(e, l, 1)[0]
-    try: watch(f"film {k + 1} .{e}", link("movie", f["stream_id"], e), 200)
+
+import hashlib, threading
+SALT = os.urandom(8) # so that the short names below say nothing about the servers
+def reach2(url, off):
+    """As reach, but says where the film came from: a made-up letter for the server, and its address for using it again."""
+    where = url; t = time.time()
+    for _ in range(6):
+        u = urllib.parse.urlsplit(where); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=30)
+        c.request("GET", u.path + ("?" + u.query if u.query else ""), headers={"User-Agent": UA, "Range": f"bytes={off}-", "Accept": "*/*", "Accept-Encoding": "identity"})
+        r = c.getresponse()
+        if r.status in (301, 302, 303, 307, 308): where = urllib.parse.urljoin(where, r.getheader("Location") or ""); c.close(); continue
+        return c, r, where, hashlib.sha256(SALT + u.netloc.encode()).hexdigest()[:3], time.time() - t
+def speed(url, off, secs=9):
+    c, r, where, name, t = reach2(url, off)
+    if r.status not in (200, 206): c.close(); return where, f"{name} HTTP {r.status}"
+    t0 = time.time(); got = 0; half = None
+    while time.time() - t0 < secs and got < 150 << 20:
+        d = r.read(1 << 17)
+        if not d: break
+        got += len(d)
+        if half is None and time.time() - t0 > secs / 2: half = (time.time() - t0, got)
+    e = time.time() - t0; late = (got - half[1]) * 8e-6 / max(.1, e - half[0]) if half else -1
+    c.close(); return where, f"{name} {got * 8e-6 / e:.0f} (later {late:.0f}) in {t:.1f}s"
+every = [f for f in films if (f.get("container_extension") or "") in ("mkv", "mp4")]
+for k in range(9):
+    f = random.choice(new if k % 2 else every); e = f["container_extension"]; u = link("movie", f["stream_id"], e)
+    try:
+        c, r, w, n, t = reach2(u, 0); size = int((re.search(r"/(\d+)$", r.getheader("Content-Range") or "") or [0, 0])[1]); c.close()
+        if r.status != 206 or size < 200 << 20: print("film", k + 1, "status", r.status, size >> 20, "MB"); continue
+        out = []; first = None
+        for j in range(5):
+            time.sleep(1.5); w, x = speed(u, size // 7 * (j + 1)); out.append(x); first = first or w
+        time.sleep(1.5); same = [speed(first, size // 9 * (j + 1))[1] for j in range(2)]
+        print(f"film {k + 1} .{e} {size >> 20} MB, Mbit/s each time through the redirect: {' | '.join(out)} || same address again: {' | '.join(same)}", flush=True)
     except Exception as x: print("film", k + 1, clean(x))
