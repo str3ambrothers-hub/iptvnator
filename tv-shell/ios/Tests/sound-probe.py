@@ -114,107 +114,25 @@ for i, b in enumerate(SERVERS):
         print("server", i + 1, "said no")
     except Exception as e: print("server", i + 1, clean(e))
 if not base: sys.exit("no server")
-
-def info(url):
-    r = subprocess.run(["ffprobe", "-v", "error", "-user_agent", UA, "-rw_timeout", "25000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width", "-of", "json", url], capture_output=True, text=True, timeout=120)
-    try: j = json.loads(r.stdout); return float(j["format"]["duration"]), " ".join(str(x.get("codec_name")) + (str(x.get("width")) if x.get("width") else "") for x in j["streams"] if x.get("codec_type") in ("video", "audio"))[:80]
-    except Exception: return 0, "?"
-def reach(url, off):
-    """Opens at off; the time until the first byte."""
-    t = time.time(); c, r, ch = connect(url, off); b = r.read(1); return c, r, ">".join(ch), time.time() - t, len(b)
-def watch(tag, url, secs):
-    """Like the iPhone app: 24 MB ahead, then nothing more is taken until 8 MB are left. When the server ends the connection meanwhile, how long until there is data again?"""
-    dur, what = info(url); time.sleep(2)
-    try: c, r, ch, t, n = reach(url, 0)
-    except Exception as e: print(tag, "no start", clean(e)); return
-    size = int((re.search(r"/(\d+)$", r.getheader("Content-Range") or "") or [0, 0])[1] or r.getheader("Content-Length") or 0)
-    if r.status not in (200, 206) or not size or not dur: print(f"{tag} start {ch}, size {size >> 20} MB, {dur:.0f} s"); c.close(); return
-    need = size / dur
-    print(f"{tag} {what} | {dur / 60:.0f} min, {size >> 20} MB: needs {need * 8 / 1e6:.1f} Mbit/s | begins after {t:.1f} s ({ch})", flush=True)
-    # as fast as it goes for ten seconds, from the middle
-    c.close(); time.sleep(1); at = size // 2
-    try:
-        c, r, ch, t, n = reach(url, at); t0 = time.time(); got = 0; worst = 1e9; mark = (t0, 0)
-        while time.time() - t0 < 12 and got < 400 << 20:
-            d = r.read(1 << 18)
-            if not d: break
-            got += len(d)
-            if time.time() - mark[0] > 2: worst = min(worst, (got - mark[1]) / (time.time() - mark[0])); mark = (time.time(), got)
-        print(f"{tag}   full speed {got * 8 / 1e6 / (time.time() - t0):.0f} Mbit/s, slowest two seconds {worst * 8 / 1e6 if worst < 1e9 else -1:.0f}; a jump takes {t:.1f} s ({ch})", flush=True)
-    except Exception as e: print(tag, "  full speed:", clean(e))
-    # a second connection while the first is open, and right after it was closed
-    try: c2, r2, ch2, t2, n2 = reach(url, at + (50 << 20)); print(f"{tag}   second connection: {ch2} after {t2:.1f} s, {n2} byte"); c2.close()
-    except Exception as e: print(f"{tag}   second connection: {clean(e)}")
-    c.close()
-    try: c, r, ch, t, n = reach(url, at); print(f"{tag}   again right after closing: {ch} after {t:.1f} s, {n} byte", flush=True)
-    except Exception as e: print(f"{tag}   again right after closing: {clean(e)}"); return
-    begun = time.time(); have = 0; used = 0; pauses = []; drops = []; dry = 0.0; paused = False; psince = 0
-    while time.time() - begun < secs:
-        used = need * (time.time() - begun - dry); ahead = have - used
-        if paused:
-            if ahead < 8 << 20: paused = False; pauses.append(time.time() - psince)
-            else: time.sleep(.2); continue
-        elif ahead > 24 << 20: paused = True; psince = time.time(); continue
-        try:
-            d = r.read(1 << 18)
-            if not d: raise OSError("closed")
-            have += len(d)
-        except Exception as e:
-            t1 = time.time(); after = pauses[-1] if pauses else 0; how = clean(e); tries = 0; c.close()
-            while tries < 5:
-                try:
-                    c, r, ch, t, n = reach(url, at + have)
-                    if r.status == 206 and n: have += 1; break
-                    c.close(); how += " " + ch
-                except Exception as x: how += " " + clean(x)
-                tries += 1; time.sleep(tries)
-            gone = time.time() - t1; left = max(0, ahead) / need; drops.append(f"{how}: after a pause of {after:.0f} s, back in {gone:.1f} s, {left:.0f} s were left"); dry += max(0, gone - left)
-            if tries >= 5: break
-    print(f"{tag}   {time.time() - begun:.0f} s watched: {len(pauses)} pauses of {min(pauses or [0]):.0f} to {max(pauses or [0]):.0f} s, {len(drops)} drops, dry for {dry:.0f} s | {drops[:6]}", flush=True)
-    c.close(); time.sleep(3)
-
 a = api(base).get("user_info", {}); print("connections allowed", a.get("max_connections"), "in use", a.get("active_cons"))
-link = lambda kind, i, ext: f"{base}/{kind}/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{i}.{ext}"
 films = [f for f in api(base, action="get_vod_streams") if f.get("stream_id")]
-c = collections.Counter((f.get("container_extension") or "mp4") for f in films); print(len(films), "films", c.most_common(5))
-random.seed(11)
-new = sorted(films, key=lambda f: int(f.get("added") or 0), reverse=True)[:600]
-
-import hashlib, threading
-SALT = os.urandom(8) # so that the short names below say nothing about the servers
-def reach2(url, off):
-    """As reach, but says where the film came from: a made-up letter for the server, and its address for using it again."""
-    where = url; t = time.time()
-    for _ in range(6):
-        u = urllib.parse.urlsplit(where); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=30)
-        c.request("GET", u.path + ("?" + u.query if u.query else ""), headers={"User-Agent": UA, "Range": f"bytes={off}-", "Accept": "*/*", "Accept-Encoding": "identity"})
-        r = c.getresponse()
-        if r.status in (301, 302, 303, 307, 308): where = urllib.parse.urljoin(where, r.getheader("Location") or ""); c.close(); continue
-        return c, r, where, hashlib.sha256(SALT + u.netloc.encode()).hexdigest()[:3], time.time() - t
-def speed(url, off, secs=9):
-    c, r, where, name, t = reach2(url, off)
-    if r.status not in (200, 206): c.close(); return where, f"{name} HTTP {r.status}"
-    t0 = time.time(); got = 0; half = None
-    while time.time() - t0 < secs and got < 150 << 20:
-        d = r.read(1 << 17)
-        if not d: break
-        got += len(d)
-        if half is None and time.time() - t0 > secs / 2: half = (time.time() - t0, got)
-    e = time.time() - t0; late = (got - half[1]) * 8e-6 / max(.1, e - half[0]) if half else -1
-    c.close(); return where, f"{name} {got * 8e-6 / e:.0f} (later {late:.0f}) in {t:.1f}s"
-
-
-def filled(l, k): return sum(1 for x in l if str(x.get(k) or "").strip() not in ("", "0", "None", "[]"))
-t = time.time(); shows = api(base, action="get_series"); took = time.time() - t
-print(f"film list has the fields: {sorted(films[0].keys())}")
-print(f"film filled in: {[(k, filled(films, k)) for k in sorted(films[0]) if k in ('cast', 'actors', 'director', 'plot', 'genre', 'tmdb', 'tmdb_id', 'year', 'rating')]} of {len(films)}; list {len(json.dumps(films)) >> 20} MB")
-print(f"film shows: {len(shows)} in {took:.0f} s, {len(json.dumps(shows)) >> 20} MB, fields {sorted(shows[0].keys())}")
-print(f"film shows filled in: {[(k, filled(shows, k)) for k in ('cast', 'director', 'plot', 'genre', 'tmdb', 'tmdb_id')]}; names per show {sum(len(str(x.get('cast') or '').split(',')) for x in shows if x.get('cast')) / max(1, filled(shows, 'cast')):.1f}; cast text altogether {sum(len(str(x.get('cast') or '')) for x in shows) >> 10} KB")
-have = 0; tm = 0; ts = []; keys = set(); n = 0
-for f in random.sample(films, 30):
-    try:
-        t = time.time(); x = (api(base, action="get_vod_info", vod_id=f["stream_id"]) or {}).get("info") or {}; ts.append(time.time() - t); n += 1
-        if isinstance(x, dict): keys |= set(x); have += bool(str(x.get("cast") or x.get("actors") or "").strip()); tm += bool(str(x.get("tmdb_id") or "").strip())
-    except Exception as e: print("film info", clean(e))
-    time.sleep(.3)
-print(f"film asked one by one: {n}, with actors {have}, with a TMDB number {tm}, {sum(ts) / max(1, len(ts)):.2f} s each; fields {sorted(keys)}")
+shows = api(base, action="get_series"); import glob
+people = {}
+for f in glob.glob("/tmp/people/*.tsv"):
+    for l in open(f, encoding="utf-8"): n, t = l.rstrip("\n").split("\t"); people.setdefault((n, t), set(t.split()))
+known = set().union(*people.values())
+num = lambda x: str(x.get("tmdb") or x.get("tmdb_id") or "").strip()
+fm = {num(f) for f in films} - {"", "0"}; sm = {num(s) for s in shows} - {"", "0"}
+print(f"COVER films {len(films)}, with a number {sum(num(f) not in ('', '0') for f in films)}, findable by an actor {sum('m' + num(f) in known for f in films)}; different numbers {len(fm)}, findable {sum('m' + x in known for x in fm)}")
+own = lambda s: bool(str(s.get("cast") or "").strip())
+print(f"COVER shows {len(shows)}, with a number {sum(num(s) not in ('', '0') for s in shows)}, findable by the list {sum('s' + num(s) in known for s in shows)}, by the source's own names {sum(map(own, shows))}, by either {sum(own(s) or 's' + num(s) in known for s in shows)}")
+by = collections.defaultdict(lambda: [0, 0])
+for f in films:
+    m = re.search(r"\((19|20)\d\d\)", str(f.get("name"))); k = m[0][1:4] + "0s" if m else "no year"
+    if num(f): by[k][0] += 1; by[k][1] += "m" + num(f) in known
+print("COVER by decade", {k: f"{b}/{a}" for k, (a, b) in sorted(by.items())})
+per = collections.Counter(t for s in people.values() for t in s); hit = sorted(per["m" + x] for x in fm if "m" + x in known)
+if hit: print("COVER actors per film: middle", hit[len(hit) // 2], "a quarter has at most", hit[len(hit) // 4], "; people with a title here", sum(any((t[0] == "m" and t[1:] in fm) or (t[0] == "s" and t[1:] in sm) for t in s) for s in people.values()))
+for who in ["Tom Hanks", "Keanu Reeves", "Adam Sandler", "Meryl Streep", "Ryan Reynolds", "Margot Robbie", "Jason Statham", "Pedro Pascal", "Zendaya", "Sydney Sweeney", "Danny McBride", "Dwayne Johnson"]:
+    s = max((s for (n, _), s in people.items() if n == who), key=len, default=set())
+    print("COVER", who, "list", len(s), "; films here", sum("m" + num(f) in s for f in films), "shows here", sum("s" + num(x) in s or who.lower() in str(x.get("cast") or "").lower() for x in shows))

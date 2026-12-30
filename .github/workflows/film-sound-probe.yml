@@ -1,6 +1,6 @@
-name: Sound formats of films (check)
+name: Titles with known actors (check)
 
-# Reads the formats of a few films of the test account. The log is public: no titles, ids, addresses or login.
+# How many titles of the test account an actor can be found by. The log is public: only counts, no titles, ids, addresses or login.
 on:
   push:
     branches: [probe/film-sound]
@@ -11,12 +11,11 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    env:
-      TEST_USER: ${{ secrets.TEST_USER }}
-      TEST_PASS: ${{ secrets.TEST_PASS }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          python3 -u tv-shell/ios/Tests/sound-probe.py 2>&1 | sed -uE "s#https?://[^ '\"]+#<url>#g"
+      - run: python3 -u tv-shell/ios/Tests/people.py /tmp/people
+      - env:
+          TEST_USER: ${{ secrets.TEST_USER }}
+          TEST_PASS: ${{ secrets.TEST_PASS }}
+        run: python3 -u tv-shell/ios/Tests/sound-probe.py 2>&1 | sed -uE "s#https?://[^ '\"]+#<url>#g"
