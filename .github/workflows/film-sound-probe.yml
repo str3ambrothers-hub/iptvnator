@@ -11,11 +11,13 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { mode: [many, long] } }
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - env:
+          MODE: ${{ matrix.mode }}
           TEST_USER: ${{ secrets.TEST_USER }}
           TEST_PASS: ${{ secrets.TEST_PASS }}
         run: python3 -u tv-shell/ios/Tests/sound-probe.py 2>&1 | sed -uE "s#https?://[^ '\"]+#<url>#g"

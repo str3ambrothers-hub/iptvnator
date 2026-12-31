@@ -254,6 +254,7 @@ def sound(b):
         bad = len(re.findall(r"rror|nvalid|orrupt", l))
         return [f"{a.get('codec_name')}/{a.get('profile')}/{a.get('sample_rate')}/{a.get('channels')}" for a in au], [a.get("id") for a in au], [(a.get("tags") or {}).get("language", "-") for a in au], tuple(round(float(q.get("duration") or 0), 1) for q in (au[:1] + [{}])[:1] + [v]), loud, bad, v.get("codec_name")
     finally: os.unlink(f.name)
+MODE = os.environ.get('MODE', 'many')
 random.seed(61); cats = {str(c.get("category_id")): c.get("category_name") or "" for c in api(base, action="get_live_categories")}
 live = [c for c in api(base, action="get_live_streams") if c.get("stream_id")]
 eng = [c for c in live if re.search(r"(?i)\b(US|USA|CA|CAN|CANADA|UK|EN|ENGLISH)\b", cats.get(str(c.get("category_id")), "")) and "#" not in (c.get("name") or "")]
@@ -261,7 +262,7 @@ print("channels", len(live), "English groups", len(eng), flush=True)
 def m3u(c): return f"{base}/live/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{c['stream_id']}.m3u8"
 count = collections.Counter(); good = []; T0 = time.time()
 for c in random.sample(eng, min(110, len(eng))):
-    if time.time() - T0 > 1500: break
+    if time.time() - T0 > 540 or MODE == 'long' and len(good) >= 4: break
     try:
         st, l, at, dur, extra = pieces(m3u(c))
         if not l: count[f"no list, HTTP {st}"] += 1; time.sleep(1.5); continue
@@ -273,9 +274,9 @@ for c in random.sample(eng, min(110, len(eng))):
     time.sleep(1.5)
 print("\nsounds:"); [print("  ", n, k) for k, n in count.most_common()]; sys.stdout.flush()
 # three to five channels for a while: every piece, does the sound change?
-for n, c in enumerate(random.sample(good, min(6, len(good)))):
+for n, c in enumerate(good[:4] if MODE == 'long' else []):
     seen = set(); last = None; t = time.time(); changes = []; cuts = 0; parts = 0; short = 0; holes = 0; top = None; quiet = 0
-    while time.time() - t < 420:
+    while time.time() - t < 270:
         try: st, l, at, dur, extra = pieces(m3u(c))
         except Exception as e: changes.append(clean(e)); time.sleep(4); continue
         for q, u, cut in l:
