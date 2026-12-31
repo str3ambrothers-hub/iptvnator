@@ -254,42 +254,24 @@ def sound(b):
         bad = len(re.findall(r"rror|nvalid|orrupt", l))
         return [f"{a.get('codec_name')}/{a.get('profile')}/{a.get('sample_rate')}/{a.get('channels')}" for a in au], [a.get("id") for a in au], [(a.get("tags") or {}).get("language", "-") for a in au], tuple(round(float(q.get("duration") or 0), 1) for q in (au[:1] + [{}])[:1] + [v]), loud, bad, v.get("codec_name")
     finally: os.unlink(f.name)
-MODE = os.environ.get('MODE', 'many')
-random.seed(61); cats = {str(c.get("category_id")): c.get("category_name") or "" for c in api(base, action="get_live_categories")}
+random.seed(71); cats = {str(c.get("category_id")): c.get("category_name") or "" for c in api(base, action="get_live_categories")}
 live = [c for c in api(base, action="get_live_streams") if c.get("stream_id")]
 eng = [c for c in live if re.search(r"(?i)\b(US|USA|CA|CAN|CANADA|UK|EN|ENGLISH)\b", cats.get(str(c.get("category_id")), "")) and "#" not in (c.get("name") or "")]
-print("channels", len(live), "English groups", len(eng), flush=True)
 def m3u(c): return f"{base}/live/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{c['stream_id']}.m3u8"
-count = collections.Counter(); good = []; T0 = time.time()
-for c in random.sample(eng, min(110, len(eng))):
-    if time.time() - T0 > 540 or MODE == 'long' and len(good) >= 4: break
+def picture(b):
+    f = tempfile.NamedTemporaryFile(suffix=".ts", delete=False); f.write(b); f.close()
     try:
-        st, l, at, dur, extra = pieces(m3u(c))
-        if not l: count[f"no list, HTTP {st}"] += 1; time.sleep(1.5); continue
-        b = b"".join(get(u)[1] for _, u, _ in l[-2:]); a = sound(b)
-        k = " + ".join(a[0]) or "NO SOUND TRACK"; count[k] += 1; quiet = a[4] in ("none", "-inf") or (a[4] != "none" and float(a[4]) < -60)
-        if quiet or len(a[0]) != 1 or not k.startswith("aac"): print("  ", k, "| ids", a[1], a[2], "| sound, picture", a[3], "s | loud", a[4], "| errors", a[5], "|", a[6], "| pieces of", dur, extra, flush=True)
-        if a[0]: good.append(c)
-    except Exception as e: count["ERR " + clean(e)] += 1
-    time.sleep(1.5)
-print("\nsounds:"); [print("  ", n, k) for k, n in count.most_common()]; sys.stdout.flush()
-# three to five channels for a while: every piece, does the sound change?
-for n, c in enumerate(good[:4] if MODE == 'long' else []):
-    seen = set(); last = None; t = time.time(); changes = []; cuts = 0; parts = 0; short = 0; holes = 0; top = None; quiet = 0
-    while time.time() - t < 270:
-        try: st, l, at, dur, extra = pieces(m3u(c))
-        except Exception as e: changes.append(clean(e)); time.sleep(4); continue
-        for q, u, cut in l:
-            if q in seen: continue
-            if top is not None and q > top + 1: holes += 1
-            seen.add(q); top = max(top or q, q); cuts += cut
-            try: st2, b, _ = get(u)
-            except Exception as e: changes.append("piece " + clean(e)); continue
-            if st2 != 200: changes.append(f"piece HTTP {st2}"); continue
-            a = sound(b); parts += 1; now = (tuple(a[0]), tuple(a[1]))
-            if a[3][1] > 1 and a[3][0] < a[3][1] - 1: short += 1
-            quiet += a[4] in ("none", "-inf")
-            if last and now != last: changes.append(f"after {time.time() - t:.0f} s{' at a cut' if cut else ', NO cut marked'}: {last} -> {now}")
-            last = now
-        time.sleep(max(2, dur / 2))
-    print(f"watched {n + 1}: {parts} pieces, {cuts} cuts, {holes} holes, {short} with too little sound, {quiet} silent | {last} | changes {len(changes)}: {changes[:6]}", flush=True)
+        x = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,profile,width,height,pix_fmt,field_order,channels,codec_tag_string", "-of", "json", f.name], capture_output=True, text=True, timeout=60).stdout or "{}").get("streams", [])
+        v = [f"{a.get('codec_name')} {a.get('profile')} {a.get('height')} {a.get('pix_fmt')} {'interlaced' if a.get('field_order') not in ('progressive', 'unknown', None) else ''}".strip() for a in x if a.get("codec_type") == "video"]
+        return " + ".join(v) or "NO PICTURE", " + ".join(f"{a.get('codec_name')}{a.get('channels')}" for a in x if a.get("codec_type") == "audio") or "NO SOUND"
+    finally: os.unlink(f.name)
+both = collections.Counter(); kinds = collections.Counter(); T0 = time.time(); n = 0
+for c in random.sample(eng, min(90, len(eng))):
+    if time.time() - T0 > 420: break
+    try:
+        st, l, at, dur, extra = pieces(m3u(c)); n += 1
+        if not l: both[f"no list, HTTP {st}"] += 1; time.sleep(1); continue
+        ends = sorted({urllib.parse.urlsplit(u).path.rsplit(".", 1)[-1][:5] for _, u, _ in l}); v, a = picture(get(l[-1][1])[1]); both[f"{v} | {a} | {'/'.join(ends)}{extra}"] += 1; kinds[v.split(" ")[0]] += 1
+    except Exception as e: both["ERR " + clean(e)] += 1
+    time.sleep(1)
+print("channels asked", n, dict(kinds)); [print("  ", k, x) for x, k in both.most_common()]
