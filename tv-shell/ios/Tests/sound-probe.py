@@ -222,32 +222,45 @@ def look(g, kind, url, ext):
     except Exception as e: print(f"{g} {kind} {ext} {clean(e)}", flush=True); rows.append((g, kind, ext, "?", "?", None, None, 0))
     time.sleep(2)
 
-random.seed(47); N = {"A": 14, "B": 12, "C": 4}
-films = [f for f in api(base, action="get_vod_streams") if f.get("stream_id")]
-by = collections.defaultdict(list)
-for f in films: by[label(f, "m")].append(f)
-print("films", {k: len(v) for k, v in sorted(by.items())}, {k: collections.Counter(f.get("container_extension") for f in v).most_common(3) for k, v in sorted(by.items())}, flush=True)
-for g in "ABC":
-    l = sorted(by[g], key=lambda f: int(f.get("added") or 0), reverse=True)
-    for f in random.sample(l[:300], min(N[g] // 2, len(l[:300]))) + random.sample(l, min(N[g] - N[g] // 2, len(l))): look(g, "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
-by = collections.defaultdict(list)
-for f in api(base, action="get_series"):
-    if f.get("series_id"): by[label(f, "s")].append(f)
-print("series", {k: len(v) for k, v in sorted(by.items())}, flush=True)
-for g in "ABC":
-    l = sorted(by[g], key=lambda f: int(f.get("last_modified") or 0), reverse=True)
-    for f in random.sample(l[:80], min(N[g] // 2, len(l[:80]))) + random.sample(l, min(N[g] - N[g] // 2, len(l))):
-        try:
-            e = api(base, action="get_series_info", series_id=f["series_id"]).get("episodes") or {}; e = [x for s in (e.values() if isinstance(e, dict) else e) for x in s]
-            if e: x = random.choice(e); look(g, "episode", link("series", x["id"], x.get("container_extension") or "mp4"), x.get("container_extension") or "mp4")
-            else: print(g, "episode: none listed")
-        except Exception as x: print(g, "episode list", clean(x))
-print("\nby group: titles, failed, median need, median gets, under 1.3x, under 2x, median time to first bytes")
-for g in "ABC":
-    for k in ("film", "episode"):
-        r = [x for x in rows if x[0] == g and x[1] == k]; ok = [x for x in r if x[5]]; med = lambda v: sorted(v)[len(v) // 2] if v else 0
-        print(g, k, len(r), len(r) - len(ok), f"{med([x[5] for x in ok]):.1f} {med([x[6] for x in ok]):.0f}", sum(x[6] < 1.3 * x[5] for x in ok), sum(x[6] < 2 * x[5] for x in ok), f"{med([x[7] for x in ok]):.1f}")
-print("by server: titles, median gets, slowest, per group")
-for h in sorted({x[4] for x in rows}):
-    r = [x for x in rows if x[4] == h]; v = sorted(x[6] for x in r if x[6] is not None)
-    print(h, len(r), f"{v[len(v) // 2]:.0f} {v[0]:.0f}" if v else "-", dict(collections.Counter(x[0] for x in r)))
+import gzip
+def ask(action, **q):
+    """One question to the service, as an app asks it: seconds to the first byte, seconds in all, kilobytes sent and unpacked, the answer."""
+    u = urllib.parse.urlsplit(base); t = time.time()
+    c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=90)
+    c.request("GET", "/player_api.php?" + urllib.parse.urlencode({"username": USER, "password": PASS, "action": action, **q}), headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+    r = c.getresponse(); b = r.read(1); t1 = time.time() - t; b += r.read(); t2 = time.time() - t; c.close()
+    raw = gzip.decompress(b) if (r.getheader("Content-Encoding") or "") == "gzip" else b
+    try: j = json.loads(raw)
+    except Exception: j = None
+    return t1, t2, len(b) / 1024, len(raw) / 1024, j
+med = lambda v: sorted(v)[len(v) // 2] if v else 0
+def show(name, l): print(f"{name}: {len(l)} asked | first byte median {med([x[0] for x in l]):.2f} worst {max(x[0] for x in l):.2f} s | in all median {med([x[1] for x in l]):.2f} worst {max(x[1] for x in l):.2f} s, over 3 s: {sum(x[1] > 3 for x in l)} | unpacked median {med([x[3] for x in l]):.0f} largest {max(x[3] for x in l):.0f} kB", flush=True)
+lists = {}
+for a in ("get_live_streams", "get_vod_streams", "get_series_categories", "get_series"):
+    x = ask(a); lists[a] = x[4] or []; print(f"{a}: first byte {x[0]:.1f}, in all {x[1]:.1f} s, {x[2] / 1024:.1f} MB sent, {x[3] / 1024:.1f} MB unpacked, {len(lists[a])} entries", flush=True)
+random.seed(53); series = [f for f in lists["get_series"] if f.get("series_id")]; films = [f for f in lists["get_vod_streams"] if f.get("stream_id")]
+new = sorted(series, key=lambda f: int(f.get("last_modified") or 0), reverse=True)
+def eps(j): e = (j or {}).get("episodes") or {}; return [x for s in (e.values() if isinstance(e, dict) else e) for x in s]
+picked = []; again = []
+for name, l in (("series, any", random.sample(series, 30)), ("series, newest", random.sample(new[:150], 15))):
+    r = []
+    for f in l:
+        x = ask("get_series_info", series_id=f["series_id"]); r.append(x); e = eps(x[4])
+        if e: picked.append((f, e))
+        if len(again) < 12: again.append(ask("get_series_info", series_id=f["series_id"]))
+        time.sleep(.5)
+    show(name, r); print("   episodes: median", med([len(eps(x[4])) for x in r]), "most", max(len(eps(x[4])) for x in r), "none", sum(not eps(x[4]) for x in r), flush=True)
+    slow = sorted(r, key=lambda x: -x[1])[:4]; print("   slowest:", [(round(x[0], 1), round(x[1], 1), round(x[3]), len(eps(x[4]))) for x in slow], flush=True)
+show("the same series again", again)
+show("films", [ask("get_vod_info", vod_id=f["stream_id"]) for f in random.sample(films, 20)])
+# while the big list is on its way, as when an app reads its lists again and somebody opens a series
+with ThreadPoolExecutor(2) as ex:
+    big = ex.submit(ask, "get_series"); r = []
+    for f in random.sample(series, 6): r.append(ask("get_series_info", series_id=f["series_id"]))
+    show("series while the list loads", r); print("   the list then took", round(big.result()[1], 1), flush=True)
+for f in random.sample(films, 8): look("C", "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
+for f, e in random.sample(picked, min(18, len(picked))): x = random.choice(e); look("C", "episode", link("series", x["id"], x.get("container_extension") or "mp4"), x.get("container_extension") or "mp4")
+print("\ntitles, failed, median need, median gets, under 1.3x, under 2x, median time to first bytes, worst")
+for k in ("film", "episode"):
+    r = [x for x in rows if x[1] == k]; ok = [x for x in r if x[5]]
+    print(k, len(r), len(r) - len(ok), f"{med([x[5] for x in ok]):.1f} {med([x[6] for x in ok]):.0f}", sum(x[6] < 1.3 * x[5] for x in ok), sum(x[6] < 2 * x[5] for x in ok), f"{med([x[7] for x in ok]):.1f} {max([x[7] for x in ok] or [0]):.1f}")
