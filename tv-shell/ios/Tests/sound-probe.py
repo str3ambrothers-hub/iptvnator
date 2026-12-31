@@ -222,42 +222,73 @@ def look(g, kind, url, ext):
     except Exception as e: print(f"{g} {kind} {ext} {clean(e)}", flush=True); rows.append((g, kind, ext, "?", "?", None, None, 0))
     time.sleep(2)
 
-import gzip
-def ask(action, **q):
-    """One question to the service, as an app asks it: seconds to the first byte, seconds in all, kilobytes sent and unpacked, the answer."""
-    u = urllib.parse.urlsplit(base); t = time.time()
-    c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=90)
-    c.request("GET", "/player_api.php?" + urllib.parse.urlencode({"username": USER, "password": PASS, "action": action, **q}), headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
-    r = c.getresponse(); b = r.read(1); t1 = time.time() - t; b += r.read(); t2 = time.time() - t; c.close()
-    raw = gzip.decompress(b) if (r.getheader("Content-Encoding") or "") == "gzip" else b
-    try: j = json.loads(raw)
-    except Exception: j = None
-    return t1, t2, len(b) / 1024, len(raw) / 1024, j
-med = lambda v: sorted(v)[len(v) // 2] if v else 0
-def show(name, l): print(f"{name}: {len(l)} asked | first byte median {med([x[0] for x in l]):.2f} worst {max(x[0] for x in l):.2f} s | in all median {med([x[1] for x in l]):.2f} worst {max(x[1] for x in l):.2f} s, over 3 s: {sum(x[1] > 3 for x in l)} | unpacked median {med([x[3] for x in l]):.0f} largest {max(x[3] for x in l):.0f} kB", flush=True)
-lists = {}
-for a in ("get_live_streams", "get_vod_streams", "get_series_categories", "get_series"):
-    x = ask(a); lists[a] = x[4] or []; print(f"{a}: first byte {x[0]:.1f}, in all {x[1]:.1f} s, {x[2] / 1024:.1f} MB sent, {x[3] / 1024:.1f} MB unpacked, {len(lists[a])} entries", flush=True)
-random.seed(59)
-def picture(url):
-    t = time.time()
+
+# Live channels in pieces (HLS), as a phone gets them: which sound they carry, and whether it changes while they run.
+def get(url, limit=40 << 20):
+    for _ in range(6):
+        u = urllib.parse.urlsplit(url); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=20)
+        c.request("GET", u.path + ("?" + u.query if u.query else ""), headers={"User-Agent": UA, "Accept-Encoding": "identity"}); r = c.getresponse()
+        if r.status in (301, 302, 303, 307, 308): url = urllib.parse.urljoin(url, r.getheader("Location") or ""); c.close(); continue
+        b = r.read(limit); c.close(); return r.status, b, url
+    return 0, b"", url
+def pieces(url):
+    st, b, at = get(url)
+    if st != 200: return st, [], at, 0, ""
+    t = b.decode("utf-8", "replace")
+    if "#EXT-X-STREAM-INF" in t:
+        v = [l for l in t.splitlines() if l and l[0] != "#"]; extra = " groups:" + str(len(re.findall(r"TYPE=AUDIO", t))) if "TYPE=AUDIO" in t else ""
+        r = pieces(urllib.parse.urljoin(at, v[0])); return r[0], r[1], r[2], r[3], extra + r[4]
+    seq = int((re.search(r"MEDIA-SEQUENCE:(\d+)", t) or [0, 0])[1]); out = []; cut = False
+    for l in t.splitlines():
+        if l.startswith("#EXT-X-DISCONTINUITY") and "SEQ" not in l: cut = True
+        elif l and l[0] != "#": out.append((seq + len(out), urllib.parse.urljoin(at, l), cut)); cut = False
+    return st, out, at, float((re.search(r"TARGETDURATION:(\d+)", t) or [0, 0])[1]), ""
+def sound(b):
+    """Codec, profile, rate, channels of every sound in a piece, how long sound and picture are, and how loud."""
+    f = tempfile.NamedTemporaryFile(suffix=".ts", delete=False); f.write(b); f.close()
     try:
-        for _ in range(5):
-            u = urllib.parse.urlsplit(url); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=20)
-            c.request("GET", urllib.parse.quote(u.path, safe="/%") + ("?" + u.query if u.query else ""), headers={"User-Agent": UA}); r = c.getresponse()
-            if r.status in (301, 302, 303, 307, 308): url = urllib.parse.urljoin(url, r.getheader("Location") or ""); c.close(); continue
-            b = r.read(); c.close(); return r.status, time.time() - t, len(b) / 1024
-        return "loop", time.time() - t, 0
-    except Exception as e: return clean(e).split()[0], time.time() - t, 0
-def where(url):
-    if not url: return "no picture"
-    h = urllib.parse.urlsplit(url).netloc
-    if "tmdb" in h: m = re.search(r"/t/p/([^/]+)/", url); return "tmdb " + (m[1] if m else "?")
-    return "other " + hashlib.sha256(SALT + h.encode()).hexdigest()[:3]
-for name, l, key in (("series", lists["get_series"], "cover"), ("films", lists["get_vod_streams"], "stream_icon")):
-    kinds = collections.Counter(where(f.get(key)) for f in l); print(name, kinds.most_common(8), flush=True)
-    for k, n in kinds.most_common(4):
-        if k == "no picture" or n < 40: continue
-        have = [f[key] for f in l if where(f.get(key)) == k]
-        with ThreadPoolExecutor(6) as ex: r = list(ex.map(picture, random.sample(have, min(40, len(have)))))
-        ok = [x for x in r if x[0] == 200]; print("  ", k, "| answers", dict(collections.Counter(x[0] for x in r)), f"| time median {med([x[1] for x in r]):.2f} worst {max(x[1] for x in r):.1f} s | size median {med([x[2] for x in ok]):.0f} largest {max([x[2] for x in ok] or [0]):.0f} kB", flush=True)
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name,profile,sample_rate,channels,start_time,duration,id,codec_tag_string:stream_tags=language", "-of", "json", f.name], capture_output=True, text=True, timeout=60)
+        x = json.loads(r.stdout or "{}").get("streams", []); au = [a for a in x if a.get("codec_type") == "audio"]; v = next((a for a in x if a.get("codec_type") == "video"), {})
+        l = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", f.name, "-map", "0:a:0", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True, timeout=60).stderr
+        m = re.search(r"mean_volume: (-?[\d.]+|-inf)", l); loud = m[1] if m else "none"
+        bad = len(re.findall(r"rror|nvalid|orrupt", l))
+        return [f"{a.get('codec_name')}/{a.get('profile')}/{a.get('sample_rate')}/{a.get('channels')}" for a in au], [a.get("id") for a in au], [(a.get("tags") or {}).get("language", "-") for a in au], tuple(round(float(q.get("duration") or 0), 1) for q in (au[:1] + [{}])[:1] + [v]), loud, bad, v.get("codec_name")
+    finally: os.unlink(f.name)
+random.seed(61); cats = {str(c.get("category_id")): c.get("category_name") or "" for c in api(base, action="get_live_categories")}
+live = [c for c in api(base, action="get_live_streams") if c.get("stream_id")]
+eng = [c for c in live if re.search(r"(?i)\b(US|USA|CA|CAN|CANADA|UK|EN|ENGLISH)\b", cats.get(str(c.get("category_id")), "")) and "#" not in (c.get("name") or "")]
+print("channels", len(live), "English groups", len(eng), flush=True)
+def m3u(c): return f"{base}/live/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{c['stream_id']}.m3u8"
+count = collections.Counter(); good = []; T0 = time.time()
+for c in random.sample(eng, min(110, len(eng))):
+    if time.time() - T0 > 1500: break
+    try:
+        st, l, at, dur, extra = pieces(m3u(c))
+        if not l: count[f"no list, HTTP {st}"] += 1; time.sleep(1.5); continue
+        b = b"".join(get(u)[1] for _, u, _ in l[-2:]); a = sound(b)
+        k = " + ".join(a[0]) or "NO SOUND TRACK"; count[k] += 1; quiet = a[4] in ("none", "-inf") or (a[4] != "none" and float(a[4]) < -60)
+        if quiet or len(a[0]) != 1 or not k.startswith("aac"): print("  ", k, "| ids", a[1], a[2], "| sound, picture", a[3], "s | loud", a[4], "| errors", a[5], "|", a[6], "| pieces of", dur, extra, flush=True)
+        if a[0]: good.append(c)
+    except Exception as e: count["ERR " + clean(e)] += 1
+    time.sleep(1.5)
+print("\nsounds:"); [print("  ", n, k) for k, n in count.most_common()]; sys.stdout.flush()
+# three to five channels for a while: every piece, does the sound change?
+for n, c in enumerate(random.sample(good, min(6, len(good)))):
+    seen = set(); last = None; t = time.time(); changes = []; cuts = 0; parts = 0; short = 0; holes = 0; top = None; quiet = 0
+    while time.time() - t < 420:
+        try: st, l, at, dur, extra = pieces(m3u(c))
+        except Exception as e: changes.append(clean(e)); time.sleep(4); continue
+        for q, u, cut in l:
+            if q in seen: continue
+            if top is not None and q > top + 1: holes += 1
+            seen.add(q); top = max(top or q, q); cuts += cut
+            try: st2, b, _ = get(u)
+            except Exception as e: changes.append("piece " + clean(e)); continue
+            if st2 != 200: changes.append(f"piece HTTP {st2}"); continue
+            a = sound(b); parts += 1; now = (tuple(a[0]), tuple(a[1]))
+            if a[3][1] > 1 and a[3][0] < a[3][1] - 1: short += 1
+            quiet += a[4] in ("none", "-inf")
+            if last and now != last: changes.append(f"after {time.time() - t:.0f} s{' at a cut' if cut else ', NO cut marked'}: {last} -> {now}")
+            last = now
+        time.sleep(max(2, dur / 2))
+    print(f"watched {n + 1}: {parts} pieces, {cuts} cuts, {holes} holes, {short} with too little sound, {quiet} silent | {last} | changes {len(changes)}: {changes[:6]}", flush=True)
