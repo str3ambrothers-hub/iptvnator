@@ -1,6 +1,6 @@
-name: How fast titles arrive (check)
+name: Do live channels have a picture (check)
 
-# How fast titles of the test account arrive, by group. The log is public: only speeds and formats, no titles, ids, addresses or login.
+# Plays live channels of the test account with Apple's player. The log is public: only counts, formats and error codes.
 on:
   push:
     branches: [probe/film-sound]
@@ -10,12 +10,13 @@ permissions:
 
 jobs:
   probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [macos-26, macos-15] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - run: swiftc -O tv-shell/ios/Tests/live-picture.swift -o /tmp/look
       - env:
           TEST_USER: ${{ secrets.TEST_USER }}
           TEST_PASS: ${{ secrets.TEST_PASS }}
-        run: python3 -u tv-shell/ios/Tests/sound-probe.py 2>&1 | sed -uE "s#https?://[^ '\"]+#<url>#g"
+        run: /tmp/look 2>&1 | sed -E "s#https?://[^ '\"]+#<url>#g"
