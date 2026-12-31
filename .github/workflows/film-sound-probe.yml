@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   probe:
-    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [macos-26, macos-15] } }
+    strategy: { fail-fast: false, max-parallel: 1, matrix: { os: [macos-15-intel, macos-26-intel] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
