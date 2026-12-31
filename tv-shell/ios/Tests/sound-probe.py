@@ -238,29 +238,26 @@ def show(name, l): print(f"{name}: {len(l)} asked | first byte median {med([x[0]
 lists = {}
 for a in ("get_live_streams", "get_vod_streams", "get_series_categories", "get_series"):
     x = ask(a); lists[a] = x[4] or []; print(f"{a}: first byte {x[0]:.1f}, in all {x[1]:.1f} s, {x[2] / 1024:.1f} MB sent, {x[3] / 1024:.1f} MB unpacked, {len(lists[a])} entries", flush=True)
-random.seed(53); series = [f for f in lists["get_series"] if f.get("series_id")]; films = [f for f in lists["get_vod_streams"] if f.get("stream_id")]
-new = sorted(series, key=lambda f: int(f.get("last_modified") or 0), reverse=True)
-def eps(j): e = (j or {}).get("episodes") or {}; return [x for s in (e.values() if isinstance(e, dict) else e) for x in s]
-picked = []; again = []
-for name, l in (("series, any", random.sample(series, 30)), ("series, newest", random.sample(new[:150], 15))):
-    r = []
-    for f in l:
-        x = ask("get_series_info", series_id=f["series_id"]); r.append(x); e = eps(x[4])
-        if e: picked.append((f, e))
-        if len(again) < 12: again.append(ask("get_series_info", series_id=f["series_id"]))
-        time.sleep(.5)
-    show(name, r); print("   episodes: median", med([len(eps(x[4])) for x in r]), "most", max(len(eps(x[4])) for x in r), "none", sum(not eps(x[4]) for x in r), flush=True)
-    slow = sorted(r, key=lambda x: -x[1])[:4]; print("   slowest:", [(round(x[0], 1), round(x[1], 1), round(x[3]), len(eps(x[4]))) for x in slow], flush=True)
-show("the same series again", again)
-show("films", [ask("get_vod_info", vod_id=f["stream_id"]) for f in random.sample(films, 20)])
-# while the big list is on its way, as when an app reads its lists again and somebody opens a series
-with ThreadPoolExecutor(2) as ex:
-    big = ex.submit(ask, "get_series"); r = []
-    for f in random.sample(series, 6): r.append(ask("get_series_info", series_id=f["series_id"]))
-    show("series while the list loads", r); print("   the list then took", round(big.result()[1], 1), flush=True)
-for f in random.sample(films, 8): look("C", "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
-for f, e in random.sample(picked, min(18, len(picked))): x = random.choice(e); look("C", "episode", link("series", x["id"], x.get("container_extension") or "mp4"), x.get("container_extension") or "mp4")
-print("\ntitles, failed, median need, median gets, under 1.3x, under 2x, median time to first bytes, worst")
-for k in ("film", "episode"):
-    r = [x for x in rows if x[1] == k]; ok = [x for x in r if x[5]]
-    print(k, len(r), len(r) - len(ok), f"{med([x[5] for x in ok]):.1f} {med([x[6] for x in ok]):.0f}", sum(x[6] < 1.3 * x[5] for x in ok), sum(x[6] < 2 * x[5] for x in ok), f"{med([x[7] for x in ok]):.1f} {max([x[7] for x in ok] or [0]):.1f}")
+random.seed(59)
+def picture(url):
+    t = time.time()
+    try:
+        for _ in range(5):
+            u = urllib.parse.urlsplit(url); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=20)
+            c.request("GET", urllib.parse.quote(u.path, safe="/%") + ("?" + u.query if u.query else ""), headers={"User-Agent": UA}); r = c.getresponse()
+            if r.status in (301, 302, 303, 307, 308): url = urllib.parse.urljoin(url, r.getheader("Location") or ""); c.close(); continue
+            b = r.read(); c.close(); return r.status, time.time() - t, len(b) / 1024
+        return "loop", time.time() - t, 0
+    except Exception as e: return clean(e).split()[0], time.time() - t, 0
+def where(url):
+    if not url: return "no picture"
+    h = urllib.parse.urlsplit(url).netloc
+    if "tmdb" in h: m = re.search(r"/t/p/([^/]+)/", url); return "tmdb " + (m[1] if m else "?")
+    return "other " + hashlib.sha256(SALT + h.encode()).hexdigest()[:3]
+for name, l, key in (("series", lists["get_series"], "cover"), ("films", lists["get_vod_streams"], "stream_icon")):
+    kinds = collections.Counter(where(f.get(key)) for f in l); print(name, kinds.most_common(8), flush=True)
+    for k, n in kinds.most_common(4):
+        if k == "no picture" or n < 40: continue
+        have = [f[key] for f in l if where(f.get(key)) == k]
+        with ThreadPoolExecutor(6) as ex: r = list(ex.map(picture, random.sample(have, min(40, len(have)))))
+        ok = [x for x in r if x[0] == 200]; print("  ", k, "| answers", dict(collections.Counter(x[0] for x in r)), f"| time median {med([x[1] for x in r]):.2f} worst {max(x[1] for x in r):.1f} s | size median {med([x[2] for x in ok]):.0f} largest {max([x[2] for x in ok] or [0]):.0f} kB", flush=True)
