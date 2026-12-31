@@ -265,13 +265,31 @@ def picture(b):
         v = [f"{a.get('codec_name')} {a.get('profile')} {a.get('height')} {a.get('pix_fmt')} {'interlaced' if a.get('field_order') not in ('progressive', 'unknown', None) else ''}".strip() for a in x if a.get("codec_type") == "video"]
         return " + ".join(v) or "NO PICTURE", " + ".join(f"{a.get('codec_name')}{a.get('channels')}" for a in x if a.get("codec_type") == "audio") or "NO SOUND"
     finally: os.unlink(f.name)
-both = collections.Counter(); kinds = collections.Counter(); T0 = time.time(); n = 0
-for c in random.sample(eng, min(90, len(eng))):
-    if time.time() - T0 > 420: break
-    try:
-        st, l, at, dur, extra = pieces(m3u(c)); n += 1
-        if not l: both[f"no list, HTTP {st}"] += 1; time.sleep(1); continue
-        ends = sorted({urllib.parse.urlsplit(u).path.rsplit(".", 1)[-1][:5] for _, u, _ in l}); v, a = picture(get(l[-1][1])[1]); both[f"{v} | {a} | {'/'.join(ends)}{extra}"] += 1; kinds[v.split(" ")[0]] += 1
-    except Exception as e: both["ERR " + clean(e)] += 1
-    time.sleep(1)
-print("channels asked", n, dict(kinds)); [print("  ", k, x) for x, k in both.most_common()]
+def first(url, n):
+    """Status, how long until the first byte, and the first n bytes of an endless stream."""
+    t = time.time()
+    for _ in range(6):
+        u = urllib.parse.urlsplit(url); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=20)
+        c.request("GET", u.path + ("?" + u.query if u.query else ""), headers={"User-Agent": UA}); r = c.getresponse()
+        if r.status in (301, 302, 303, 307, 308): url = urllib.parse.urljoin(url, r.getheader("Location") or ""); c.close(); continue
+        b = b""; t1 = 0
+        while r.status == 200 and len(b) < n and time.time() - t < 25:
+            d = r.read1(65536)
+            if not d: break
+            t1 = t1 or time.time() - t; b += d
+        c.close(); return r.status, t1, b
+    return 0, 0, b""
+time.sleep(20); tab = collections.Counter(); T0 = time.time(); n = 0; bad = []
+for c in random.sample(eng, 70):
+    if time.time() - T0 > 700: break
+    n += 1
+    def hls():
+        try: st, l, at, dur, extra = pieces(m3u(c)); return "ok" if l else str(st)
+        except Exception as e: return clean(e)
+    a = hls(); time.sleep(3)
+    if a != "ok": a += " then " + hls(); time.sleep(3)
+    try: st, t1, b = first(m3u(c)[:-5] + ".ts", 3 << 20); v = picture(b) if len(b) > 200000 else ("-", "-"); k = f"stream {st}, {v[0].split(' ')[0]}"
+    except Exception as e: k = "stream " + clean(e)
+    tab[f"pieces {a} | {k}"] += 1; time.sleep(4)
+print("asked", n); [print("  ", x, k) for k, x in tab.most_common()]
+# the same with an app's own name
