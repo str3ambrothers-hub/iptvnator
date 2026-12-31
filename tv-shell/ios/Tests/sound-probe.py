@@ -114,25 +114,142 @@ for i, b in enumerate(SERVERS):
         print("server", i + 1, "said no")
     except Exception as e: print("server", i + 1, clean(e))
 if not base: sys.exit("no server")
-a = api(base).get("user_info", {}); print("connections allowed", a.get("max_connections"), "in use", a.get("active_cons"))
+
+def info(url):
+    r = subprocess.run(["ffprobe", "-v", "error", "-user_agent", UA, "-rw_timeout", "25000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width", "-of", "json", url], capture_output=True, text=True, timeout=120)
+    try: j = json.loads(r.stdout); return float(j["format"]["duration"]), " ".join(str(x.get("codec_name")) + (str(x.get("width")) if x.get("width") else "") for x in j["streams"] if x.get("codec_type") in ("video", "audio"))[:80]
+    except Exception: return 0, "?"
+def reach(url, off):
+    """Opens at off; the time until the first byte."""
+    t = time.time(); c, r, ch = connect(url, off); b = r.read(1); return c, r, ">".join(ch), time.time() - t, len(b)
+def watch(tag, url, secs):
+    """Like the iPhone app: 24 MB ahead, then nothing more is taken until 8 MB are left. When the server ends the connection meanwhile, how long until there is data again?"""
+    dur, what = info(url); time.sleep(2)
+    try: c, r, ch, t, n = reach(url, 0)
+    except Exception as e: print(tag, "no start", clean(e)); return
+    size = int((re.search(r"/(\d+)$", r.getheader("Content-Range") or "") or [0, 0])[1] or r.getheader("Content-Length") or 0)
+    if r.status not in (200, 206) or not size or not dur: print(f"{tag} start {ch}, size {size >> 20} MB, {dur:.0f} s"); c.close(); return
+    need = size / dur
+    print(f"{tag} {what} | {dur / 60:.0f} min, {size >> 20} MB: needs {need * 8 / 1e6:.1f} Mbit/s | begins after {t:.1f} s ({ch})", flush=True)
+    # as fast as it goes for ten seconds, from the middle
+    c.close(); time.sleep(1); at = size // 2
+    try:
+        c, r, ch, t, n = reach(url, at); t0 = time.time(); got = 0; worst = 1e9; mark = (t0, 0)
+        while time.time() - t0 < 12 and got < 400 << 20:
+            d = r.read(1 << 18)
+            if not d: break
+            got += len(d)
+            if time.time() - mark[0] > 2: worst = min(worst, (got - mark[1]) / (time.time() - mark[0])); mark = (time.time(), got)
+        print(f"{tag}   full speed {got * 8 / 1e6 / (time.time() - t0):.0f} Mbit/s, slowest two seconds {worst * 8 / 1e6 if worst < 1e9 else -1:.0f}; a jump takes {t:.1f} s ({ch})", flush=True)
+    except Exception as e: print(tag, "  full speed:", clean(e))
+    # a second connection while the first is open, and right after it was closed
+    try: c2, r2, ch2, t2, n2 = reach(url, at + (50 << 20)); print(f"{tag}   second connection: {ch2} after {t2:.1f} s, {n2} byte"); c2.close()
+    except Exception as e: print(f"{tag}   second connection: {clean(e)}")
+    c.close()
+    try: c, r, ch, t, n = reach(url, at); print(f"{tag}   again right after closing: {ch} after {t:.1f} s, {n} byte", flush=True)
+    except Exception as e: print(f"{tag}   again right after closing: {clean(e)}"); return
+    begun = time.time(); have = 0; used = 0; pauses = []; drops = []; dry = 0.0; paused = False; psince = 0
+    while time.time() - begun < secs:
+        used = need * (time.time() - begun - dry); ahead = have - used
+        if paused:
+            if ahead < 8 << 20: paused = False; pauses.append(time.time() - psince)
+            else: time.sleep(.2); continue
+        elif ahead > 24 << 20: paused = True; psince = time.time(); continue
+        try:
+            d = r.read(1 << 18)
+            if not d: raise OSError("closed")
+            have += len(d)
+        except Exception as e:
+            t1 = time.time(); after = pauses[-1] if pauses else 0; how = clean(e); tries = 0; c.close()
+            while tries < 5:
+                try:
+                    c, r, ch, t, n = reach(url, at + have)
+                    if r.status == 206 and n: have += 1; break
+                    c.close(); how += " " + ch
+                except Exception as x: how += " " + clean(x)
+                tries += 1; time.sleep(tries)
+            gone = time.time() - t1; left = max(0, ahead) / need; drops.append(f"{how}: after a pause of {after:.0f} s, back in {gone:.1f} s, {left:.0f} s were left"); dry += max(0, gone - left)
+            if tries >= 5: break
+    print(f"{tag}   {time.time() - begun:.0f} s watched: {len(pauses)} pauses of {min(pauses or [0]):.0f} to {max(pauses or [0]):.0f} s, {len(drops)} drops, dry for {dry:.0f} s | {drops[:6]}", flush=True)
+    c.close(); time.sleep(3)
+
+
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+SALT = os.urandom(8) # so that the short names below say nothing about the servers
+a = api(base).get("user_info", {}); print("connections allowed", a.get("max_connections"), "in use", a.get("active_cons"), flush=True)
+def link(kind, i, ext): return f"{base}/{kind}/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{i}.{ext}"
+# The log says A, B and C (the rest) for the groups of titles.
+GROUPS = (("A", re.compile(r"netflix|\bnf(lx)?\b", re.I)), ("B", re.compile(r"apple", re.I)))
+def label(n): return next((k for k, r in GROUPS if r.search(n or "")), "C")
+
+def reach2(url, off):
+    """Opens at off, following redirects. Where it came from is a made-up name."""
+    where = url; t = time.time()
+    for _ in range(6):
+        u = urllib.parse.urlsplit(where); c = (http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection)(u.netloc, timeout=30)
+        c.request("GET", u.path + ("?" + u.query if u.query else ""), headers={"User-Agent": UA, "Range": f"bytes={off}-", "Accept": "*/*", "Accept-Encoding": "identity"})
+        r = c.getresponse()
+        if r.status in (301, 302, 303, 307, 308): where = urllib.parse.urljoin(where, r.getheader("Location") or ""); c.close(); continue
+        b = r.read(1) if r.status in (200, 206) else b""
+        return c, r, hashlib.sha256(SALT + u.netloc.encode()).hexdigest()[:3], time.time() - t
+    raise OSError("redirect loop")
+def facts(url):
+    r = subprocess.run(["ffprobe", "-v", "error", "-user_agent", UA, "-rw_timeout", "25000000", "-show_entries", "format=duration:stream=codec_type,codec_name,width,pix_fmt,channels,color_transfer:stream_side_data=dv_profile", "-of", "json", url], capture_output=True, text=True, timeout=90)
+    try: j = json.loads(r.stdout); dur = float(j["format"]["duration"])
+    except Exception: return 0, "?", ""
+    v = next((x for x in j["streams"] if x.get("codec_type") == "video" and x.get("codec_name") not in ("mjpeg", "png")), {}); au = [x for x in j["streams"] if x.get("codec_type") == "audio"]
+    dv = [d.get("dv_profile") for d in v.get("side_data_list", []) if d.get("dv_profile") is not None]
+    return dur, f"{v.get('codec_name')} {v.get('width')}{' 10bit' if '10' in str(v.get('pix_fmt')) else ''}{' HDR' if v.get('color_transfer') in ('smpte2084', 'arib-std-b67') else ''}{' DV' + str(dv[0]) if dv else ''}", ",".join(sorted({f"{x.get('codec_name')}{x.get('channels')}" for x in au}))[:50]
+
+rows = []
+def look(g, kind, url, ext):
+    try:
+        dur, v, au = facts(url); time.sleep(1.5)
+        c, r, host, t0 = reach2(url, 0); size = int((re.search(r"/(\d+)$", r.getheader("Content-Range") or "") or [0, 0])[1] or r.getheader("Content-Length") or 0); st = r.status; c.close()
+        if st not in (200, 206) or not size: print(f"{g} {kind} {ext} HTTP {st} from {host} after {t0:.1f} s", flush=True); rows.append((g, kind, ext, v, host, None, None, t0)); return
+        # what a player does first: the start, the index near the end, back again
+        c, r, h2, t1 = reach2(url, max(0, size - (2 << 20))); c.close()
+        c, r, h3, t2 = reach2(url, size // 3); s0 = time.time(); got = 0; mark = (s0, 0); parts = []
+        while time.time() - s0 < 10 and got < 220 << 20:
+            d = r.read(1 << 17)
+            if not d: break
+            got += len(d)
+            if time.time() - mark[0] >= 2: parts.append((got - mark[1]) * 8e-6 / (time.time() - mark[0])); mark = (time.time(), got)
+        c.close(); has = got * 8e-6 / (time.time() - s0); need = size * 8e-6 / dur if dur else 0
+        print(f"{g} {kind} {ext} {v} | {au} | needs {need:.1f}, gets {has:.0f} Mbit/s (slowest 2 s: {min(parts or [has]):.0f}) = {has / need if need else 0:.1f}x | first bytes {t0:.1f}+{t1:.1f}+{t2:.1f} s | {host}{'' if host == h2 == h3 else '/' + h2 + '/' + h3}", flush=True)
+        rows.append((g, kind, ext, v, h3, need, has, t0 + t1 + t2))
+    except Exception as e: print(f"{g} {kind} {ext} {clean(e)}", flush=True); rows.append((g, kind, ext, "?", "?", None, None, 0))
+    time.sleep(2)
+
+random.seed(31)
+names = {str(c.get("category_id")): label(c.get("category_name")) for c in api(base, action="get_vod_categories")}
 films = [f for f in api(base, action="get_vod_streams") if f.get("stream_id")]
-shows = api(base, action="get_series"); import glob
-people = {}
-for f in glob.glob("/tmp/people/*.tsv"):
-    for l in open(f, encoding="utf-8"): n, t = l.rstrip("\n").split("\t"); people.setdefault((n, t), set(t.split()))
-known = set().union(*people.values())
-num = lambda x: str(x.get("tmdb") or x.get("tmdb_id") or "").strip()
-fm = {num(f) for f in films} - {"", "0"}; sm = {num(s) for s in shows} - {"", "0"}
-print(f"COVER films {len(films)}, with a number {sum(num(f) not in ('', '0') for f in films)}, findable by an actor {sum('m' + num(f) in known for f in films)}; different numbers {len(fm)}, findable {sum('m' + x in known for x in fm)}")
-own = lambda s: bool(str(s.get("cast") or "").strip())
-print(f"COVER shows {len(shows)}, with a number {sum(num(s) not in ('', '0') for s in shows)}, findable by the list {sum('s' + num(s) in known for s in shows)}, by the source's own names {sum(map(own, shows))}, by either {sum(own(s) or 's' + num(s) in known for s in shows)}")
-by = collections.defaultdict(lambda: [0, 0])
-for f in films:
-    m = re.search(r"\((19|20)\d\d\)", str(f.get("name"))); k = m[0][1:4] + "0s" if m else "no year"
-    if num(f): by[k][0] += 1; by[k][1] += "m" + num(f) in known
-print("COVER by decade", {k: f"{b}/{a}" for k, (a, b) in sorted(by.items())})
-per = collections.Counter(t for s in people.values() for t in s); hit = sorted(per["m" + x] for x in fm if "m" + x in known)
-if hit: print("COVER actors per film: middle", hit[len(hit) // 2], "a quarter has at most", hit[len(hit) // 4], "; people with a title here", sum(any((t[0] == "m" and t[1:] in fm) or (t[0] == "s" and t[1:] in sm) for t in s) for s in people.values()))
-for who in ["Tom Hanks", "Keanu Reeves", "Adam Sandler", "Meryl Streep", "Ryan Reynolds", "Margot Robbie", "Jason Statham", "Pedro Pascal", "Zendaya", "Sydney Sweeney", "Danny McBride", "Dwayne Johnson"]:
-    s = max((s for (n, _), s in people.items() if n == who), key=len, default=set())
-    print("COVER", who, "list", len(s), "; films here", sum("m" + num(f) in s for f in films), "shows here", sum("s" + num(x) in s or who.lower() in str(x.get("cast") or "").lower() for x in shows))
+by = collections.defaultdict(list)
+for f in films: by[names.get(str(f.get("category_id")), "C")].append(f)
+print("films", {k: len(v) for k, v in sorted(by.items())}, {k: collections.Counter(f.get("container_extension") for f in v).most_common(3) for k, v in sorted(by.items())}, flush=True)
+for g in "ABC":
+    l = sorted(by[g], key=lambda f: int(f.get("added") or 0), reverse=True)
+    for f in random.sample(l[:150], min(8, len(l[:150]))) + random.sample(l, min(6, len(l))): look(g, "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
+names = {str(c.get("category_id")): label(c.get("category_name")) for c in api(base, action="get_series_categories")}
+by = collections.defaultdict(list)
+for f in api(base, action="get_series"):
+    if f.get("series_id"): by[names.get(str(f.get("category_id")), "C")].append(f)
+print("series", {k: len(v) for k, v in sorted(by.items())}, flush=True)
+for g in "ABC":
+    l = sorted(by[g], key=lambda f: int(f.get("last_modified") or 0), reverse=True)
+    for f in random.sample(l[:80], min(8, len(l[:80]))) + random.sample(l, min(5, len(l))):
+        try:
+            e = api(base, action="get_series_info", series_id=f["series_id"]).get("episodes") or {}; e = [x for s in (e.values() if isinstance(e, dict) else e) for x in s]
+            if e: x = random.choice(e); look(g, "episode", link("series", x["id"], x.get("container_extension") or "mp4"), x.get("container_extension") or "mp4")
+            else: print(g, "episode: none listed")
+        except Exception as x: print(g, "episode list", clean(x))
+print("\nby group: titles, failed, median need, median gets, under 1.3x, under 2x, median time to first bytes")
+for g in "ABC":
+    for k in ("film", "episode"):
+        r = [x for x in rows if x[0] == g and x[1] == k]; ok = [x for x in r if x[5]]; med = lambda v: sorted(v)[len(v) // 2] if v else 0
+        print(g, k, len(r), len(r) - len(ok), f"{med([x[5] for x in ok]):.1f} {med([x[6] for x in ok]):.0f}", sum(x[6] < 1.3 * x[5] for x in ok), sum(x[6] < 2 * x[5] for x in ok), f"{med([x[7] for x in ok]):.1f}")
+print("by server: titles, median gets, slowest, per group")
+for h in sorted({x[4] for x in rows}):
+    r = [x for x in rows if x[4] == h]; v = sorted(x[6] for x in r if x[6] is not None)
+    print(h, len(r), f"{v[len(v) // 2]:.0f} {v[0]:.0f}" if v else "-", dict(collections.Counter(x[0] for x in r)))

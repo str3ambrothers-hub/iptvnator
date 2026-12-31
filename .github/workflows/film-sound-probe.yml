@@ -1,6 +1,6 @@
-name: Titles with known actors (check)
+name: How fast titles arrive (check)
 
-# How many titles of the test account an actor can be found by. The log is public: only counts, no titles, ids, addresses or login.
+# How fast titles of the test account arrive, by group. The log is public: only speeds and formats, no titles, ids, addresses or login.
 on:
   push:
     branches: [probe/film-sound]
@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
-      - run: python3 -u tv-shell/ios/Tests/people.py /tmp/people
+      - run: which ffprobe || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
       - env:
           TEST_USER: ${{ secrets.TEST_USER }}
           TEST_PASS: ${{ secrets.TEST_PASS }}
