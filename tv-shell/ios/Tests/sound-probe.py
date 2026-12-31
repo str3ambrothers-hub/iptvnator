@@ -180,8 +180,8 @@ SALT = os.urandom(8) # so that the short names below say nothing about the serve
 a = api(base).get("user_info", {}); print("connections allowed", a.get("max_connections"), "in use", a.get("active_cons"), flush=True)
 def link(kind, i, ext): return f"{base}/{kind}/{urllib.parse.quote(USER, safe='')}/{urllib.parse.quote(PASS, safe='')}/{i}.{ext}"
 # The log says A, B and C (the rest) for the groups of titles.
-GROUPS = (("A", re.compile(r"netflix|\bnf(lx)?\b", re.I)), ("B", re.compile(r"apple", re.I)))
-def label(n): return next((k for k, r in GROUPS if r.search(n or "")), "C")
+GROUPS = {k: {t: set(map(str, l)) for t, l in v.items()} for k, v in json.load(open(os.path.join(ROOT, "groups.json"))).items()}
+def label(f, kind): t = str(f.get("tmdb") or f.get("tmdb_id") or ""); return next((k for k, v in GROUPS.items() if t in v[kind]), "C")
 
 def reach2(url, off):
     """Opens at off, following redirects. Where it came from is a made-up name."""
@@ -211,7 +211,7 @@ def look(g, kind, url, ext):
         # what a player does first: the start, the index near the end, back again
         c, r, h2, t1 = reach2(url, max(0, size - (2 << 20))); c.close()
         c, r, h3, t2 = reach2(url, size // 3); s0 = time.time(); got = 0; mark = (s0, 0); parts = []
-        while time.time() - s0 < 10 and got < 220 << 20:
+        while time.time() - s0 < 8 and got < 220 << 20:
             d = r.read(1 << 17)
             if not d: break
             got += len(d)
@@ -222,23 +222,21 @@ def look(g, kind, url, ext):
     except Exception as e: print(f"{g} {kind} {ext} {clean(e)}", flush=True); rows.append((g, kind, ext, "?", "?", None, None, 0))
     time.sleep(2)
 
-random.seed(31)
-names = {str(c.get("category_id")): label(c.get("category_name")) for c in api(base, action="get_vod_categories")}
+random.seed(47); N = {"A": 14, "B": 12, "C": 4}
 films = [f for f in api(base, action="get_vod_streams") if f.get("stream_id")]
 by = collections.defaultdict(list)
-for f in films: by[names.get(str(f.get("category_id")), "C")].append(f)
+for f in films: by[label(f, "m")].append(f)
 print("films", {k: len(v) for k, v in sorted(by.items())}, {k: collections.Counter(f.get("container_extension") for f in v).most_common(3) for k, v in sorted(by.items())}, flush=True)
 for g in "ABC":
     l = sorted(by[g], key=lambda f: int(f.get("added") or 0), reverse=True)
-    for f in random.sample(l[:150], min(8, len(l[:150]))) + random.sample(l, min(6, len(l))): look(g, "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
-names = {str(c.get("category_id")): label(c.get("category_name")) for c in api(base, action="get_series_categories")}
+    for f in random.sample(l[:300], min(N[g] // 2, len(l[:300]))) + random.sample(l, min(N[g] - N[g] // 2, len(l))): look(g, "film", link("movie", f["stream_id"], f.get("container_extension") or "mp4"), f.get("container_extension") or "mp4")
 by = collections.defaultdict(list)
 for f in api(base, action="get_series"):
-    if f.get("series_id"): by[names.get(str(f.get("category_id")), "C")].append(f)
+    if f.get("series_id"): by[label(f, "s")].append(f)
 print("series", {k: len(v) for k, v in sorted(by.items())}, flush=True)
 for g in "ABC":
     l = sorted(by[g], key=lambda f: int(f.get("last_modified") or 0), reverse=True)
-    for f in random.sample(l[:80], min(8, len(l[:80]))) + random.sample(l, min(5, len(l))):
+    for f in random.sample(l[:80], min(N[g] // 2, len(l[:80]))) + random.sample(l, min(N[g] - N[g] // 2, len(l))):
         try:
             e = api(base, action="get_series_info", series_id=f["series_id"]).get("episodes") or {}; e = [x for s in (e.values() if isinstance(e, dict) else e) for x in s]
             if e: x = random.choice(e); look(g, "episode", link("series", x["id"], x.get("container_extension") or "mp4"), x.get("container_extension") or "mp4")
